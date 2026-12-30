@@ -13,7 +13,6 @@ Paperside is applied on top of it as an overlay.
 | `firmware/overlay/` | New firmware files, copied over the patched source |
 | `protocol/` | The Picco ↔ iPhone protocol, shared by the parts below |
 | `apps/web/` | The web page (PWA) |
-| `apps/ios/` | The iPhone app, if we need one |
 | `tools/` | The `paperside` command and emulator scripts |
 
 ## Commands
