@@ -1,0 +1,29 @@
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -931,7 +931,7 @@
+   -DFREEINK_DEVICE_PICCO=1
+   -DFREEINK_CAP_USB_MSC=1
+   -DBOARD_HAS_PSRAM
+-  -DUSB_PRODUCT=\"CrossPoint_Picco\"
++  -DUSB_PRODUCT=\"Paperside\"
+   -DUSB_MANUFACTURER=\"CrossPoint\"
+   -DENABLE_SERIAL_LOG
+   -DCROSSPOINT_WAIT_FOR_USB_SERIAL
+@@ -954,7 +954,7 @@
+   -DFREEINK_DEVICE_PICCO=1
+   -DFREEINK_CAP_USB_MSC=1
+   -DBOARD_HAS_PSRAM
+-  -DUSB_PRODUCT=\"CrossPoint_Picco\"
++  -DUSB_PRODUCT=\"Paperside\"
+   -DUSB_MANUFACTURER=\"CrossPoint\"
+   -DCROSSPOINT_VERSION=\"${crosspoint.version}\"
+   -DENABLE_SERIAL_LOG
+@@ -976,7 +976,7 @@
+   -DFREEINK_DEVICE_PICCO=1
+   -DFREEINK_CAP_USB_MSC=1
+   -DBOARD_HAS_PSRAM
+-  -DUSB_PRODUCT=\"CrossPoint_Picco\"
++  -DUSB_PRODUCT=\"Paperside\"
+   -DUSB_MANUFACTURER=\"CrossPoint\"
+   -DCROSSPOINT_VERSION=\"${crosspoint.version}-rc+${sysenv.CROSSPOINT_RC_HASH}\"
+   -DENABLE_SERIAL_LOG

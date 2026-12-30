@@ -1,0 +1,5 @@
+# Boot to Home on a blank card, without a crash.
+ready:120
+shot:home
+heap:home
+expect-no-log:Guru Meditation|abort\(\) was called|Backtrace:

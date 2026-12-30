@@ -1,0 +1,48 @@
+{
+  "nodes": {
+    "crosspoint": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798649793,
+        "narHash": "sha256-9/HWuGp2q4NtJkZxHR7NF6jaTfZvxjTXvrvvOkmI3p0=",
+        "ref": "develop",
+        "rev": "82ff6e63c72ea30de4016605bc05a916d4a2e213",
+        "revCount": 1773,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/crosspoint-reader/crosspoint-reader"
+      },
+      "original": {
+        "ref": "develop",
+        "rev": "82ff6e63c72ea30de4016605bc05a916d4a2e213",
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/crosspoint-reader/crosspoint-reader"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798585937,
+        "narHash": "sha256-cFFBlN1oB3vUYCTO5xXnLITRXejvLt/Nu7qx63hJFRs=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "0a961f2ba865a8881a7689536f72d7a37a9b0c9b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "crosspoint": "crosspoint",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
