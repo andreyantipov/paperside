@@ -1,4 +1,4 @@
-# CrossPoint + firmware/patches/*.patch (in name order) + the files of firmware/overlay.
+# CrossPoint + firmware/patches/*.patch (in name order).
 {
   lib,
   applyPatches,
@@ -12,7 +12,4 @@ applyPatches {
   name = "paperside-firmware-src";
   src = crosspoint;
   patches = map (n: dir + "/${n}") names;
-  postPatch = ''
-    cp -R --no-preserve=mode ${../firmware/overlay}/. .
-  '';
 }
