@@ -1,4 +1,4 @@
-# CrossPoint + firmware/patches/*.patch (in name order).
+# CrossPoint + firmware/patches/*.patch (in name order) + src/, as src/paperside.
 {
   lib,
   applyPatches,
@@ -12,4 +12,5 @@ applyPatches {
   name = "paperside-firmware-src";
   src = crosspoint;
   patches = map (n: dir + "/${n}") names;
+  postPatch = lib.optionalString (builtins.pathExists ../src) "cp -R ${../src} src/paperside";
 }
