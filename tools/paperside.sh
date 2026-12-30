@@ -11,7 +11,7 @@ usage() {
 paperside <command>
 
   build           Build the BOOX Picco firmware
-  sim [SD_IMAGE]  Open the built firmware in an emulator window
+  sim             Open the built firmware in the browser emulator
   smoke           Boot the built firmware headless and check the first screens
   test            Run the host tests
   src             Print the path of the patched firmware source
@@ -44,9 +44,7 @@ build() {
 
 sim() {
   need_firmware
-  mkdir -p build/sim
-  eink-qemu-mkflash --machine picco "$firmware" build/sim/flash-picco.bin
-  X4MACHINE=picco eink-qemu-window build/sim/flash-picco.bin "${1:-build/sim/sd.img}"
+  python3 "$PAPERSIDE_SIM" "$firmware/firmware.bin" .cache/sim "$@"
 }
 
 smoke() {
@@ -59,7 +57,11 @@ smoke() {
 
 unit() {
   prepare
-  cmake -S "$work/test" -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PAPERSIDE_ZLIB"
+  # One suite links plain "expat" and expects it in a system folder.
+  export CPATH="$PAPERSIDE_EXPAT_INCLUDE" LIBRARY_PATH="$PAPERSIDE_EXPAT_LIB"
+  if [ -n "${PAPERSIDE_MACOS:-}" ]; then export MACOSX_DEPLOYMENT_TARGET="$PAPERSIDE_MACOS"; fi
+  cmake -S "$work/test" -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER="$PAPERSIDE_CC" -DCMAKE_CXX_COMPILER="$PAPERSIDE_CXX" -DCMAKE_PREFIX_PATH="$PAPERSIDE_LIBS"
   cmake --build build/test
   ctest --test-dir build/test --output-on-failure -j
 }
@@ -70,7 +72,7 @@ case "${1:-help}" in
   smoke) smoke ;;
   test) unit ;;
   src) echo "$PAPERSIDE_SRC" ;;
-  check) build; unit; smoke ;;
+  check) build; (unit); smoke ;;
   help | -h | --help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
