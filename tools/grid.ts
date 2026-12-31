@@ -72,17 +72,21 @@ function audit(unit: number, finger: number) {
     if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
   }
 
-  // Only what is longer than any word, like the name of a file, may go on in the next line.
+  // A word may go on in the next line only if it needs most of the row, not if something beside it takes the room.
   for (const element of all) {
+    const row = parents(element).find((at) => /flex|grid/.test(getComputedStyle(at).display))
+    if (!row || /column/.test(getComputedStyle(row).flexDirection)) continue
     for (const node of element.childNodes) {
       if (!(node instanceof Text)) continue
-      for (const { 0: word, index } of node.data.matchAll(/\p{L}+/gu)) {
-        if (word.length > 16) continue
+      for (const { 0: word, index } of node.data.matchAll(/(?<!\S)\p{L}+(?!\S)/gu)) {
         const range = document.createRange()
         range.setStart(node, index)
         range.setEnd(node, index + word.length)
-        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
-        if (lines.size > 1) problems.add(`the word “${word}” is broken in ${name(element)}`)
+        const pieces = [...range.getClientRects()]
+        const lines = new Set(pieces.map(({ top }) => Math.round(top)))
+        const width = pieces.reduce((sum, piece) => sum + piece.width, 0)
+        if (lines.size > 1 && width < row.clientWidth / 2)
+          problems.add(`the word “${word}” is broken in ${name(element)}`)
       }
     }
   }
@@ -262,7 +266,8 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="width:40px;overflow:hidden;white-space:nowrap">A text that does not fit</div>
   <b style="position:absolute;left:16px;top:300px">Below</b><i style="position:absolute;left:16px;top:302px">Above</i>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
-  <div style="position:absolute;left:16px;top:600px;width:40px;overflow-wrap:anywhere">Installed</div>
+  <div style="position:absolute;left:16px;top:600px;width:300px;display:flex">
+    <div style="width:40px;overflow-wrap:anywhere">Installed</div></div>
   <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
 const faults = [
   "off the grid",
