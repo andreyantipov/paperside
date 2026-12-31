@@ -56,6 +56,10 @@ function audit(unit: number, finger: number) {
       Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top)
     )
 
+  if (open) {
+    const { top, bottom } = open.getBoundingClientRect()
+    if (top < 1 || bottom > innerHeight + 0.5) problems.add(`${name(open)} is higher than the screen`)
+  }
   for (const element of all) {
     const { left, right } = element.getBoundingClientRect()
     if ((left < -0.5 || right > innerWidth + 0.5) && !scrolls(element)) {
@@ -265,7 +269,10 @@ const makeCard = Effect.gen(function* () {
   for (const name of ["Dune.epub", `${long}.epub`, `${"Word".repeat(30)}.epub`]) {
     yield* files.writeFileString(`${card}/Fiction/${name}`, "book")
   }
-  yield* files.writeFile(`${card}/Fiction/Read.epub`, epub([long, "Two", "Three"]))
+  yield* files.writeFile(
+    `${card}/Fiction/Read.epub`,
+    epub([long, ...Array.from({ length: 40 }, (_, at) => `Chapter ${at + 1}`)])
+  )
   return { card, long }
 })
 
@@ -322,7 +329,7 @@ export const testGrid = Effect.gen(function* () {
   const opened = yield* browser
   const openPage = (width: number) =>
     Effect.acquireRelease(
-      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 } })),
+      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 }, hasTouch: true })),
       (view) => Effect.promise(() => view.close())
     )
   const onPhone = ({ width, text }: (typeof PHONES)[number]) =>

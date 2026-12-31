@@ -5,16 +5,14 @@ export const sheetStyle = sva({
   base: {
     backdrop: { position: "fixed", inset: "0", background: "background.dim" },
     content: {
+      layerStyle: "sheet",
       width: "sheet.width",
       maxWidth: "sheet.maxWidth",
-      maxHeight: "sheet.maxHeight",
       marginInline: "auto",
       marginBottom: "s",
       overflowY: "auto",
       borderRadius: "sheet",
       color: "label.primary",
-      background: "background.sheet",
-      boxShadow: "glass",
       outline: "none"
     },
     grip: {

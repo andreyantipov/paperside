@@ -38,5 +38,13 @@ const glass = (background: string) => ({
 export const layerStyles = {
   glass: glass("glass.regular"),
   thickGlass: glass("glass.thick"),
+  /** Some of the page stays visible above a sheet. ui-sdk gives the height without the keyboard, and only inside a sheet. */
+  sheet: {
+    value: {
+      maxHeight: "calc(var(--visual-viewport-height) - env(safe-area-inset-top) - token(spacing.xl))",
+      background: "background.sheet",
+      boxShadow: "glass"
+    }
+  },
   fade: { value: { background: "linear-gradient(token(colors.background.page), transparent)" } }
 }

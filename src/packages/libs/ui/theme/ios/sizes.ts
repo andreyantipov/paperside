@@ -35,8 +35,7 @@ export const sizes = {
   progressBar: { value: "30%" },
   sheet: {
     width: { value: "calc(100% - 2 * {spacing.s})" },
-    maxWidth: { value: "40rem" },
-    maxHeight: { value: "calc(100% - env(safe-area-inset-top) - {spacing.xl})" }
+    maxWidth: { value: "40rem" }
   },
   grip: { width: { value: "36px" }, height: { value: "5px" } },
   slider: { width: { value: "38px" }, height: { value: "24px" } },

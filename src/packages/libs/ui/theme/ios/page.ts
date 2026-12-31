@@ -4,7 +4,7 @@ import { defineGlobalStyles } from "@pandacss/dev"
 const slide = (name: string) => `${name} 0.42s token(easings.system) both`
 
 export const globalCss = defineGlobalStyles({
-  // Not `dvh`: on the Home Screen iOS counts the clock twice in it, and every page could be scrolled.
+  // Not `dvh`: with it, a page opened from the Home Screen was higher than the screen and scrolled for nothing.
   html: {
     height: "100%",
     fontFamily: "system",
