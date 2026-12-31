@@ -14,7 +14,8 @@ import { inTurn } from "./turns.ts"
 
 type Entries = Library["entries"]
 type Task =
-  | { readonly kind: "remove"; readonly path: string }
+  /** With a size it is a book that Picco has perhaps: the answer to its upload was lost. */
+  | { readonly kind: "remove"; readonly path: string; readonly size?: number }
   | { readonly kind: "move"; readonly from: string; readonly to: string }
   | { readonly kind: "folder"; readonly path: string }
 
@@ -28,7 +29,9 @@ let tasks = recall<ReadonlyArray<Task>>(TASKS, JSON.parse) ?? []
 const applied = (entries: Entries, task: Task): Entries => {
   switch (task.kind) {
     case "remove":
-      return entries.filter(({ path }) => !isWithin(path, task.path))
+      return entries.filter(
+        ({ path, size }) => !isWithin(path, task.path) || (task.size !== undefined && size !== task.size)
+      )
     case "move":
       return entries.map((entry) =>
         isWithin(entry.path, task.from) ? { ...entry, path: moved(entry.path, task.from, task.to) } : entry
@@ -62,9 +65,14 @@ const keep = (next: ReadonlyArray<Task>) => {
   show()
 }
 
-const perform = (task: Task) => {
+/** Another book can have this name there. */
+const isThere = async (path: string, size: number) =>
+  (await run(picco.library)).entries.some((entry) => entry.path === path && entry.size === size)
+
+const perform = async (task: Task) => {
   switch (task.kind) {
     case "remove":
+      if (task.size !== undefined && !(await isThere(task.path, task.size))) return
       return run(picco.removeFolder(task.path))
     case "move":
       return run(picco.move(task.from, task.to))
@@ -192,6 +200,8 @@ export const library = {
     make({ kind: "remove", path })
     arrived()
   },
+  /** An upload is no longer wanted, but could have arrived. */
+  forget: (path: string, size: number) => make({ kind: "remove", path, size }),
   move: async (from: string, to: string) => {
     await iphone.move(from, to)
     make({ kind: "move", from, to })

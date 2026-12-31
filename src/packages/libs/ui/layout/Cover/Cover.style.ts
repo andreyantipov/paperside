@@ -17,19 +17,17 @@ export const coversStyle = sva({
 export const jacketStyle = sva({
   slots: ["root", "printed", "picture", "drawn", "name", "writer"],
   base: {
-    // The books stand on the same line, whatever their height.
+    // All books have the same size. A picture of another shape loses a little at its edges.
     root: { position: "relative", display: "block", flex: "none", aspectRatio: "cover" },
     printed: {
       position: "absolute",
-      insetInline: "0",
-      bottom: "0",
-      maxHeight: "full",
+      inset: "0",
       overflow: "hidden",
       borderRadius: "cover",
       boxShadow: "cover",
       _after: { content: '""', position: "absolute", inset: "0", layerStyle: "spine", borderRadius: "cover" }
     },
-    picture: { display: "block", width: "full", height: "auto" },
+    picture: { display: "block", width: "full", height: "full", objectFit: "cover" },
     drawn: {
       position: "absolute",
       inset: "0",

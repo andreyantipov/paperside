@@ -130,14 +130,19 @@ const add = async (files: ReadonlyArray<File>, folder: string) => {
   }
 }
 
+const sizeOf = async (path: string) => (chosen.get(path) ?? (await iphone.book(path))?.file)?.size
+
 const dismiss = async (path: string) => {
+  const size = await sizeOf(path)
   await iphone.remove(path)
   unlist(path)
+  if (size !== undefined) library.forget(path, size)
 }
 
-/** Picco does not have it yet, so it does not hear of the old name. */
 const rename = async (from: string, to: string) => {
+  const size = await sizeOf(from)
   await renameHere(from, to)
+  if (size !== undefined) library.forget(from, size)
   if (!away()) void start(to)
 }
 

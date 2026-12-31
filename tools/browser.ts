@@ -80,3 +80,10 @@ export const booksOn = (page: Page) =>
         })
       })
   )
+
+/** Chooses this for a book, and says yes if the app asks. */
+export const choose = async (page: Page, book: string, action: string) => {
+  await page.getByLabel(`More about ${book}`).evaluate((element: HTMLElement) => element.click())
+  await shows(page, action)
+  await press(page, action)
+}

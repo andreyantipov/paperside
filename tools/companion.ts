@@ -5,7 +5,7 @@ import { createServer, request } from "node:http"
 import { gunzipSync, gzipSync } from "node:zlib"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
-import { booksOn, buildServer, epub, press, runServer, shows, until } from "./browser.ts"
+import { booksOn, choose, buildServer, epub, press, runServer, shows, until } from "./browser.ts"
 import { cache } from "./project.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
@@ -15,12 +15,6 @@ const app = `http://localhost:${port}/#/books`
 
 const hides = (page: Page, text: string) =>
   until(`the app no longer shows “${text}”`, async () => !(await page.locator("body").innerText()).includes(text))
-/** Chooses this for a book, and says yes if the app asks. */
-const choose = async (page: Page, book: string, action: string) => {
-  await page.getByLabel(`More about ${book}`).evaluate((element: HTMLElement) => element.click())
-  await shows(page, action)
-  await press(page, action)
-}
 const progress = async (page: Page) => Number.parseInt((await page.locator("main > p").last().innerText()) || "0")
 const pagesAhead = async (page: Page, count: number) => {
   for (let i = 0; i < count; i++) {
