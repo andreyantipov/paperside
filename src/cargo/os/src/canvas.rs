@@ -38,9 +38,7 @@ pub enum Font {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Icon {
-    Library = 0,
-    Folder = 1,
-    Settings = 2,
+    Settings = 0,
 }
 
 impl Icon {

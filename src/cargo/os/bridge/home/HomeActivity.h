@@ -1,5 +1,9 @@
 #pragma once
 
+#include <array>
+#include <string>
+
+#include "components/HomeCoverCache.h"
 #include "paperside/components/Screen.h"
 #include "util/ButtonNavigator.h"
 
@@ -15,14 +19,15 @@ class HomeActivity final : public Screen {
   void loop() override;
   void render(RenderLock&&) override;
   bool isHomeActivity() const override { return true; }
-  HomeCoverCache* covers() override { return &images; }
+  bool cover(size_t slot, const std::string& path, const freeink::ui::Rect& area) override;
 
  private:
   void draw(const PsRect& area) override;
   void send(uint8_t kind, size_t value = 0);
 
   void* home = nullptr;
-  HomeCoverCache images;
+  std::array<HomeCoverCache, 2> images;
+  std::array<std::string, 2 * HomeCoverCache::MAX_COVERS> paths;
   bool cleanRefresh;
   ButtonNavigator buttons;
 };

@@ -93,6 +93,8 @@ impl Page {
             }
         }
         for row in touch.chunk_by(|one, other| one.y == other.y && one.height == other.height) {
+            let mut row = row.to_vec();
+            row.sort_by_key(|area| area.x);
             let gaps: Vec<i16> = row.windows(2).map(|two| two[1].x - two[0].right()).collect();
             if gaps.iter().any(|gap| *gap != gaps[0] || *gap < spacing::S) {
                 problems.push(format!("uneven or narrow gaps in a row: {gaps:?}"));

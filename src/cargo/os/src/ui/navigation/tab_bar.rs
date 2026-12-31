@@ -1,43 +1,71 @@
 use crate::canvas::{Canvas, Font, Icon, Rect, Style};
-use crate::tokens::{radii, spacing};
+use crate::tokens::{radii, sizes, spacing};
+use crate::ui::FOCUS;
 use crate::ui::input::switch::Switch;
-use crate::ui::{FOCUS, LINE};
 
-pub enum Look {
+pub enum Tab {
     Icon(Icon),
-    /// A touch turns something on or off here, and leads nowhere.
-    Switch(bool),
+    /// A touch turns something on or off here.
+    Switch {
+        title: &'static str,
+        on: bool,
+    },
 }
 
-pub struct Tab {
-    pub title: &'static str,
-    pub look: Look,
+impl Tab {
+    /// Room for a word beside the switch.
+    const WORD: i16 = 2 * Switch::WIDTH;
+
+    const fn width(&self) -> i16 {
+        match self {
+            Self::Icon(_) => TabBar::HEIGHT,
+            Self::Switch { .. } => Switch::WIDTH + spacing::S + Self::WORD,
+        }
+    }
 }
 
+/// The ways out of a screen, from one edge to the other, and between them where one is in it.
 pub struct TabBar<'a> {
-    pub tabs: &'a [Tab],
-    /// The value of a touch on the first tab. The others follow.
+    pub tabs: &'a [Tab; 2],
+    pub note: &'a str,
+    /// The value of a touch on the first tab. The other one and the note follow.
     pub value: usize,
     pub focus: Option<usize>,
 }
 
 impl TabBar<'_> {
+    pub const HEIGHT: i16 = sizes::TOUCH;
+
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let count = self.tabs.len() as i16;
-        let width = (area.width - spacing::S * (count - 1)) / count;
-        let style = Style::new(Font::Footnote).centered();
-        for (at, Tab { title, look }) in self.tabs.iter().enumerate() {
-            let tab = Rect::new(area.x + at as i16 * (width + spacing::S), area.y, width, area.height);
+        let style = Style::new(Font::Footnote);
+        let [first, last] = self.tabs.each_ref().map(Tab::width);
+        for (at, (tab, x, width)) in
+            [(&self.tabs[0], area.x, first), (&self.tabs[1], area.right() - last, last)].into_iter().enumerate()
+        {
+            let place = Rect::new(x, area.y, width, area.height);
             let value = self.value + at;
-            canvas.touchable(tab, value);
-            canvas.stroke(tab, if self.focus == Some(value) { FOCUS } else { LINE }, radii::TILE);
-            let height = canvas.text_height(title, style, width);
-            let top = tab.y + (tab.height - Icon::SIZE - spacing::XS - height) / 2;
-            match look {
-                Look::Icon(icon) => canvas.icon(*icon, tab.x + (width - Icon::SIZE) / 2, top),
-                Look::Switch(on) => Switch { on: *on }.draw(canvas, tab.x + (width - Switch::WIDTH) / 2, top),
+            canvas.touchable(place, value);
+            if self.focus == Some(value) {
+                canvas.stroke(place.inset(-spacing::XS), FOCUS, radii::TILE);
             }
-            canvas.text(Rect::new(tab.x, top + Icon::SIZE + spacing::XS, width, height), title, style);
+            let top = place.y + (place.height - Icon::SIZE) / 2;
+            match tab {
+                Tab::Icon(icon) => canvas.icon(*icon, place.x + (width - Icon::SIZE) / 2, top),
+                Tab::Switch { title, on } => {
+                    Switch { on: *on }.draw(canvas, place.x, top);
+                    let height = canvas.text_height(title, style, Tab::WORD);
+                    let y = place.y + (place.height - height) / 2;
+                    canvas.text(Rect::new(place.right() - Tab::WORD, y, Tab::WORD, height), title, style);
+                }
+            }
+        }
+        if !self.note.is_empty() {
+            let style = style.centered();
+            let left = area.x + first + spacing::S;
+            let middle = Rect::new(left, area.y, area.right() - last - spacing::S - left, area.height);
+            canvas.touchable(middle, self.value + self.tabs.len());
+            let height = canvas.text_height(self.note, style, middle.width);
+            canvas.text(Rect { y: middle.y + (middle.height - height) / 2, height, ..middle }, self.note, style);
         }
     }
 }

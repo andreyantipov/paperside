@@ -3,9 +3,9 @@
 #include <HalDisplay.h>
 
 #include <optional>
+#include <string>
 
 #include "activities/Activity.h"
-#include "components/HomeCoverCache.h"
 #include "components/UiAppHost.h"
 
 struct PsRect {
@@ -19,7 +19,8 @@ class Screen : public Activity, protected UiAppHost {
  public:
   // For the functions that the screen calls. `shown` is set only while it draws.
   UiScreen* shown = nullptr;
-  virtual HomeCoverCache* covers() { return nullptr; }
+  // Draws the image of a cover. `slot` is its place on the screen.
+  virtual bool cover(size_t slot, const std::string& path, const freeink::ui::Rect& area) { return false; }
   GfxRenderer& target() { return renderer; }
 
  protected:
