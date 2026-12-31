@@ -57,6 +57,8 @@ export const radii = { ...px(tokens.radii), cover: { value: "{spacing.xs}" }, fu
 export const gridTemplateColumns = named("gridTemplateColumns", {
   /** Buttons, a title in the middle and buttons. */
   bar: "minmax({sizes.touch}, 1fr) minmax(0, auto) minmax({sizes.touch}, 1fr)",
+  /** The title starts right after the button that leads back. */
+  page: "auto minmax(0, 1fr) auto",
   /** One button, a title and one button. */
   smallBar: "{sizes.touch} minmax(0, 1fr) {sizes.touch}",
   halves: "1fr 1fr",

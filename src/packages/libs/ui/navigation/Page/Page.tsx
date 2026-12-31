@@ -5,7 +5,10 @@ import { BackIcon } from "@ui/layout/Icon/Icon.tsx"
 import { Answer } from "@ui/status/Answer/Answer.tsx"
 import { pageStyle } from "./Page.style.ts"
 
-/** A page with a large title, which becomes a small one in the bar as the page scrolls. */
+/**
+ * A page with a large title. Under a button that leads back it scrolls away and becomes a small one in the bar;
+ * otherwise it stands in the bar already and stays there.
+ */
 export const Page: ParentComponent<{
   title: string
   /** One line under the title. A page that has one keeps its place while it is empty. */
@@ -18,7 +21,9 @@ export const Page: ParentComponent<{
   const [scrolled, setScrolled] = createSignal(false)
   const styles = () => pageStyle({ scrolled: scrolled(), first: !props.back })
   onSettled(() => {
-    const look = () => setScrolled(scrollY > (props.back ? 40 : 8))
+    const look = () => setScrolled(scrollY > 40)
+    // The way back leads to where the page was left.
+    look()
     addEventListener("scroll", look, { passive: true })
     return () => removeEventListener("scroll", look)
   })
@@ -33,9 +38,11 @@ export const Page: ParentComponent<{
             </Button>
           )}
         </Show>
-        <span class={styles().barTitle} aria-hidden="true">
-          {props.title}
-        </span>
+        <Show when={props.back}>
+          <span class={styles().barTitle} aria-hidden="true">
+            {props.title}
+          </span>
+        </Show>
         <span class={styles().action}>{props.action}</span>
       </header>
       <Show when={props.back}>

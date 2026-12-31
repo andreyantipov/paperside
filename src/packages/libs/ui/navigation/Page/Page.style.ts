@@ -17,7 +17,7 @@ export const pageStyle = sva({
       zIndex: "2",
       top: "0",
       display: "grid",
-      gridTemplateColumns: "bar",
+      gridTemplateColumns: "page",
       alignItems: "center",
       gap: "m",
       minHeight: "bar",
@@ -41,14 +41,14 @@ export const pageStyle = sva({
     barTitle: {
       gridArea: "1 / 2",
       textStyle: "headline",
-      textAlign: "center",
+      fontFamily: "serif",
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
       opacity: "0",
       transition: "fade"
     },
-    action: { gridArea: "1 / 3", justifySelf: "end", display: "flex", gap: "s" },
+    action: { gridArea: "1 / 3", display: "flex", gap: "s" },
     title: {
       textStyle: "largeTitle",
       fontFamily: "serif",
@@ -77,13 +77,11 @@ export const pageStyle = sva({
           gridArea: "1 / 1 / 2 / 3",
           paddingInline: "0",
           paddingBlock: "0",
-          whiteSpace: "nowrap",
-          transition: "fade"
+          whiteSpace: "nowrap"
         },
         // What follows starts below the fade.
         bar: { marginBottom: "m" }
       }
     }
-  },
-  compoundVariants: [{ scrolled: true, first: true, css: { title: { opacity: "0" } } }]
+  }
 })
