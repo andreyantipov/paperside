@@ -4,12 +4,12 @@ export const noticeStyle = sva({
   slots: ["root", "title", "text"],
   base: {
     root: {
+      flex: "1",
       display: "flex",
       flexDirection: "column",
       alignItems: "center",
-      paddingTop: "middle",
-      paddingInline: "xxl",
-      paddingBottom: "xxl",
+      justifyContent: "center",
+      padding: "xxl",
       textAlign: "center",
       "& > svg": {
         width: "symbol",

@@ -4,7 +4,7 @@ export const spinnerStyle = sva({
   slots: ["root", "ring"],
   base: {
     // It waits a moment before it appears, so a quick answer does not flash.
-    root: { display: "grid", placeItems: "center", paddingTop: "middle", animation: "appearLate" },
+    root: { flex: "1", display: "grid", placeItems: "center", animation: "appearLate" },
     ring: {
       width: "iconL",
       height: "iconL",

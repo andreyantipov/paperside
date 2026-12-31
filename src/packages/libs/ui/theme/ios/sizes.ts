@@ -12,8 +12,6 @@ export const spacing = {
   floating: { value: "max(env(safe-area-inset-bottom), {spacing.xl})" },
   /** What the tab bar covers at the end of a page. */
   tabBar: { value: "calc(112px + env(safe-area-inset-bottom))" },
-  /** Where a page that has nothing else on it says so. */
-  middle: { value: "18vh" },
   /** Half of the thumb, which stays above the track at both ends. */
   sliderEnd: { value: "19px" },
   /** Draws the focus line inside of what cuts it off. */
@@ -28,6 +26,7 @@ export const sizes = {
   icon: { value: `${tokens.sizes.icon / 17}rem` },
   symbol: { value: "56px" },
   page: { value: "44rem" },
+  screen: { value: "100dvh" },
   bar: { value: "calc(env(safe-area-inset-top) + 52px)" },
   fade: { value: "{spacing.s}" },
   tab: { value: "104px" },

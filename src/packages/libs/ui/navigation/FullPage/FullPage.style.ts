@@ -29,7 +29,7 @@ export const fullPageStyle = sva({
       whiteSpace: "nowrap"
     },
     action: { gridColumn: "3" },
-    content: { flex: "1", minHeight: "0" },
+    content: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" },
     note: { textStyle: "footnote", textAlign: "center", color: "label.secondary", fontVariantNumeric: "tabular-nums" }
   }
 })

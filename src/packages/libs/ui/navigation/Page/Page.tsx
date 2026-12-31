@@ -37,17 +37,19 @@ export const Page: ParentComponent<{ title: string; back?: string | undefined; a
       <h1 ref={title} class={styles().title}>
         {props.title}
       </h1>
-      <Errored
-        fallback={(error, reset) => (
-          <Notice title="Picco is out of reach" text={messageOf(error())}>
-            <Button onPress={reset}>Try Again</Button>
-          </Notice>
-        )}
-      >
-        <Loading fallback={<Spinner />} on={props.title}>
-          {props.children}
-        </Loading>
-      </Errored>
+      <div class={styles().content}>
+        <Errored
+          fallback={(error, reset) => (
+            <Notice title="Picco is out of reach" text={messageOf(error())}>
+              <Button onPress={reset}>Try Again</Button>
+            </Notice>
+          )}
+        >
+          <Loading fallback={<Spinner />} on={props.title}>
+            {props.children}
+          </Loading>
+        </Errored>
+      </div>
     </main>
   )
 }

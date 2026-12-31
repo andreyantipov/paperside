@@ -1,6 +1,7 @@
 # Paperside
 
-iPhone companion firmware for BOOX Picco, built on
+Open firmware for the BOOX Picco e-reader with its own iPhone app: add books, read them and change settings from your
+phone. The reader serves the app itself, so there is no App Store and no account. Built on
 [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader).
 
 ```sh
@@ -41,4 +42,4 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 A tag such as `0.1.0` builds the firmware and publishes a release with it. Picco finds the next one in Settings, System,
 Check for Updates. The first installation is by USB, because it also changes the layout of the flash.
 
-Unofficial; not affiliated with BOOX or Apple. MIT; the built firmware is GPLv3 because CrossPoint links wolfSSL.
+MIT; the built firmware is GPLv3 because CrossPoint links wolfSSL.
