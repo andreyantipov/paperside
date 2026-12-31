@@ -18,10 +18,6 @@ export const BookIcon = icon(
 )
 export const FileIcon = icon("M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9ZM13 3v6h6")
 export const FolderIcon = icon("M3 8V6.500a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z")
-export const NewFolderIcon = icon(
-  "M3 8V6.500a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 10v6m-3-3h6"
-)
-export const SendIcon = icon("M12 15V3.500M7.500 8 12 3.500 16.500 8M5 12.500V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.500")
 export const SaveIcon = icon(
   "M12 3.500V15m-4.500-4.500L12 15l4.500-4.500M5 12.500V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.500"
 )

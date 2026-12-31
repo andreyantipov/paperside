@@ -181,6 +181,7 @@ export const library = {
   arrivals,
   arrived,
   has: (path: string) => current().some((entry) => entry.path === path),
+  hasFolder: (path: string) => current().some((entry) => entry.path === path && entry.folder),
   sizeOf: (path: string) => current().find((entry) => entry.path === path)?.size,
   exchange,
   compare,

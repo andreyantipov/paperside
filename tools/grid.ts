@@ -290,6 +290,7 @@ const makeCard = Effect.gen(function* () {
   for (const name of ["Dune.epub", `${long}.epub`, `${"Word".repeat(30)}.epub`]) {
     yield* files.writeFileString(`${card}/Fiction/${name}`, "book")
   }
+  yield* files.writeFileString(`${card}/Fiction/${long}/Dune.epub`, "book")
   yield* files.writeFile(
     `${card}/Fiction/Read.epub`,
     epub([long, ...Array.from({ length: 40 }, (_, at) => `Chapter ${at + 1}`)])
@@ -325,7 +326,7 @@ export const testGrid = Effect.gen(function* () {
   const page = `http://localhost:${galleryPort}/index.html`
   const screens: ReadonlyArray<readonly [name: string, url: string, button?: string]> = [
     ["Components", page],
-    ["Menu", page, "Add"],
+    ["Menu", page, "View Options"],
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
     ["Alert", page, "Alert"],
@@ -333,8 +334,10 @@ export const testGrid = Effect.gen(function* () {
     ["Secure connection", `${app}/#/install/secure`],
     ["Books", `${app}/#/books`],
     ["View of the books", `${app}/#/books`, "View Options"],
-    ["Folder", `${app}/#/books/Fiction`],
-    ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
+    ["Collections", `${app}/#/collections`],
+    ["New collection", `${app}/#/collections`, "New Collection"],
+    ["Collection", `${app}/#/collections/Fiction/${encodeURIComponent(long)}`],
+    ["Empty collection", `${app}/#/collections/Empty`],
     ["Book", `${app}/#/books/Fiction/Read.epub?read`],
     ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
     ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],

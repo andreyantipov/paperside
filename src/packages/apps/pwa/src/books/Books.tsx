@@ -2,7 +2,6 @@ import {
   ActionSheet,
   BooksIcon,
   Button,
-  ChoiceMenu,
   Cover,
   Covers,
   createAlert,
@@ -17,7 +16,6 @@ import {
   Group,
   Jacket,
   Menu,
-  NewFolderIcon,
   Notice,
   Page,
   PlusIcon,
@@ -26,16 +24,14 @@ import {
   Row,
   RowsIcon,
   SaveIcon,
-  SendIcon,
-  SyncIcon,
-  Tile
+  SyncIcon
 } from "@paperside/ui"
 import type { JSX } from "@solidjs/web"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { sync } from "@pwa/companion/companion.ts"
 import { library } from "@pwa/companion/library.ts"
-import { canRead, folderOf, nameOf } from "@pwa/companion/paths.ts"
+import { canRead, folderOf, formats, nameOf } from "@pwa/companion/paths.ts"
 import { arrivedPlaces, placeIn } from "@pwa/companion/places.ts"
 import { syncState } from "@pwa/companion/state.ts"
 import { transfer } from "@pwa/companion/uploads.ts"
@@ -44,19 +40,11 @@ import { near } from "@pwa/picco/presence.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
 import { createLater } from "@pwa/later.ts"
 import { movingBook } from "@pwa/turn.ts"
+import { addressOf, COLLECTIONS, LIBRARY } from "./addresses.ts"
+import { Collections } from "./Collections.tsx"
 import { coverOf, readUntil } from "./covers.ts"
-import { type Item, itemsIn } from "./items.ts"
-
-const formats = [".epub", ".xtc", ".xtch", ".txt", ".md"]
-const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
-
-/** The name that somebody has typed, if the card can have it in this folder. */
-const checked = (folder: string, name: string) => {
-  const path = `${folder}/${name.trim()}`
-  if (/^\.|[\\/:*?"<>|]|\.$/.test(name.trim())) throw new Error("This name cannot be used.")
-  if (library.has(path)) throw new Error("This name is taken.")
-  return path
-}
+import { allBooks, type Item } from "./items.ts"
+import { freePathFor } from "./names.ts"
 
 const [asRows, setAsRows] = createSignal(localStorage.getItem("view") === "rows")
 const VIEWS = [
@@ -68,37 +56,37 @@ const changeView = (view: string) => {
   setAsRows(view === "rows")
 }
 
-/** A folder, and over it a book from it with `?read` after its address. */
-export function Shelf() {
+/** The library or a collection, and over it a book from it with `?read` after its address. */
+export function Shelf(props: { page: typeof LIBRARY | typeof COLLECTIONS }) {
   const params = useParams()
   const location = useLocation()
-  const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
+  const path = createMemo(() => (params["path"] ? `/${params["path"]}` : ""))
   const reads = () => location.query["read"] !== undefined
-  const folder = createMemo(() => (reads() ? folderOf(path()) : path()))
+  const collection = createMemo(() => (props.page === LIBRARY ? undefined : reads() ? folderOf(path()) : path()))
   return (
     <>
-      <Books path={folder()} covered={reads()} />
+      <Show when={collection() !== ""} fallback={<Collections />}>
+        <Books collection={collection()} covered={reads()} />
+      </Show>
       <Show when={reads()}>
-        <Reader path={path()} back={pageOf(folder())} />
+        <Reader path={path()} back={addressOf(props.page, collection() ?? "")} />
       </Show>
     </>
   )
 }
 
-/** The files of one folder. The card itself is "", and a folder in it is "/Name". */
-function Books(props: { path: string; covered: boolean }) {
+/** The books of a collection, or without one all that there are. */
+function Books(props: { collection: string | undefined; covered: boolean }) {
   const navigate = useNavigate()
-  const path = () => props.path
-  const parent = () => pageOf(folderOf(path()))
-  const items = createMemo(() => itemsIn(path()))
-  const folders = () => items().filter((item) => item.folder)
-  const files = () => items().filter((item) => !item.folder)
+  const books = createMemo(allBooks)
+  const files = () =>
+    props.collection === undefined ? books() : books().filter(({ path }) => folderOf(path) === props.collection)
+  const pageOf = (path: string) => addressOf(props.collection === undefined ? LIBRARY : COLLECTIONS, path)
   /** Also those of other folders, since nobody would look for them there. */
   const failed = () => transfer.uploads.filter((upload) => upload.error)
   const actions = createSheet<Item>()
   const renaming = createSheet<Item>()
   const deletion = createAlert<Item>()
-  const newFolder = createSheet()
   const showActions = (item: Item) => void actions.open({ payload: item })
   const askToDelete = (item: Item) => void deletion.open({ payload: item })
   const open = (item: Item) => (canRead(item.name) ? navigate(`${pageOf(item.path)}?read`) : showActions(item))
@@ -106,30 +94,30 @@ function Books(props: { path: string; covered: boolean }) {
 
   return (
     <Page
-      title={nameOf(path()) || "Library"}
+      title={props.collection === undefined ? "Library" : nameOf(props.collection)}
       note={syncState()}
       covered={props.covered}
-      back={path() === "" ? undefined : parent()}
+      back={props.collection === undefined ? undefined : COLLECTIONS}
       action={
         <>
           <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void sync.start()}>
             <SyncIcon />
           </Button>
-          <ChoiceMenu
+          <Menu
             label="View Options"
             icon={<DotsIcon />}
             choices={VIEWS}
             value={asRows() ? "rows" : "covers"}
             onChange={changeView}
+            items={
+              props.collection === undefined
+                ? [{ title: "Collections", icon: FolderIcon, onSelect: () => navigate(COLLECTIONS) }]
+                : []
+            }
           />
-          <Menu
-            label="Add"
-            icon={<PlusIcon />}
-            items={[
-              { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
-              { title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() }
-            ]}
-          />
+          <Button kind="round" label="Add Books" onPress={() => picker.click()}>
+            <PlusIcon />
+          </Button>
         </>
       }
     >
@@ -142,7 +130,7 @@ function Books(props: { path: string; covered: boolean }) {
         hidden
         aria-label="Books to add"
         onChange={(event) => {
-          void transfer.add([...(event.currentTarget.files ?? [])], path())
+          void transfer.add([...(event.currentTarget.files ?? [])], props.collection ?? "")
           event.currentTarget.value = ""
         }}
       />
@@ -164,82 +152,65 @@ function Books(props: { path: string; covered: boolean }) {
       </Show>
 
       <Show
-        when={items().length > 0}
+        when={files().length > 0}
         fallback={
           <Show
-            when={path() !== ""}
+            when={props.collection !== undefined}
             fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to add your first one." />}
           >
-            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to add books to this folder." />
+            <Notice icon={<FolderIcon />} title="Empty Collection" text="Tap + to add books to it." />
           </Show>
         }
       >
-        <Show when={folders().length > 0}>
-          <Group>
-            <For each={folders()} keyed={(item) => item.path}>
-              {(item) => (
-                <RemovableRow
-                  href={pageOf(item().path)}
-                  title={item().name}
-                  icon={<Tile color="blue" children={<FolderIcon />} />}
-                  onHold={() => showActions(item())}
-                  onRemove={() => askToDelete(item())}
-                />
-              )}
-            </For>
-          </Group>
-        </Show>
-        <Show when={files().length > 0}>
-          <Show
-            when={asRows()}
-            fallback={
-              <Covers>
-                <For each={files()} keyed={(item) => item.path}>
-                  {(item) => (
-                    <Described item={item()}>
-                      {(book) => (
-                        <Cover
-                          {...book}
-                          opens={movingBook() === pageOf(item().path)}
-                          remote={canRead(item().name) && !item().here}
-                          onPress={() => open(item())}
-                          onMore={() => showActions(item())}
-                        />
-                      )}
-                    </Described>
-                  )}
-                </For>
-              </Covers>
-            }
-          >
-            <Group>
+        <Show
+          when={asRows()}
+          fallback={
+            <Covers>
               <For each={files()} keyed={(item) => item.path}>
                 {(item) => (
                   <Described item={item()}>
                     {(book) => (
-                      <RemovableRow
-                        title={book.title}
-                        note={book.author}
-                        icon={
-                          <Jacket
-                            small
-                            title={book.title}
-                            picture={book.picture}
-                            opens={movingBook() === pageOf(item().path)}
-                          />
-                        }
+                      <Cover
+                        {...book}
+                        opens={movingBook() === pageOf(item().path)}
+                        remote={canRead(item().name) && !item().here}
                         onPress={() => open(item())}
-                        onHold={() => showActions(item())}
-                        onRemove={() => askToDelete(item())}
-                      >
-                        <Show when={book.note}>{(note) => <Detail text={note()} />}</Show>
-                      </RemovableRow>
+                        onMore={() => showActions(item())}
+                      />
                     )}
                   </Described>
                 )}
               </For>
-            </Group>
-          </Show>
+            </Covers>
+          }
+        >
+          <Group>
+            <For each={files()} keyed={(item) => item.path}>
+              {(item) => (
+                <Described item={item()}>
+                  {(book) => (
+                    <RemovableRow
+                      title={book.title}
+                      note={book.author}
+                      icon={
+                        <Jacket
+                          small
+                          title={book.title}
+                          picture={book.picture}
+                          opens={movingBook() === pageOf(item().path)}
+                        />
+                      }
+                      onPress={() => open(item())}
+                      onHold={() => showActions(item())}
+                      onRemove={() => askToDelete(item())}
+                    >
+                      <Show when={book.note}>{(note) => <Detail text={note()} />}</Show>
+                    </RemovableRow>
+                  )}
+                </Described>
+              )}
+            </For>
+          </Group>
         </Show>
       </Show>
 
@@ -247,7 +218,7 @@ function Books(props: { path: string; covered: boolean }) {
         controller={actions}
         title={(item) => item.name}
         actions={(item) => [
-          ...(near() && !item.folder && !item.waiting
+          ...(near() && !item.waiting
             ? [{ title: "Save to Files", icon: SaveIcon, href: fileUrl(item.path), download: item.name }]
             : []),
           { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: item }) }
@@ -260,21 +231,15 @@ function Books(props: { path: string; covered: boolean }) {
         fields={(item) => [{ name: "name", label: "Name", required: true, value: item.name }]}
         onSubmit={async ({ name }, item) => {
           if (name.trim() === item.name) return
-          const to = checked(path(), name)
+          const to = freePathFor(folderOf(item.path), name)
           await (item.waiting ? transfer.rename(item.path, to) : library.move(item.path, to))
         }}
       />
       <DeleteAlert
         controller={deletion}
         title={(item) => `Delete “${item.name}”?`}
-        text={(item) => `${item.folder ? "All books in it" : "This book"} will be deleted from all your devices.`}
+        text={() => "This book will be deleted from all your devices."}
         onConfirm={(item) => (item.waiting ? transfer.dismiss(item.path) : library.remove(item.path))}
-      />
-      <FormSheet
-        controller={newFolder}
-        title="New Folder"
-        fields={() => [{ name: "name", label: "Name", required: true }]}
-        onSubmit={async ({ name }) => library.createFolder(checked(path(), name))}
       />
     </Page>
   )

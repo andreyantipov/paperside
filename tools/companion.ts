@@ -76,6 +76,12 @@ const testMeetings = Effect.gen(function* () {
   yield* files.writeFile(`${card}/Read.epub`, book)
   yield* files.writeFile(`${card}/Never opened.epub`, other)
   yield* files.writeFile(`${card}/Old.epub`, epub(chapters, "Old"))
+  // What the first system of Picco leaves on a card, and a book that lies deeper.
+  for (const folder of ["fonts", "music", "Classics"]) yield* files.makeDirectory(`${card}/${folder}`)
+  yield* files.writeFileString(`${card}/fonts/Serif.ttf`, "font")
+  yield* files.writeFileString(`${card}/fonts/License.txt`, "text")
+  const deep = epub(chapters, "Deep")
+  yield* files.writeFile(`${card}/Classics/Deep.epub`, deep)
   const draft = epub(chapters, "Draft")
   yield* files.writeFile(`${card}/Draft.epub`, draft)
   const progressFile = `${card}/.crosspoint/cache_Read.epub/progress.bin`
@@ -107,9 +113,33 @@ const testMeetings = Effect.gen(function* () {
     await shows(page, "Synced")
     await until(
       "every book is on the iPhone",
-      async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 4
+      async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 5
     )
     assert.ok(await more?.evaluate((button) => button.isConnected), "A finger on a button must not lose it")
+
+    // All books are in one place, and nothing else of the card is.
+    await shows(page, "Deep")
+    const library = await page.locator("main").innerText()
+    assert.ok(!/fonts|music|Classics|License/.test(library), "The library shows folders")
+    await press(page, "Deep")
+    await until("the deep book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
+    await page
+      .getByLabel("Back")
+      .last()
+      .evaluate((at: HTMLElement) => at.click())
+    await until("it closes into the library", async () => new URL(page.url()).hash === "#/books")
+    await page
+      .getByLabel("View Options")
+      .first()
+      .evaluate((at: HTMLElement) => at.click())
+    await shows(page, "Collections")
+    await press(page, "Collections")
+    await shows(page, "Classics")
+    assert.ok(!/fonts|music/.test(await page.locator("main").innerText()), "A folder without books is listed")
+    await press(page, "Classics")
+    await shows(page, "Deep")
+    await page.goto(app)
+    await shows(page, "Never opened")
     await press(page, "Read")
     await until("the book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
     await pagesAhead(page, 4)
@@ -200,7 +230,7 @@ const testMeetings = Effect.gen(function* () {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await hides(page, "Never opened")
     await shows(page, "Synced")
-    assert.equal(await booksOn(page), 3)
+    assert.equal(await booksOn(page), 4)
   })
   yield* files.remove(card, { recursive: true })
   yield* files.makeDirectory(`${card}/.crosspoint`, { recursive: true })
@@ -208,10 +238,11 @@ const testMeetings = Effect.gen(function* () {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await until("the new card has the books", async () => {
       const names = await run(files.readDirectory(card))
-      return ["Read.epub", "New.epub", "Final.epub"].every((name) => names.includes(name))
+      const isDeepThere = await run(files.exists(`${card}/Classics/Deep.epub`))
+      return isDeepThere && ["Read.epub", "New.epub", "Final.epub"].every((name) => names.includes(name))
     })
   })
-  for (const [name, bytes] of Object.entries({ Read: book, New: newBook, Final: draft })) {
+  for (const [name, bytes] of Object.entries({ Read: book, New: newBook, Final: draft, "Classics/Deep": deep })) {
     assert.ok(Buffer.from(bytes).equals(yield* files.readFile(`${card}/${name}.epub`)), `${name} is damaged`)
   }
   yield* Scope.close(back, Exit.void)

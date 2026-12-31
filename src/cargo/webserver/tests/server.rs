@@ -342,6 +342,15 @@ fn never_loses_the_book_an_upload_replaces() {
 }
 
 #[test]
+fn an_upload_brings_its_folders_with_it() {
+    let reader = Reader::start();
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Classics/Old/a.epub", b"book").0, 200);
+    assert_eq!(fs::read(reader.root.join("Classics/Old/a.epub")).unwrap(), b"book");
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Classics/Old/a.epub/b.epub", b"book").0, 500);
+    assert_eq!(fs::read(reader.root.join("Classics/Old/a.epub")).unwrap(), b"book");
+}
+
+#[test]
 fn guards_system_files_and_odd_paths() {
     let reader = Reader::start();
     fs::create_dir(reader.root.join(".crosspoint")).unwrap();

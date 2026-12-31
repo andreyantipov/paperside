@@ -61,8 +61,19 @@ pub fn remove(path: &str, host: &mut dyn Host) -> bool {
     done
 }
 
+/// A new card does not have the folders of the last one, but the iPhone brings back the books that were in them.
+fn make_folders_of(path: &str, host: &mut dyn Host) -> bool {
+    path.match_indices('/').skip(1).all(|(end, _)| match host.find(&path[..end]) {
+        Some(entry) => entry.folder,
+        None => host.create_folder(&path[..end]),
+    })
+}
+
 /// Moves a finished upload to its place, over an older file if there is one.
 pub fn finish_upload(part: &str, path: &str, host: &mut dyn Host) -> bool {
+    if !make_folders_of(path, host) {
+        return false;
+    }
     let replaced = host.replace_file(part, path);
     // Also after a failure, which may already have removed the old file.
     host.forget_cache(path);
