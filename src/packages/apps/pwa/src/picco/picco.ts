@@ -28,11 +28,15 @@ const send = Effect.fn("send")(function*(request: HttpClientRequest.HttpClientRe
   return response.status < 300 ? text : yield* refusal(response.status, text)
 })
 
+/** A reader that left its iPhone screen is silent, and the iPhone alone would wait for a minute. */
+const inTime = Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.fail(unreachable()) })
+
 const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string) => {
   const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
   return send(HttpClientRequest.get(url)).pipe(
     // Wi-Fi on the reader drops now and then; reading twice is harmless.
     Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 2, while: (error) => error.status === 0 }),
+    inTime,
     Effect.flatMap(decode),
     Effect.catchTag("SchemaError", () =>
       Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 0 })))
@@ -41,7 +45,7 @@ const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string
 
 const change = (method: "POST" | "DELETE", url: string, body?: unknown) => {
   const request = HttpClientRequest.make(method)(url)
-  return send(body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body))
+  return send(body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body)).pipe(inTime)
 }
 
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString()

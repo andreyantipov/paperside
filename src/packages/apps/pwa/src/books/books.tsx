@@ -30,7 +30,8 @@ import { createUploads, type Upload } from "./uploads.ts"
 
 const sizeOf = (bytes: number) =>
   bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
-const isBook = (name: string) => /\.(epub|xtc|xtch|txt|md)$/i.test(name)
+const formats = [".epub", ".xtc", ".xtch", ".txt", ".md"]
+const isBook = (name: string) => formats.some((format) => name.toLowerCase().endsWith(format))
 const byName = (a: Entry, b: Entry) =>
   Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true })
 const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
@@ -59,7 +60,7 @@ export function Books() {
           label="Add"
           icon={<PlusIcon />}
           items={[
-            { title: "Send Books", icon: SendIcon, onSelect: () => picker.click() },
+            { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
             { title: "New Folder", icon: NewFolderIcon, onSelect: () => setOpen("folder") }
           ]}
         />
@@ -69,8 +70,10 @@ export function Books() {
         ref={picker}
         type="file"
         multiple
+        // With the formats named, the iPhone opens Files at once and does not offer photos first.
+        accept={formats.join()}
         hidden
-        aria-label="Books to send"
+        aria-label="Books to add"
         onChange={(event) => {
           uploads.add([...(event.currentTarget.files ?? [])], path())
           event.currentTarget.value = ""
@@ -95,9 +98,9 @@ export function Books() {
         fallback={
           <Show
             when={path() !== ""}
-            fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to send books to Picco." />}
+            fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to add books to Picco." />}
           >
-            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to send books to this folder.">
+            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to add books to this folder.">
               <Button onPress={() => setOpen("delete folder")}>Delete Folder</Button>
             </Notice>
           </Show>
