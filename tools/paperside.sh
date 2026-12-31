@@ -37,8 +37,24 @@ prepare() {
   fi
 }
 
+# macOS can crash a process that forks after using the network, as PlatformIO does while it
+# downloads. So download first, with retries, and build in a new process.
+download() {
+  stamp=".cache/platformio/.paperside-src"
+  [ "$(cat "$stamp" 2>/dev/null)" != "$PAPERSIDE_SRC" ] || return 0
+  for try in 1 2 3; do
+    if pio pkg install -d "$work" -e picco; then
+      echo "$PAPERSIDE_SRC" >"$stamp"
+      return 0
+    fi
+    echo "Download failed (try $try of 3)" >&2
+  done
+  return 1
+}
+
 build() {
   prepare
+  download
   pio run -d "$work" -e picco
 }
 
