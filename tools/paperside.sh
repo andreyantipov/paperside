@@ -13,9 +13,9 @@ paperside <command>
   build           Build the BOOX Picco firmware
   sim             Open the built firmware in the browser emulator
   smoke           Boot the built firmware headless and check the first screens
-  test            Run the host tests
+  test            Run all host tests, as CI does
   src             Print the path of the patched firmware source
-  check           build, test and smoke
+  check           build and smoke
 
 Flashing a real Picco is deliberately not here.
 USAGE
@@ -88,7 +88,7 @@ case "${1:-help}" in
   smoke) smoke ;;
   test) unit ;;
   src) echo "$PAPERSIDE_SRC" ;;
-  check) build; (unit); smoke ;;
+  check) build; smoke ;;
   help | -h | --help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
