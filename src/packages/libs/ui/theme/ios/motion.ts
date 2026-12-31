@@ -1,4 +1,5 @@
 /** How things move, and where they stand before and after. */
+import tokens from "@paperside/tokens" with { type: "json" }
 import { named, poses } from "@ui/theme/format.ts"
 
 export const easings = {
@@ -36,6 +37,7 @@ export const transition = named("transition", {
   menu: "opacity 0.2s, scale 0.55s {easings.spring}",
   alert: "opacity 0.2s, scale 0.3s {easings.system}",
   fade: "opacity 0.2s",
+  shrink: "scale 0.3s {easings.system}",
   segment: "left 0.35s {easings.system}, width 0.35s {easings.system}",
   switch: "background 0.3s",
   thumb: "translate 0.35s {easings.system}",
@@ -51,6 +53,8 @@ export const pose = poses({
   pressed: { scale: "1.12", filter: "brightness(1.15)" },
   held: { scale: "1.04" },
   sunk: { scale: "0.96" },
+  /** From the size of a large title to that of a title. */
+  shrunk: { scale: `${tokens.text.title.size / tokens.text.largeTitle.size}` },
   menuAway: { scale: "0.4" },
   alertAway: { scale: "1.1" },
   opened: { rotate: "90deg" },

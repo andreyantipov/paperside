@@ -6,8 +6,8 @@ import { Answer } from "@ui/status/Answer/Answer.tsx"
 import { pageStyle } from "./Page.style.ts"
 
 /**
- * A page with a large title. Under a button that leads back it scrolls away and becomes a small one in the bar;
- * otherwise it stands in the bar already and stays there.
+ * A page with a large title, which becomes a small one in the bar as the page scrolls. Where nothing leads back, it
+ * stands in the bar already and only shrinks.
  */
 export const Page: ParentComponent<{
   title: string
@@ -21,7 +21,7 @@ export const Page: ParentComponent<{
   const [scrolled, setScrolled] = createSignal(false)
   const styles = () => pageStyle({ scrolled: scrolled(), first: !props.back })
   onSettled(() => {
-    const look = () => setScrolled(scrollY > 40)
+    const look = () => setScrolled(scrollY > (props.back ? 40 : 8))
     // The way back leads to where the page was left.
     look()
     addEventListener("scroll", look, { passive: true })

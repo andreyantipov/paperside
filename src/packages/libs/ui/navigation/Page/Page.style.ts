@@ -40,7 +40,7 @@ export const pageStyle = sva({
     },
     barTitle: {
       gridArea: "1 / 2",
-      textStyle: "headline",
+      textStyle: "title",
       fontFamily: "serif",
       overflow: "hidden",
       textOverflow: "ellipsis",
@@ -77,11 +77,14 @@ export const pageStyle = sva({
           gridArea: "1 / 1 / 2 / 3",
           paddingInline: "0",
           paddingBlock: "0",
-          whiteSpace: "nowrap"
+          whiteSpace: "nowrap",
+          transformOrigin: "left",
+          transition: "shrink"
         },
         // What follows starts below the fade.
         bar: { marginBottom: "m" }
       }
     }
-  }
+  },
+  compoundVariants: [{ scrolled: true, first: true, css: { title: { pose: "shrunk" } } }]
 })
