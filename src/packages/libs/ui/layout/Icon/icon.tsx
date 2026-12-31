@@ -32,5 +32,6 @@ export const SettingsIcon = icon(
   "M4 7h9M19 7h1M4 17h1M11 17h9M13.500 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M5.500 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 )
 export const ChoiceIcon = icon("m8 9.500 4-4.500 4 4.500M8 14.500l4 4.500 4-4.500")
+export const ContentsIcon = icon("M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4 6.500h.01M4 12h.01M4 17.500h.01")
 export const MoreIcon = icon("m9.500 6 6 6-6 6")
 export const SearchIcon = icon("M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20")

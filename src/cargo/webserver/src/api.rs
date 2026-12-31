@@ -297,10 +297,21 @@ fn remove(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
     let path = allowed_item(request, "path", host)?;
     match host.find(&path) {
         None => fail(MISSING, "This file is gone"),
+        Some(entry) if entry.folder && request.query("all") != Some("1") && !is_empty(&path, host) => {
+            fail(CONFLICT, "This folder is not empty")
+        }
         Some(_) if host.remove(&path) => Ok(()),
-        Some(entry) if entry.folder => fail(CONFLICT, "Only an empty folder can be deleted"),
+        Some(entry) if entry.folder => fail(FAILED, "The folder could not be deleted completely"),
         Some(_) => fail(FAILED, "The file could not be deleted"),
     }
+}
+
+fn is_empty(folder: &str, host: &mut dyn Host) -> bool {
+    let mut empty = true;
+    host.list(folder, &mut |_| {
+        empty = false;
+        false
+    }) && empty
 }
 
 fn create_folder(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
@@ -314,13 +325,14 @@ fn create_folder(request: &Request, host: &mut dyn Host) -> Result<(), Failure> 
 fn rename(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
     let from = allowed_item(request, "from", host)?;
     let to = allowed_item(request, "to", host)?;
-    match host.find(&from) {
-        None => return fail(MISSING, "This file is gone"),
-        Some(entry) if entry.folder => return fail(BAD, "A folder cannot be renamed"),
-        Some(_) => {}
+    if host.find(&from).is_none() {
+        return fail(MISSING, "This file is gone");
+    }
+    if to.starts_with(&format!("{from}/")) {
+        return fail(BAD, "A folder cannot be inside itself");
     }
     if host.find(&to).is_some() {
         return fail(CONFLICT, "This name is taken");
     }
-    if host.rename(&from, &to) { Ok(()) } else { fail(FAILED, "The file could not be renamed") }
+    if host.rename(&from, &to) { Ok(()) } else { fail(FAILED, "It could not be renamed") }
 }

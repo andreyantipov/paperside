@@ -22,22 +22,36 @@ import {
   SendIcon,
   Tile
 } from "@paperside/ui"
-import { useNavigate, useParams } from "@solidjs/router"
+import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, refresh, Show } from "solid-js"
 import { fileUrl, picco, run } from "../picco/picco.ts"
 import type { Entry } from "../picco/schema.ts"
+import { Reader } from "../reader/reader.tsx"
 import { createUploads, type Upload } from "./uploads.ts"
 
 const sizeOf = (bytes: number) =>
   bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 const formats = [".epub", ".xtc", ".xtch", ".txt", ".md"]
 const isBook = (name: string) => formats.some((format) => name.toLowerCase().endsWith(format))
+const canRead = (name: string) => name.toLowerCase().endsWith(".epub")
 const byName = (a: Entry, b: Entry) =>
   Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true })
 const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
 
+/** A folder, or a book from it with `?read` after its address. */
+export function Shelf() {
+  const params = useParams()
+  const location = useLocation()
+  const path = () => `/${params["folder"]}`
+  return (
+    <Show when={location.query["read"] !== undefined} fallback={<Books />}>
+      <Reader path={path()} back={pageOf(path().slice(0, path().lastIndexOf("/")))} />
+    </Show>
+  )
+}
+
 /** The files of one folder. The card itself is "", and a folder in it is "/Name". */
-export function Books() {
+function Books() {
   const params = useParams()
   const navigate = useNavigate()
   const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
@@ -46,9 +60,13 @@ export function Books() {
   const reload = () => refresh(entries)
   const uploads = createUploads(reload)
   const [selected, setSelected] = createSignal<Entry>()
-  const [open, setOpen] = createSignal<"file" | "rename" | "delete" | "folder" | "delete folder">()
+  const [open, setOpen] = createSignal<"item" | "rename" | "delete" | "folder" | "delete folder">()
   const close = () => setOpen(undefined)
-  const file = () => `${path()}/${selected()?.name}`
+  const item = () => `${path()}/${selected()?.name}`
+  const showActions = (entry: Entry) => {
+    setSelected(entry)
+    setOpen("item")
+  }
   let picker!: HTMLInputElement
 
   return (
@@ -110,15 +128,20 @@ export function Books() {
           <For each={entries()}>
             {(entry) =>
               entry.folder ? (
-                <Row href={pageOf(`${path()}/${entry.name}`)} title={entry.name} icon={<FileTile entry={entry} />} />
+                <Row
+                  href={pageOf(`${path()}/${entry.name}`)}
+                  title={entry.name}
+                  icon={<FileTile entry={entry} />}
+                  onHold={() => showActions(entry)}
+                />
               ) : (
                 <Row
                   title={entry.name}
                   icon={<FileTile entry={entry} />}
-                  onPress={() => {
-                    setSelected(entry)
-                    setOpen("file")
-                  }}
+                  onPress={() =>
+                    canRead(entry.name) ? navigate(`${pageOf(`${path()}/${entry.name}`)}?read`) : showActions(entry)
+                  }
+                  onHold={() => showActions(entry)}
                 >
                   <Detail text={sizeOf(entry.size)} />
                 </Row>
@@ -130,10 +153,12 @@ export function Books() {
 
       <ActionSheet
         title={selected()?.name ?? ""}
-        open={open() === "file"}
+        open={open() === "item"}
         onClose={close}
         actions={[
-          { title: "Save to iPhone", icon: SaveIcon, href: fileUrl(file()), download: selected()?.name ?? "" },
+          ...(selected()?.folder
+            ? []
+            : [{ title: "Save to iPhone", icon: SaveIcon, href: fileUrl(item()), download: selected()?.name ?? "" }]),
           { title: "Rename", icon: RenameIcon, onPress: () => setOpen("rename") }
         ]}
         destructive={{ title: "Delete", icon: DeleteIcon, onPress: () => setOpen("delete") }}
@@ -143,14 +168,14 @@ export function Books() {
         fields={[{ name: "name", label: "Name", required: true, value: selected()?.name ?? "" }]}
         open={open() === "rename"}
         onClose={close}
-        onSubmit={({ name }) => run(picco.move(file(), `${path()}/${name.trim()}`)).then(reload)}
+        onSubmit={({ name }) => run(picco.move(item(), `${path()}/${name.trim()}`)).then(reload)}
       />
       <DeleteAlert
         title={`Delete “${selected()?.name}”?`}
-        text="It will be gone from Picco."
+        text={selected()?.folder ? "All books in it will be gone from Picco too." : "It will be gone from Picco."}
         open={open() === "delete"}
         onClose={close}
-        onConfirm={() => run(picco.removeFile(file())).then(reload)}
+        onConfirm={() => run(selected()?.folder ? picco.removeFolder(item()) : picco.removeFile(item())).then(reload)}
       />
       <FormSheet
         title="New Folder"

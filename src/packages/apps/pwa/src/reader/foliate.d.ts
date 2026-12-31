@@ -1,0 +1,68 @@
+/** The parts of foliate-js that the reader uses. The library has no types of its own. */
+declare module "foliate-js/epub.js" {
+  export interface TocItem {
+    readonly label: string
+    readonly href: string | null
+    readonly subitems?: ReadonlyArray<TocItem> | null
+  }
+  export interface Target {
+    readonly index: number
+    readonly anchor?: number | ((document: Document) => number | Element | null)
+  }
+  export interface Section {
+    readonly id: string
+    readonly size: number
+    readonly linear: string | null
+    resolveHref(href: string): string
+  }
+  export class EPUB {
+    constructor(files: {
+      loadText(name: string): Promise<string | null>
+      loadBlob(name: string): Promise<Blob | null>
+      getSize(name: string): number
+      sha1(text: string): Promise<Uint8Array>
+    })
+    readonly dir: "ltr" | "rtl" | undefined
+    readonly sections: ReadonlyArray<Section>
+    readonly toc: ReadonlyArray<TocItem> | null | undefined
+    readonly transformTarget: EventTarget
+    init(): Promise<this>
+    resolveHref(href: string): Target | null
+    splitTOCHref(href: string): ReadonlyArray<string>
+    getTOCFragment(document: Document, id: string): Element | null
+    isExternal(href: string): boolean
+    destroy(): void
+  }
+}
+
+declare module "foliate-js/progress.js" {
+  import type { Section, TocItem } from "foliate-js/epub.js"
+  export class TOCProgress {
+    init(book: {
+      toc: ReadonlyArray<TocItem>
+      ids: ReadonlyArray<string>
+      splitHref: (href: string) => ReadonlyArray<string>
+      getFragment: (document: Document, id: string) => Element | null
+    }): Promise<void>
+    getProgress(index: number, range: Range | null): TocItem | null | undefined
+  }
+  export class SectionProgress {
+    constructor(sections: ReadonlyArray<Section>, sizePerLocation: number, sizePerTime: number)
+    getProgress(index: number, fraction: number, size: number): { readonly fraction: number }
+  }
+}
+
+declare module "foliate-js/paginator.js" {
+  import type { EPUB, Target } from "foliate-js/epub.js"
+  export class Paginator extends HTMLElement {
+    open(book: EPUB): void
+    /** The first styles come before those of the book, the second ones after. */
+    setStyles(styles: [string, string]): void
+    goTo(target: Target): Promise<void>
+    firstSection(): Promise<void>
+    prev(): Promise<void>
+    next(): Promise<void>
+    getContents(): ReadonlyArray<unknown> | undefined
+    destroy(): void
+  }
+}

@@ -185,10 +185,14 @@ impl Connection {
         Ok(())
     }
 
+    /// The pages of a book are made in the browser, with styles, pictures and fonts of their own. Scripts are not
+    /// among them: only those of the app run.
     pub fn head(&mut self, status: &str, headers: &str, host: &mut dyn Host) -> io::Result<()> {
         let head = format!(
             "HTTP/1.1 {status}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\
-             Content-Security-Policy: default-src 'self'; frame-ancestors 'none'\r\n{headers}\r\n"
+             Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' blob:; \
+             img-src 'self' blob: data:; font-src blob: data:; media-src blob:; frame-src blob:; object-src 'none'; \
+             frame-ancestors 'self'\r\n{headers}\r\n"
         );
         self.send(head.as_bytes(), host)
     }

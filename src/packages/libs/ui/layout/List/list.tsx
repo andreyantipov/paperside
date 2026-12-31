@@ -28,6 +28,8 @@ export interface RowProps {
   readonly href?: string
   readonly download?: string
   readonly onPress?: () => void
+  /** Opens what else can be done with it. */
+  readonly onHold?: () => void
   /** The whole row belongs to the control inside it. */
   readonly label?: boolean
   readonly color?: "label" | "blue" | "red"
@@ -37,6 +39,7 @@ export interface RowProps {
 /** One line of a group. What is inside it stands at the right edge. */
 export const Row: ParentComponent<RowProps> = (props) => {
   const element = () => (props.href ? "a" : props.onPress ? "button" : props.label ? "label" : "div")
+  const hold = Primitive.createHold(() => props.onHold)
   const styles = () =>
     rowStyle({ press: element() === "a" || element() === "button", color: props.color ?? "label" })
   return (
@@ -46,7 +49,9 @@ export const Row: ParentComponent<RowProps> = (props) => {
         class={styles().root}
         href={props.href}
         download={props.download}
-        onClick={props.onPress}
+        draggable={props.onHold ? "false" : undefined}
+        onClick={(event: MouseEvent) => hold.ends(event) || props.onPress?.()}
+        {...hold.handlers}
       >
         {props.icon}
         <span data-body class={styles().body}>

@@ -2,6 +2,7 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import { Effect, FileSystem, Schedule, Schema } from "effect"
+import { strToU8, zipSync } from "fflate"
 import tokens from "../src/packages/libs/tokens/tokens.json"
 import { cache, root, run } from "./project.ts"
 
@@ -194,7 +195,9 @@ const examine = Effect.fn("examine")(function*(view: Bun.WebView, url: string, b
     await view.navigate(url)
     if (text !== 17) await view.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
     // The app asks the server for what it shows.
-    const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`
+    const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""${
+      button === undefined ? "" : ` && ${press(button)} !== undefined`
+    }`
     for (let i = 0; i < 100 && !(await view.evaluate(ready)); i++) await Bun.sleep(20)
     if (button !== undefined) {
       await view.evaluate(`void ${press(button)}.click()`)
@@ -216,6 +219,25 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>`
 const faults = ["off the grid", "too small", "overlap", "over the edge", "cut off", "on top of", "the line around"]
 
+/** The smallest book that opens, with these chapters. */
+const epub = (chapters: ReadonlyArray<string>) => {
+  const html = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
+  const files = {
+    "META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+      <rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
+    "book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A book</dc:title></metadata><manifest>
+      <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+      <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
+      </manifest><spine><itemref idref="text"/></spine></package>`,
+    "nav.xhtml": html(`<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol>${
+      chapters.map((title, at) => `<li><a href="text.xhtml#c${at}">${title}</a></li>`).join("")
+    }</ol></nav>`),
+    "text.xhtml": html(chapters.map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`).join(""))
+  }
+  return zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])))
+}
+
 /** A card with names that are hard to fit. */
 const makeCard = Effect.gen(function*() {
   const files = yield* FileSystem.FileSystem
@@ -225,6 +247,7 @@ const makeCard = Effect.gen(function*() {
   for (const name of ["Dune.epub", `${long}.epub`, `${"Word".repeat(30)}.epub`]) {
     yield* files.writeFileString(`${card}/Fiction/${name}`, "book")
   }
+  yield* files.writeFile(`${card}/Fiction/Read.epub`, epub([long, "Two", "Three"]))
   return { card, long }
 })
 
@@ -268,6 +291,9 @@ export const testGrid = Effect.gen(function*() {
     ["Books", `${app}/#/books`],
     ["Folder", `${app}/#/books/Fiction`],
     ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
+    ["Book", `${app}/#/books/Fiction/Read.epub?read`],
+    ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
+    ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],
     ["Settings", `${app}/#/settings`],
     ["Wi-Fi", `${app}/#/settings/wifi`],
     ["Book Catalogs", `${app}/#/settings/catalogs`],

@@ -111,6 +111,21 @@ fn keeps_a_book_from_upload_to_deletion() {
 }
 
 #[test]
+fn renames_and_deletes_a_folder_with_its_books() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Books/Old")).unwrap();
+    fs::write(reader.root.join("Books/Old/a.epub"), "book").unwrap();
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/Books/New", b"").0, 400);
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/Library", b"").0, 200);
+    assert_eq!(fs::read(reader.root.join("Library/Old/a.epub")).unwrap(), b"book");
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Library", b"").0, 409);
+    assert!(reader.root.join("Library/Old/a.epub").exists());
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/&all=1", b"").0, 400);
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Library&all=1", b"").0, 200);
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
 fn never_loses_the_book_an_upload_replaces() {
     let reader = Reader::start();
     let book = reader.root.join("a.epub");

@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "HalPowerManager.h"
 #include "OpdsServerStore.h"
@@ -22,6 +21,7 @@
 #include "SettingsList.h"
 #include "WifiCredentialStore.h"
 #include "activities/RenderLock.h"
+#include "book_files.h"
 #include "network/ProtectedPaths.h"
 #include "util/BookCacheUtils.h"
 #include "util/DictionaryRegistry.h"
@@ -385,23 +385,11 @@ bool ps_list(const uint8_t* path, const size_t length, const PsEach each, void* 
 bool ps_create_folder(const uint8_t* path, const size_t length) { return Storage.mkdir(text(path, length).c_str()); }
 
 bool ps_rename(const uint8_t* from, const size_t fromLength, const uint8_t* to, const size_t toLength) {
-  const std::string source = text(from, fromLength);
-  const std::string target = text(to, toLength);
-  clearBookCache(source);
-  if (!ClippingStore::moveBook(source.c_str(), target.c_str())) return false;
-  sleepImageChanged(target.c_str());
-  return true;
+  return paperside::renameItem(text(from, fromLength), text(to, toLength));
 }
 
 bool ps_remove(const uint8_t* path, const size_t length) {
-  const std::string name = text(path, length);
-  bool isFolder = false;
-  {
-    HalFile entry = Storage.open(name.c_str());
-    isFolder = entry && entry.isDirectory();
-    if (isFolder && entry.openNextFile()) return false;
-  }
-  return isFolder ? Storage.rmdir(name.c_str()) : removeBookFile(name);
+  return paperside::removeItem(text(path, length));
 }
 
 bool ps_open(const uint8_t* path, const size_t length, const bool create) {

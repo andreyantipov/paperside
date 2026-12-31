@@ -12,6 +12,8 @@
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",
     "effect": "4.2.3",
+    "fflate": "0.8.4",
+    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
     "solid-js": "2.0.6"
   },
   "devDependencies": {

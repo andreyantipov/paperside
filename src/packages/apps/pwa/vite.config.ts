@@ -11,6 +11,8 @@ export default defineConfig({
   server: { proxy: { "/api": { target: "http://localhost:8138", changeOrigin: false } } },
   build: {
     target: "safari17",
+    // One file is what the server carries, so its size is no reason to split it.
+    chunkSizeWarningLimit: 1000,
     // The server in the firmware carries exactly these names.
     rolldownOptions: { output: { codeSplitting: false, entryFileNames: "app.js", assetFileNames: "app[extname]" } }
   }

@@ -76,7 +76,7 @@ impl Host for Folder {
     }
     fn remove(&mut self, path: &str) -> bool {
         let path = self.at(path);
-        if path.is_dir() { fs::remove_dir(path).is_ok() } else { fs::remove_file(path).is_ok() }
+        if path.is_dir() { fs::remove_dir_all(path).is_ok() } else { fs::remove_file(path).is_ok() }
     }
     fn open(&mut self, path: &str) -> bool {
         self.file = File::open(self.at(path)).ok();

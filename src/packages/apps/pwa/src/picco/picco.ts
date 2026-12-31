@@ -1,5 +1,5 @@
 /** Everything that the app can ask the reader. */
-import { Effect, ManagedRuntime, Schedule, Schema } from "effect"
+import { type Duration, Effect, ManagedRuntime, Schedule, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { Catalog, Entry, Network, Setting, Status } from "./schema.ts"
 
@@ -29,7 +29,9 @@ const send = Effect.fn("send")(function*(request: HttpClientRequest.HttpClientRe
 })
 
 /** A reader that left its iPhone screen is silent, and the iPhone alone would wait for a minute. */
-const inTime = Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.fail(unreachable()) })
+const within = (duration: Duration.Input) =>
+  Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(unreachable()) })
+const inTime = within("8 seconds")
 
 const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string) => {
   const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
@@ -43,9 +45,9 @@ const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string
   )
 }
 
-const change = (method: "POST" | "DELETE", url: string, body?: unknown) => {
+const change = (method: "POST" | "DELETE", url: string, body?: unknown, wait = inTime) => {
   const request = HttpClientRequest.make(method)(url)
-  return send(body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body)).pipe(inTime)
+  return send(body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body)).pipe(wait)
 }
 
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString()
@@ -55,8 +57,22 @@ const status = get(Status, "/api/status")
 
 const files = (path: string) => get(Schema.Array(Entry), `/api/files?${query({ path })}`)
 const removeFile = (path: string) => change("DELETE", fileUrl(path))
+/** A folder can hold many books, and the reader answers when the last one is done. */
+const manyBooks = within("2 minutes")
+const removeFolder = (path: string) =>
+  change("DELETE", `/api/file?${query({ path, all: "1" })}`, undefined, manyBooks)
 const createFolder = (path: string) => change("POST", `/api/folder?${query({ path })}`)
-const move = (from: string, to: string) => change("POST", `/api/move?${query({ from, to })}`)
+const move = (from: string, to: string) =>
+  change("POST", `/api/move?${query({ from, to })}`, undefined, manyBooks)
+
+const download = Effect.fn("download")(function*(path: string) {
+  const response = yield* HttpClient.execute(HttpClientRequest.get(fileUrl(path))).pipe(
+    Effect.mapError(unreachable),
+    inTime
+  )
+  if (response.status >= 300) return yield* refusal(response.status, yield* response.text.pipe(Effect.mapError(unreachable)))
+  return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unreachable), manyBooks))
+})
 
 /** `fetch` cannot tell how much it has sent, so this one uses XMLHttpRequest. */
 const upload = (file: File, path: string, replace: boolean, onProgress: (part: number) => void) =>
@@ -86,6 +102,8 @@ export const picco = {
   status,
   files,
   removeFile,
+  removeFolder,
+  download,
   createFolder,
   move,
   upload,

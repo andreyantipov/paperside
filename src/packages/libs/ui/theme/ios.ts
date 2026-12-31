@@ -102,8 +102,10 @@ export const globalCss = defineGlobalStyles({
     // The size of the text that is chosen in the settings of the iPhone.
     "@supports (-webkit-touch-callout: none)": { font: "-apple-system-body" }
   },
-  body: { textStyle: "body", minHeight: "100dvh", overflowX: "clip" },
-  "a, button, label, [role=menuitem]": { WebkitTouchCallout: "none", userSelect: "none", touchAction: "manipulation" },
+  // As in an app of iOS, only the text in a field can be selected.
+  body: { textStyle: "body", minHeight: "100dvh", overflowX: "clip", userSelect: "none" },
+  "input, textarea": { userSelect: "text" },
+  "a, button, label, [role=menuitem]": { WebkitTouchCallout: "none", touchAction: "manipulation" },
   ":focus-visible": { outline: "3px solid token(colors.blue)", outlineOffset: "2px" },
 
   // A page comes in from the right and goes back to the right, over the one below it.

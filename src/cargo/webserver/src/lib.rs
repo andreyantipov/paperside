@@ -51,8 +51,9 @@ pub trait Host {
     fn find(&mut self, path: &str) -> Option<Entry>;
     fn list(&mut self, folder: &str, each: &mut dyn FnMut(Entry) -> bool) -> bool;
     fn create_folder(&mut self, path: &str) -> bool;
+    /// Renames a file or a folder.
     fn rename(&mut self, from: &str, to: &str) -> bool;
-    /// Removes a file or an empty folder.
+    /// Removes a file, or a folder with everything in it.
     fn remove(&mut self, path: &str) -> bool;
 
     /// One file is open at a time.

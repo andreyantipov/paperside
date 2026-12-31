@@ -1,7 +1,7 @@
 import { BooksIcon, SettingsIcon, TabBar } from "@paperside/ui"
 import { createRouter, hashHistory, useLocation, useNavigate } from "@solidjs/router"
-import type { ParentComponent } from "solid-js"
-import { Books } from "./books/books.tsx"
+import { Show, type ParentComponent } from "solid-js"
+import { Shelf } from "./books/books.tsx"
 import { Catalogs } from "./settings/catalogs.tsx"
 import { Networks } from "./settings/networks.tsx"
 import { Category, ReaderSettings, Settings } from "./settings/settings.tsx"
@@ -12,7 +12,7 @@ const Router = createRouter({
   history: hashHistory(),
   routes: [
     { path: "/", component: () => useNavigate()("/books", { replace: true }) as undefined },
-    { path: "/books/*folder", component: Books },
+    { path: "/books/*folder", component: Shelf },
     {
       path: "/settings",
       component: ReaderSettings,
@@ -34,13 +34,15 @@ const Shell: ParentComponent = (props) => {
   return (
     <>
       {props.children}
-      <TabBar
-        tabs={[
-          { title: "Books", href: "/books", icon: BooksIcon },
-          { title: "Settings", href: "/settings", icon: SettingsIcon }
-        ]}
-        isCurrent={(href) => location.pathname === href || location.pathname.startsWith(`${href}/`)}
-      />
+      <Show when={location.query["read"] === undefined}>
+        <TabBar
+          tabs={[
+            { title: "Books", href: "/books", icon: BooksIcon },
+            { title: "Settings", href: "/settings", icon: SettingsIcon }
+          ]}
+          isCurrent={(href) => location.pathname === href || location.pathname.startsWith(`${href}/`)}
+        />
+      </Show>
     </>
   )
 }
