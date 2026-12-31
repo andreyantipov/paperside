@@ -16,17 +16,20 @@ export const pageStyle = sva({
       gridTemplateColumns: "44px minmax(0, 1fr) 44px",
       alignItems: "center",
       gap: "12px",
-      minHeight: "calc(env(safe-area-inset-top) + 56px)",
+      minHeight: "calc(env(safe-area-inset-top) + 50px)",
       paddingTop: "calc(env(safe-area-inset-top) + 6px)",
       paddingInline: "16px",
-      paddingBottom: "6px",
+      // Safari takes the colour behind the clock from here. With a gradient it would keep the
+      // old one when the iPhone turns dark.
+      backgroundColor: "page",
       // The page fades out below the bar instead of ending at a line.
-      _before: {
+      _after: {
         content: '""',
         position: "absolute",
         zIndex: "-1",
-        inset: "0 0 -14px",
-        background: "linear-gradient(token(colors.page) 45%, transparent)",
+        inset: "100% 0 auto",
+        height: "10px",
+        background: "linear-gradient(token(colors.page), transparent)",
         pointerEvents: "none"
       }
     },
@@ -41,7 +44,7 @@ export const pageStyle = sva({
       transition: "opacity 0.2s"
     },
     action: { gridColumn: "3" },
-    title: { textStyle: "largeTitle", padding: "4px 20px 12px", overflowWrap: "anywhere" }
+    title: { textStyle: "largeTitle", padding: "10px 20px 12px", overflowWrap: "anywhere" }
   },
   variants: { scrolled: { true: { barTitle: { opacity: "1" } } } }
 })
