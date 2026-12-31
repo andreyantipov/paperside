@@ -4,12 +4,17 @@
 //! they are passed to.
 
 mod book_files;
+mod canvas;
 mod encryption;
 mod home;
+mod phone;
 mod webserver;
 
 use std::ffi::c_void;
 use std::slice;
+
+/// The `Screen` in the bridge that is being shown.
+struct Device(*mut c_void);
 
 /// A piece of text that both sides can keep in a list. No text is a null pointer or a length of 0.
 #[repr(C)]

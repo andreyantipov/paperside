@@ -58,6 +58,7 @@ export const buttonStyle = sva({
         }
       }
     },
+    busy: { true: { root: { "& svg": { animation: "turn" } } } },
     color: { label: { root: { color: "label.primary" } }, red: { root: { color: "tint.red" } } }
   },
   defaultVariants: { kind: "large" }

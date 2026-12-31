@@ -5,6 +5,8 @@ export const Status = Schema.Struct({
   version: Schema.String,
   battery: Schema.Number,
   network: Schema.String,
+  /** The one that is read on it, or was last. */
+  book: Schema.String,
   /** Its address with HTTPS. */
   secure: Schema.NullOr(Schema.String)
 })
@@ -19,6 +21,23 @@ export const Place = Schema.Struct({
   part: Schema.Number
 })
 export type Place = typeof Place.Type
+
+/** Everything that is on the card of Picco, whose name tells it from another card. */
+export const Library = Schema.Struct({
+  card: Schema.String,
+  entries: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      size: Schema.Number,
+      folder: Schema.Boolean,
+      place: Schema.NullOr(Place)
+    })
+  )
+})
+export type Library = typeof Library.Type
+
+/** What Picco has of an upload that was cut. */
+export const Part = Schema.Struct({ size: Schema.Number })
 
 const common = { key: Schema.String, name: Schema.String, category: Schema.String }
 export const Setting = Schema.Union([
@@ -42,6 +61,7 @@ export const Setting = Schema.Union([
 export type Setting = typeof Setting.Type
 
 export const Network = Schema.Struct({ index: Schema.Number, ssid: Schema.String, hasPassword: Schema.Boolean })
+export type Network = typeof Network.Type
 
 export const Catalog = Schema.Struct({
   index: Schema.Number,
@@ -50,3 +70,13 @@ export const Catalog = Schema.Struct({
   username: Schema.String,
   hasPassword: Schema.Boolean
 })
+export type Catalog = typeof Catalog.Type
+
+/** What the iPhone remembers of the reader, to show and change it also without it. */
+export const Known = Schema.Struct({
+  status: Status,
+  settings: Schema.Array(Setting),
+  networks: Schema.Array(Network),
+  catalogs: Schema.Array(Catalog)
+})
+export type Known = typeof Known.Type

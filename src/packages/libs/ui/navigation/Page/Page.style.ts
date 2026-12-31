@@ -1,7 +1,7 @@
 import { sva } from "@ui/styled-system/css"
 
 export const pageStyle = sva({
-  slots: ["root", "bar", "barTitle", "action", "title", "content"],
+  slots: ["root", "bar", "barTitle", "action", "title", "note", "content"],
   base: {
     root: {
       display: "flex",
@@ -39,7 +39,7 @@ export const pageStyle = sva({
       }
     },
     barTitle: {
-      gridColumn: "2",
+      gridArea: "1 / 2",
       textStyle: "headline",
       textAlign: "center",
       overflow: "hidden",
@@ -48,16 +48,41 @@ export const pageStyle = sva({
       opacity: "0",
       transition: "fade"
     },
-    action: { gridColumn: "3" },
+    action: { gridArea: "1 / 3", justifySelf: "end", display: "flex", gap: "s" },
     title: {
       textStyle: "largeTitle",
+      fontFamily: "serif",
       paddingInline: "l",
       paddingTop: "s",
       paddingBottom: "m",
       overflowWrap: "anywhere"
     },
+    note: {
+      textStyle: "subheadline",
+      color: "label.secondary",
+      minHeight: "icon",
+      paddingInline: "l",
+      marginTop: "-m",
+      marginBottom: "l"
+    },
     // It fills what the title and the tab bar leave, so a spinner or a notice is in the middle of it.
     content: { flex: "1", display: "flex", flexDirection: "column" }
   },
-  variants: { scrolled: { true: { barTitle: { opacity: "1" } } } }
+  variants: {
+    scrolled: { true: { barTitle: { opacity: "1" } } },
+    /** Nothing leads back from it, so its title stands in the bar beside the buttons. */
+    first: {
+      true: {
+        title: {
+          gridArea: "1 / 1 / 2 / 3",
+          paddingInline: "0",
+          paddingBlock: "0",
+          whiteSpace: "nowrap",
+          transition: "fade"
+        },
+        note: { marginTop: "0" }
+      }
+    }
+  },
+  compoundVariants: [{ scrolled: true, first: true, css: { title: { opacity: "0" } } }]
 })

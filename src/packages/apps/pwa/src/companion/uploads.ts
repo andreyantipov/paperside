@@ -2,109 +2,150 @@
  * Books on their way to the reader. They are kept on the iPhone first, so without Picco they wait for it, also
  * when the app is closed. They go one after another, since the reader takes one at a time.
  */
-import { createSignal, createStore, flush } from "solid-js"
+import { createStore, flush } from "solid-js"
 import { messageOf } from "@paperside/ui"
 import { iphone } from "@pwa/iphone/store.ts"
 import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
 import { away } from "@pwa/picco/presence.ts"
+import { library } from "./library.ts"
+import { canRead } from "./paths.ts"
+import { inTurn } from "./turns.ts"
 
-export type Upload = {
-  readonly path: string
-  progress: number
-  error: string
-  exists: boolean
-}
-
-export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
-export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"))
-export const canRead = (path: string) => path.toLowerCase().endsWith(".epub")
+export type Upload = { readonly path: string; error: string }
 
 const [uploads, setUploads] = createStore<Array<Upload>>([])
-/** Changes when a book was added or has arrived. */
-const [arrivals, setArrivals] = createSignal(0)
-const arrived = () => void setArrivals((count) => count + 1)
 
 /** In case the iPhone has no room for a second copy. */
 const chosen = new Map<string, Blob>()
-const busy = new Set<string>()
-let queue = Promise.resolve()
+const busy = new Map<string, Promise<void>>()
 
-const update = (path: string, values: Partial<Upload>) =>
+const isListed = (path: string) => uploads.some((upload) => upload.path === path)
+const setError = (path: string, error: string) => {
   setUploads((all) => {
     const upload = all.find((item) => item.path === path)
-    if (upload) Object.assign(upload, values)
+    if (upload) upload.error = error
   })
-const list = (path: string) =>
-  setUploads((all) => {
-    if (!all.some((item) => item.path === path)) all.push({ path, progress: 0, error: "", exists: false })
-  })
+  flush()
+}
+const list = (path: string) => {
+  if (isListed(path)) return
+  setUploads((all) => void all.push({ path, error: "" }))
+  flush()
+}
 const unlist = (path: string) => {
   chosen.delete(path)
   setUploads((all) => all.filter((item) => item.path !== path))
-  arrived()
+  flush()
+  library.arrived()
 }
 
-/** The answer to an upload can get lost, and then the book is there already. */
-const isThere = async (path: string, size: number) =>
-  (await run(picco.files(folderOf(path) || "/"))).some((entry) => entry.name === nameOf(path) && entry.size === size)
+/**
+ * The same for the same file, so that an upload goes on after the app was closed. A book is an archive, which ends
+ * with the sums of everything in it.
+ */
+export const fingerprint = async (path: string, file: Blob) => {
+  const EDGE = 65_536
+  const parts = [new TextEncoder().encode(`${path} ${file.size} `), file.slice(0, EDGE), file.slice(-EDGE)]
+  const bytes = new Uint8Array(await new Blob(parts).arrayBuffer())
+  const sum = (seed: number) =>
+    bytes.reduce((hash, byte) => Math.imul(hash ^ byte, 0x01000193) >>> 0, seed).toString(16)
+  return `${sum(0x811c9dc5)}${sum(0x9e3779b9)}`
+}
 
-const send = async (path: string, replace: boolean) => {
+/** "Dune.epub", or "Dune 2.epub" if there is another one. */
+const freeName = (path: string) => {
+  const [, name = path, ending = ""] = /^(.*?)(\.[^./]+)?$/.exec(path) ?? []
+  let free = path
+  for (let count = 2; library.has(free) || isListed(free); count++) free = `${name} ${count}${ending}`
+  return free
+}
+
+/** Whether Picco has it afterwards. The answer to an upload can get lost, and then the book is there already. */
+const put = async (path: string, file: Blob): Promise<boolean> => {
   try {
-    const file = chosen.get(path) ?? (await iphone.book(path))?.file
-    if (!file || away()) return
-    try {
-      await run(picco.upload(file, path, replace, (progress) => update(path, { progress })))
-    } catch (error) {
-      const exists = error instanceof PiccoError && error.status === 409 && !replace
-      if (!exists || !(await isThere(path, file.size))) {
-        const waits = error instanceof PiccoError && error.status === 0
-        return update(path, { error: waits ? "" : messageOf(error), exists, progress: 0 })
-      }
-    }
-    // What the iPhone cannot show is only carried by it.
-    await (canRead(path) ? iphone.keepBook({ path, file, waiting: false }) : iphone.dropBook(path)).catch(() => {})
-    unlist(path)
+    await run(picco.upload({ file, path, id: await fingerprint(path, file) }))
+    return true
   } catch (error) {
-    update(path, { error: messageOf(error) })
-  } finally {
-    busy.delete(path)
+    if (!(error instanceof PiccoError && error.status === 409)) throw error
+    await library.compare()
+    return library.sizeOf(path) === file.size
   }
 }
 
-const start = (path: string, replace: boolean) => {
-  if (busy.has(path)) return
-  busy.add(path)
-  update(path, { error: "", exists: false, progress: 0 })
-  queue = queue.then(() => send(path, replace))
+const renameHere = async (from: string, to: string) => {
+  const file = chosen.get(from)
+  await iphone.move(from, to)
+  unlist(from)
+  if (file) chosen.set(to, file)
+  list(to)
+}
+
+const send = async (path: string) => {
+  try {
+    const file = chosen.get(path) ?? (await iphone.book(path))?.file
+    if (!file || away()) return
+    if (!(await put(path, file))) {
+      // Another book took this name on Picco meanwhile. Both stay.
+      const free = freeName(path)
+      return await renameHere(path, free)
+    }
+    // It was deleted or renamed here while it was on its way.
+    if (!isListed(path)) return await library.remove(path)
+    // What the iPhone cannot show is only carried by it.
+    await (canRead(path) ? iphone.markBook(path, false) : iphone.dropBook(path))
+    library.add(path, file.size)
+    unlist(path)
+  } catch (error) {
+    if (!(error instanceof PiccoError && error.passes)) setError(path, messageOf(error))
+  }
+}
+
+const start = (path: string) => {
+  const running = busy.get(path)
+  if (running) return running
+  if (uploads.some((upload) => upload.path === path && upload.error)) setError(path, "")
+  const sending = inTurn(() => send(path)).finally(() => busy.delete(path))
+  busy.set(path, sending)
+  return sending
 }
 
 const add = async (files: ReadonlyArray<File>, folder: string) => {
   for (const file of files) {
-    const path = `${folder}/${file.name}`
+    const wanted = `${folder}/${file.name}`
+    // It is here already.
+    if (library.sizeOf(wanted) === file.size) continue
+    const path = freeName(wanted)
     chosen.set(path, file)
     list(path)
     try {
       await iphone.keepBook({ path, file, waiting: true })
-      arrived()
-      if (!away()) start(path, false)
+      library.arrived()
     } catch (error) {
-      if (away()) update(path, { error: messageOf(error) })
-      else start(path, false)
+      if (away()) {
+        setError(path, messageOf(error))
+        continue
+      }
     }
+    if (!away()) void start(path)
   }
 }
 
 const dismiss = async (path: string) => {
-  await iphone.dropBook(path)
+  await iphone.remove(path)
   unlist(path)
 }
 
-/** Sends what waits, and returns when all of it is there or has failed. */
-const sendWaiting = async () => {
-  for (const { path, waiting } of await iphone.books()) if (waiting) list(path)
-  flush()
-  for (const { path, error } of uploads) if (!error) start(path, false)
-  await queue
+/** Picco does not have it yet, so it does not hear of the old name. */
+const rename = async (from: string, to: string) => {
+  await renameHere(from, to)
+  if (!away()) void start(to)
 }
 
-export const transfer = { uploads, arrivals, add, start, dismiss, sendWaiting }
+/** Sends what waits, and tells whether all of it is there or has failed. */
+const sendWaiting = async () => {
+  for (const { path, waiting } of await iphone.books()) if (waiting) list(path)
+  await Promise.all(uploads.filter((upload) => !upload.error).map(({ path }) => start(path)))
+  return uploads.every(({ error }) => error)
+}
+
+export const transfer = { uploads, add, start, dismiss, rename, sendWaiting }

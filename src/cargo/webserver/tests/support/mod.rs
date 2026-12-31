@@ -8,12 +8,15 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 
 use encryption::Encryption;
-use paperside_webserver::{BookFiles, Catalog, Entry, Host, Network, NewValue, Session, Setting, Value};
+use paperside_webserver::{BookFiles, Catalog, Entry, Hold, Host, Network, NewValue, Session, Setting, Value};
 
 pub struct Folder {
     root: PathBuf,
     file: Option<File>,
-    pub hotspot: Option<String>,
+    /// The book that is open, and what stands in the way of a change.
+    pub open: String,
+    pub busy: bool,
+    held: bool,
     pub secure_address: Option<String>,
     encryption: Encryption,
     pub settings: Vec<Setting>,
@@ -21,6 +24,7 @@ pub struct Folder {
     pub catalogs: Vec<Catalog>,
     pub recent: Vec<String>,
     pub last_book: String,
+    pub installed: Vec<u8>,
 }
 
 impl Folder {
@@ -35,7 +39,9 @@ impl Folder {
         Self {
             root,
             file: None,
-            hotspot: None,
+            open: String::new(),
+            busy: false,
+            held: false,
             secure_address: None,
             encryption: Encryption::new(),
             settings: vec![
@@ -53,11 +59,17 @@ impl Folder {
             }],
             recent: Vec::new(),
             last_book: String::new(),
+            installed: Vec::new(),
         }
     }
 
     fn at(&self, path: &str) -> PathBuf {
         self.root.join(path.trim_start_matches('/'))
+    }
+
+    /// The reader works at the same time, so what it uses only changes while it is held.
+    fn changes(&self, path: &str) {
+        assert!(self.held || path.starts_with("/.paperside/"), "{path} is changed while the reader may use it");
     }
 }
 
@@ -65,8 +77,18 @@ impl Host for Folder {
     fn tick(&mut self) -> bool {
         true
     }
-    fn hotspot_address(&self) -> Option<String> {
-        self.hotspot.clone()
+    fn hold(&mut self, path: Option<&str>) -> Hold {
+        assert!(!self.held, "the reader is held twice");
+        self.held = !self.busy;
+        match path {
+            _ if self.busy => Hold::Busy,
+            Some(path) if self.open == path || self.open.starts_with(&format!("{path}/")) => Hold::Open,
+            _ => Hold::Held,
+        }
+    }
+    fn release(&mut self) {
+        assert!(self.held, "nothing is held");
+        self.held = false;
     }
     fn secure_address(&mut self) -> Option<String> {
         self.secure_address.clone()
@@ -78,7 +100,21 @@ impl Host for Folder {
         self.encryption.open(stream)
     }
     fn version(&mut self) -> String {
-        "dev".into()
+        // An update in the tests is this byte and its version.
+        match self.installed.strip_prefix(b"\xe9 ") {
+            Some(version) => String::from_utf8_lossy(version).into(),
+            None => "0.1.0".into(),
+        }
+    }
+    fn install(&mut self, firmware: &str) -> Result<(), String> {
+        self.changes("the firmware");
+        let bytes = fs::read(self.at(firmware)).unwrap();
+        // As every image for this chip begins.
+        if bytes.first() != Some(&0xe9) {
+            return Err("This is no firmware for Picco".into());
+        }
+        self.installed = bytes;
+        Ok(())
     }
     fn battery(&mut self) -> u8 {
         82
@@ -86,7 +122,11 @@ impl Host for Folder {
     fn network(&mut self) -> String {
         "Home".into()
     }
+    fn reading(&mut self) -> String {
+        self.last_book.clone()
+    }
     fn settings(&mut self, each: &mut dyn FnMut(Setting) -> Option<NewValue>) {
+        self.changes("the settings");
         for setting in &mut self.settings {
             match (each(setting.clone()), &mut setting.value) {
                 (Some(NewValue::Text(next)), Value::Text { value, .. }) => *value = next,
@@ -103,6 +143,7 @@ impl Host for Folder {
         self.networks.clone()
     }
     fn add_network(&mut self, ssid: &str, password: &str) -> bool {
+        self.changes("the networks");
         self.networks.push(Network { ssid: ssid.into(), has_password: !password.is_empty() });
         true
     }
@@ -116,6 +157,7 @@ impl Host for Folder {
         self.catalogs.clone()
     }
     fn add_catalog(&mut self, catalog: &Catalog) -> bool {
+        self.changes("the catalogs");
         self.catalogs.push(catalog.clone());
         true
     }
@@ -148,12 +190,15 @@ impl Host for Folder {
         fs::create_dir(self.at(path)).is_ok()
     }
     fn rename(&mut self, from: &str, to: &str) -> bool {
+        self.changes(from);
         fs::rename(self.at(from), self.at(to)).is_ok()
     }
     fn remove_folder(&mut self, path: &str) -> bool {
+        self.changes(path);
         fs::remove_dir(self.at(path)).is_ok()
     }
     fn replace_file(&mut self, part: &str, path: &str) -> bool {
+        self.changes(path);
         self.rename(part, path)
     }
     fn open(&mut self, path: &str) -> bool {
@@ -163,8 +208,10 @@ impl Host for Folder {
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         self.file.as_mut()?.read(buffer).ok()
     }
-    fn create(&mut self, path: &str) -> bool {
-        self.file = File::create(self.at(path)).ok();
+    fn create(&mut self, path: &str, new: bool) -> bool {
+        let mut options = File::options();
+        let options = if new { options.write(true).create(true).truncate(true) } else { options.append(true) };
+        self.file = options.open(self.at(path)).ok();
         self.file.is_some()
     }
     fn write(&mut self, bytes: &[u8]) -> bool {
@@ -200,7 +247,13 @@ impl BookFiles for Folder {
     fn rename_with_clippings(&mut self, from: &str, to: &str) -> bool {
         self.rename(from, to)
     }
+    fn replace_place(&mut self, pages: &str, part: &str, file: &str) -> bool {
+        self.changes(file);
+        let _ = fs::remove_file(self.at(pages));
+        fs::rename(self.at(part), self.at(file)).is_ok()
+    }
     fn remove_file(&mut self, path: &str) -> bool {
+        self.changes(path);
         self.forget_cache(path);
         fs::remove_file(self.at(path)).is_ok()
     }

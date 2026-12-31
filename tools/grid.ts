@@ -23,6 +23,8 @@ function audit(unit: number, finger: number) {
   const open = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].at(-1)
   const all = [...(open ?? document.body).querySelectorAll<HTMLElement | SVGElement>("*")].filter((element) => {
     const { width, height } = element.getBoundingClientRect()
+    // What lies under an open book cannot be used either.
+    if (element.closest("[inert]")) return false
     return width > 1 && height > 1 && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   })
   const name = (element: Element) =>
@@ -68,6 +70,15 @@ function audit(unit: number, finger: number) {
     const { overflowX, textOverflow } = getComputedStyle(element)
     const cut = /hidden|clip/.test(overflowX) && textOverflow !== "ellipsis"
     if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
+  }
+
+  // A picture at the start of a row needs air above and below, like the text beside it.
+  for (const picture of all.filter((at) => at.matches("[data-in-row]"))) {
+    const row = parents(picture).find((at) => at.matches("a, button"))
+    if (!row) continue
+    const [inner, outer] = [picture.getBoundingClientRect(), row.getBoundingClientRect()]
+    const air = Math.min(inner.top - outer.top, outer.bottom - inner.bottom)
+    if (air < 4) problems.add(`the picture of ${name(row)} touches the edge of its row`)
   }
 
   const controls =
@@ -119,7 +130,12 @@ function audit(unit: number, finger: number) {
       .flatMap((node) => {
         const range = document.createRange()
         range.selectNodeContents(node)
-        return [...range.getClientRects()].map((box) => ({ element, box }))
+        // Lines after the "…" are still there, but nobody sees them.
+        const { bottom } = element.getBoundingClientRect()
+        const cut = getComputedStyle(element).overflowY !== "visible"
+        return [...range.getClientRects()]
+          .filter((box) => !cut || box.top < bottom - 1)
+          .map((box) => ({ element, box }))
       })
   )
   texts.forEach((one, at) => {
@@ -227,8 +243,18 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="width:900px;height:9px;background:red"></div>
   <div style="width:40px;overflow:hidden;white-space:nowrap">A text that does not fit</div>
   <b style="position:absolute;left:16px;top:300px">Below</b><i style="position:absolute;left:16px;top:302px">Above</i>
-  <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>`
-const faults = ["off the grid", "too small", "overlap", "over the edge", "cut off", "on top of", "the line around"]
+  <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
+  <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
+const faults = [
+  "off the grid",
+  "too small",
+  "overlap",
+  "over the edge",
+  "cut off",
+  "on top of",
+  "the line around",
+  "edge of its row"
+]
 
 /** A card with names that are hard to fit. */
 const makeCard = Effect.gen(function* () {
@@ -287,6 +313,7 @@ export const testGrid = Effect.gen(function* () {
     ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
     ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],
     ["Settings", `${app}/#/settings`],
+    ["Software Update", `${app}/#/settings/update`],
     ["Wi-Fi", `${app}/#/settings/wifi`],
     ["Book Catalogs", `${app}/#/settings/catalogs`],
     ["Reader settings", `${app}/#/settings/reader/Reader`],

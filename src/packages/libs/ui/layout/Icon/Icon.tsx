@@ -55,4 +55,13 @@ export const SettingsIcon = icon(
 export const ChoiceIcon = icon("m8 9.500 4-4.500 4 4.500M8 14.500l4 4.500 4-4.500")
 export const ContentsIcon = icon("M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4 6.500h.01M4 12h.01M4 17.500h.01")
 export const MoreIcon = icon("m9.500 6 6 6-6 6")
+export const SyncIcon = icon(
+  "M19.500 9.500A8 8 0 0 0 5.500 7.500l-2 2.500M3.500 5v5h5M4.500 14.500a8 8 0 0 0 14 2l2-2.500M20.500 19v-5h-5"
+)
+export const DotsIcon = icon("M5.500 12h.01M12 12h.01M18.500 12h.01")
+export const CloudIcon = icon(
+  "M7 18.500a4 4 0 0 1-.500-7.970 5.500 5.500 0 0 1 10.700-1.400A4.700 4.700 0 0 1 17 18.500Z"
+)
+export const RowsIcon = icon("M4 6.500h16M4 12h16M4 17.500h16")
+export const GridIcon = icon("M4.500 4.500h6v6h-6ZM13.500 4.500h6v6h-6ZM4.500 13.500h6v6h-6ZM13.500 13.500h6v6h-6Z")
 export const SearchIcon = icon("M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20")

@@ -200,7 +200,7 @@ impl Connection {
     }
 
     /// The pages of a book are made in the browser, with styles, pictures and fonts of their own. Scripts are not
-    /// among them: only those of the app run. The app asks the address with HTTPS whether the phone trusts it.
+    /// among them: only those of the app run. New firmware is on GitHub. The app asks the address with HTTPS whether the phone trusts it.
     pub fn head(&mut self, status: &str, headers: &str, host: &mut dyn Host) -> io::Result<()> {
         let secure = host.secure_address().unwrap_or_default();
         // What is left of a body would be taken for the next request.
@@ -208,7 +208,7 @@ impl Connection {
         let connection = if self.keep { KEEP } else { "Connection: close" };
         let head = format!(
             "HTTP/1.1 {status}\r\n{connection}\r\nX-Content-Type-Options: nosniff\r\n\
-             Content-Security-Policy: default-src 'self'; connect-src 'self' {secure}; style-src 'self' 'unsafe-inline' blob:; \
+             Content-Security-Policy: default-src 'self'; connect-src 'self' https://raw.githubusercontent.com {secure}; style-src 'self' 'unsafe-inline' blob:; \
              img-src 'self' blob: data:; font-src blob: data:; media-src blob:; frame-src blob:; object-src 'none'; \
              frame-ancestors 'self'\r\n{headers}\r\n"
         );

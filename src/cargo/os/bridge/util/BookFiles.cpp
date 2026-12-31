@@ -9,10 +9,10 @@
 #include "ClippingStore.h"
 #include "CrossPointState.h"
 #include "RecentBooksStore.h"
+#include "paperside/network/Link.h"
 #include "paperside/util/RustText.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
-#include "util/TaskWatchdog.h"
 
 using paperside::send;
 using paperside::text;
@@ -28,7 +28,6 @@ extern "C" {
 bool ps_is_book(const uint8_t* path, const size_t length) { return library::isLibraryBookFile(text(path, length)); }
 
 bool ps_cache_of(const uint8_t* path, const size_t length, const PsOut out, void* context) {
-  resetTaskWatchdogIfSubscribed();
   const std::string book = text(path, length);
   if (FsHelpers::hasReflowableBookExtension(book)) return send(out, context, Epub::findCachePath(book, CACHE));
   if (FsHelpers::hasXtcExtension(book)) return send(out, context, Xtc(book, CACHE).getCachePath());
@@ -52,7 +51,6 @@ bool ps_rename_with_clippings(const uint8_t* from, const size_t fromLength, cons
 }
 
 bool ps_remove_file(const uint8_t* path, const size_t length) {
-  resetTaskWatchdogIfSubscribed();
   return removeBookFile(text(path, length));
 }
 
@@ -72,6 +70,9 @@ void ps_set_last_book(const uint8_t* path, const size_t length) {
 
 void ps_sleep_image_changed(const uint8_t* path, const size_t length) { sleepImageChanged(text(path, length).c_str()); }
 
-void ps_library_changed() { library::markLibraryIndexDirty(); }
+void ps_library_changed() {
+  library::markLibraryIndexDirty();
+  paperside::link.booksChanged();
+}
 
 }  // extern "C"

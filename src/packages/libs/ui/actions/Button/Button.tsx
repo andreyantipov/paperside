@@ -8,6 +8,8 @@ export type ButtonProps = {
   /** The name of a button that shows only an icon. */
   readonly label?: string
   readonly disabled?: boolean
+  /** Its icon turns. */
+  readonly busy?: boolean
   /** Turns the button into a link. */
   readonly href?: string
   readonly onPress?: () => unknown
@@ -16,7 +18,11 @@ export type ButtonProps = {
 /** It waits for the promise that `onPress` returns, and cannot be pressed again until then. */
 export const Button: ParentComponent<ButtonProps> = (props) => {
   const style = () =>
-    buttonStyle({ ...(props.kind ? { kind: props.kind } : {}), ...(props.color ? { color: props.color } : {}) }).root
+    buttonStyle({
+      ...(props.kind ? { kind: props.kind } : {}),
+      ...(props.color ? { color: props.color } : {}),
+      busy: props.busy ?? false
+    }).root
   return (
     <Show
       when={props.href}
@@ -24,6 +30,7 @@ export const Button: ParentComponent<ButtonProps> = (props) => {
         <Primitive.Root
           class={style()}
           aria-label={props.label}
+          aria-busy={props.busy ? "true" : undefined}
           disabled={props.disabled ?? false}
           type="button"
           onClick={() => props.onPress?.()}

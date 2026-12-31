@@ -5,7 +5,10 @@ import { named, textIn } from "@ui/theme/format.ts"
 /** The body text of an iPhone is 17 points. */
 const text = textIn(17)
 
-export const fonts = { system: { value: "-apple-system, system-ui, sans-serif" } }
+export const fonts = {
+  system: { value: "-apple-system, system-ui, sans-serif" },
+  serif: { value: "ui-serif, serif" }
+}
 export const fontWeights = { semibold: { value: "600" } }
 
 export const textStyles = {

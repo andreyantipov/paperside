@@ -1,17 +1,20 @@
 import {
   Button,
   ContentsIcon,
+  createPull,
   createSheet,
   FullPage,
   Group,
   messageOf,
   Notice,
+  type Pull,
   Row,
   Sheet,
   Spinner
 } from "@paperside/ui"
 import { Paginator, type Relocation } from "foliate-js/paginator.js"
 import type { Target } from "foliate-js/epub.js"
+import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from "solid-js"
 import { exchangePlace, placeIn, rememberPlace } from "@pwa/companion/places.ts"
 import { iphone } from "@pwa/iphone/store.ts"
@@ -44,6 +47,7 @@ type Opened = {
 const load = async (path: string) => {
   const kept = await iphone.book(path).catch(() => undefined)
   if (kept) return new Uint8Array(await kept.file.arrayBuffer())
+  if (away()) throw new Error("It is still on its way to this iPhone, and comes as soon as Picco is near.")
   const bytes = await run(picco.download(path))
   // Without room for it on the iPhone it can still be read now.
   await iphone.keepBook({ path, file: new Blob([bytes]), waiting: false }).catch(() => {})
@@ -82,6 +86,8 @@ export function Reader(props: { path: string; back: string }) {
   const [opened, setOpened] = createSignal<Opened>()
   const [place, setPlace] = createSignal<Position>()
   const contents = createSheet()
+  const navigate = useNavigate()
+  const pull = createPull(() => navigate(props.back))
   const chapters = () => opened()?.chapters ?? []
   const title = () => chapters().find(({ href }) => href === place()?.chapter)?.title ?? name()
 
@@ -89,6 +95,7 @@ export function Reader(props: { path: string; back: string }) {
     <FullPage
       title={title()}
       back={props.back}
+      pull={pull}
       note={place() ? `${Math.round(place()!.progress * 100)}%` : ""}
       action={
         <Show when={chapters().length > 0}>
@@ -106,7 +113,7 @@ export function Reader(props: { path: string; back: string }) {
         )}
       >
         <Loading fallback={<Spinner />}>
-          <Pages book={book()} path={props.path} onOpen={setOpened} onPlace={setPlace} />
+          <Pages book={book()} path={props.path} pull={pull} onOpen={setOpened} onPlace={setPlace} />
         </Loading>
       </Errored>
       <Sheet controller={contents} title={() => "Contents"}>
@@ -135,6 +142,7 @@ export function Reader(props: { path: string; back: string }) {
 function Pages(props: {
   book: Book & { saved: Place | undefined }
   path: string
+  pull: Pull
   onOpen: (opened: Opened) => void
   onPlace: (place: Position) => void
 }) {
@@ -160,6 +168,7 @@ function Pages(props: {
       doc.addEventListener("keydown", onKey)
       // After a touch the pages settle, which would undo the turn of a tap. Only a swipe needs that.
       let swiped = false
+      props.pull.watch(doc.defaultView!)
       const watch = { capture: true, passive: true }
       doc.defaultView!.addEventListener("touchstart", () => (swiped = false), watch)
       doc.defaultView!.addEventListener("touchmove", () => (swiped = true), watch)
@@ -211,7 +220,9 @@ function Pages(props: {
       const { detail } = event as CustomEvent<Relocation>
       const { index, range, fraction, size = 0 } = detail
       remember(detail)
-      props.onPlace({ chapter: book.chapterAt(index, range), progress: book.progressAt(index, fraction, size) })
+      const progress = book.progressAt(index, fraction, size)
+      // It is not known before the pages are laid out.
+      if (Number.isFinite(progress)) props.onPlace({ chapter: book.chapterAt(index, range), progress })
     })
     document.addEventListener("visibilitychange", shareNow)
     addEventListener("keydown", onKey)

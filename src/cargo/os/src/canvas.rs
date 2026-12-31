@@ -82,6 +82,8 @@ pub trait Canvas {
     fn icon(&mut self, icon: Icon, x: i16, y: i16);
     /// Draws a cover image. `slot` names its place in the cache. `false` if it cannot be read.
     fn cover(&mut self, slot: usize, path: &str, area: Rect) -> bool;
+    /// Draws a QR code in the middle of a square.
+    fn code(&mut self, area: Rect, text: &str);
     /// A tap in this area arrives at the screen as `value`.
     fn touchable(&mut self, area: Rect, value: usize);
 

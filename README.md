@@ -10,7 +10,7 @@ pnpm install
 pnpm run app        # an emulated Picco and the iPhone app, updated as you edit it
 pnpm run ui         # every component of the app on one page
 pnpm run grid       # find what is wrong with the layout of the app
-pnpm run companion  # use the app from the Home Screen without Picco, and share books and places with it
+pnpm run companion  # use the app without Picco, share everything with it and update it, while connections break
 pnpm run build      # the firmware
 pnpm run emulator   # only the emulated Picco, with the built firmware
 pnpm run lint       # the rules of the project, see .linter
@@ -40,9 +40,14 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
 ## On the iPhone
 
-Open iPhone on the home screen of Picco and scan the code. Safari shows how to put the app on the Home Screen. From
-there it also opens without Picco: the books that were opened or added on the iPhone stay on it, and the place in a book
-goes to the other device the next time they meet. Neither of them needs the internet for this.
+The first time, Picco shows two codes by itself: one joins its network, the other opens the app. Safari shows how to put
+it on the Home Screen. Later the codes are behind iPhone on the home screen of Picco.
+
+After that there is nothing to press. Whenever Picco is awake and the app is open, they find each other: in a Wi-Fi
+network that Picco knows, or else in the one that it opens itself. There is one library: every EPUB is on both, and what
+is added, renamed or deleted in the app is done on Picco too. The place in a book goes to the device that is behind.
+After a break they go on where they were. Without Picco the app works as well: books can be read, and what is changed is
+passed on when Picco is near. Nothing of this needs the internet.
 
 HTTPS is optional and set up on the same screen, before the app is added. Picco makes a certificate of its own, and the
 iPhone has to be told to trust it. The key never leaves the reader, and the certificate is good for `paperside.local`
@@ -50,7 +55,9 @@ only.
 
 ## Releases
 
-A tag such as `0.1.0` builds the firmware and publishes a release with it. Picco finds the next one in Settings, System,
-Check for Updates. The first installation is by USB, because it also changes the layout of the flash.
+A tag such as `0.2.0` builds the firmware and publishes a release with it, and puts it into the branch `firmware`. The
+app finds it there and shows it in Settings, Software Update. One press brings it from GitHub to the iPhone and from
+there to Picco, which needs no internet itself. Picco checks it before it starts it. The first installation is by USB,
+because it also changes the layout of the flash.
 
 MIT; the built firmware is GPLv3 because CrossPoint links wolfSSL.

@@ -1,17 +1,21 @@
 /** Everything that the app can ask the reader. */
-import { type Duration, Effect, ManagedRuntime, Schedule, Schema } from "effect"
+import { Duration, Effect, ManagedRuntime, Schedule, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { meet } from "./presence.ts"
-import { Catalog, Entry, Network, Place, Setting, Status } from "./schema.ts"
+import { Catalog, Entry, Network, Part, Place, Setting, Status, Library } from "./schema.ts"
 
 /** Its message is written for the person who holds the phone. */
 export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
   message: Schema.String,
   status: Schema.Number
-}) {}
+}) {
+  /** Nothing is wrong: Picco is away, has the book open or is busy, or has more of it than was thought. */
+  get passes() {
+    return [0, 416, 423, 503].includes(this.status)
+  }
+}
 
-const unreachable = () =>
-  new PiccoError({ message: "The reader does not answer. Keep its iPhone screen open.", status: 0 })
+const unreachable = () => new PiccoError({ message: "Picco does not answer. Turn it on and keep it near.", status: 0 })
 const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 
 const refusal = (status: number, text: string) =>
@@ -29,23 +33,27 @@ const send = Effect.fn("send")(function* (request: HttpClientRequest.HttpClientR
   return response.status < 300 ? text : yield* refusal(response.status, text)
 })
 
-/** A reader that left its iPhone screen is silent, and the iPhone alone would wait for a minute. */
+const SILENCE = Duration.seconds(8)
+/** A reader that sleeps is silent, and the iPhone alone would wait for a minute. */
 const within = (duration: Duration.Input) =>
   Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(unreachable()) })
-const inTime = within("8 seconds")
+const inTime = within(SILENCE)
 
-const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string) => {
+const getOnce = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string) => {
   const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
   return send(HttpClientRequest.get(url)).pipe(
-    // Wi-Fi on the reader drops now and then; reading twice is harmless.
-    Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 2, while: (error) => error.status === 0 }),
-    inTime,
     Effect.flatMap(decode),
     Effect.catchTag("SchemaError", () =>
       Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 500 }))
     )
   )
 }
+const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string) =>
+  getOnce(schema, url).pipe(
+    // Wi-Fi on the reader drops now and then; reading twice is harmless.
+    Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 2, while: (error) => error.status === 0 }),
+    inTime
+  )
 
 const change = (method: "POST" | "DELETE", url: string, body?: unknown, wait = inTime) => {
   const request = HttpClientRequest.make(method)(url)
@@ -57,47 +65,67 @@ export const fileUrl = (path: string) => `/api/file?${query({ path })}`
 
 const status = get(Status, "/api/status")
 /** Whether it is near, without the patience that a real question deserves. */
-const knock = send(HttpClientRequest.get("/api/status")).pipe(within("2 seconds"))
+const knock = getOnce(Status, "/api/status").pipe(within("2 seconds"))
 
+/** An answer that can take long. It may, as long as more of it comes: a reader that is carried away falls silent. */
+const getLong = Effect.fn("getLong")(function* (url: string) {
+  const response = yield* HttpClient.execute(HttpClientRequest.get(url)).pipe(Effect.mapError(unreachable), inTime)
+  if (response.status >= 300)
+    return yield* refusal(response.status, yield* response.text.pipe(Effect.mapError(unreachable), inTime))
+  return yield* response.stream.pipe(
+    Stream.mapError(unreachable),
+    Stream.timeoutOrElse({ duration: SILENCE, orElse: () => Stream.fail(unreachable()) }),
+    Stream.mkUint8Array
+  )
+})
+
+const library = getLong("/api/library").pipe(
+  Effect.flatMap((bytes) =>
+    Schema.decodeUnknownEffect(Schema.fromJsonString(Library))(new TextDecoder().decode(bytes))
+  ),
+  Effect.catchTag("SchemaError", () =>
+    Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 500 }))
+  )
+)
 const files = (path: string) => get(Schema.Array(Entry), `/api/files?${query({ path })}`)
 const removeFile = (path: string) => change("DELETE", fileUrl(path))
-/** A folder can hold many books, and the reader answers when the last one is done. */
-const manyBooks = within("2 minutes")
+/** A folder can hold many books, and the reader answers when the last one is done. Asking again goes on with them. */
+const manyBooks = within("30 seconds")
 const removeFolder = (path: string) => change("DELETE", `/api/file?${query({ path, all: "1" })}`, undefined, manyBooks)
 const createFolder = (path: string) => change("POST", `/api/folder?${query({ path })}`)
 const move = (from: string, to: string) => change("POST", `/api/move?${query({ from, to })}`, undefined, manyBooks)
 
-const download = Effect.fn("download")(function* (path: string) {
-  const response = yield* HttpClient.execute(HttpClientRequest.get(fileUrl(path))).pipe(
-    Effect.mapError(unreachable),
-    inTime
-  )
-  if (response.status >= 300)
-    return yield* refusal(response.status, yield* response.text.pipe(Effect.mapError(unreachable)))
-  return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unreachable), manyBooks))
-})
+const download = (path: string) => getLong(fileUrl(path))
 
 const placeUrl = (path: string) => `/api/place?${query({ path })}`
 const place = (path: string) => get(Schema.NullOr(Place), placeUrl(path))
 const savePlace = (path: string, { chapter, offset, part }: Place) =>
   change("POST", placeUrl(path), { chapter, offset, part })
 
-/** A reader that is carried away in the middle of a book does not say so. */
-const SILENCE = 20_000
+type Upload = {
+  readonly file: Blob
+  /** Firmware has none: Picco installs it. */
+  readonly path?: string
+  readonly replace?: boolean
+  /** Names what is in the file. */
+  readonly id: string
+  readonly onProgress?: (part: number) => void
+}
 
 /** `fetch` cannot tell how much it has sent, so this one uses XMLHttpRequest. */
-const upload = (file: Blob, path: string, replace: boolean, onProgress: (part: number) => void) =>
+const sendFrom = (from: number, { file, path, replace, id, onProgress }: Upload) =>
   Effect.callback<void, PiccoError>((resume) => {
     const request = new XMLHttpRequest()
-    request.open("PUT", `${fileUrl(path)}${replace ? "&replace=1" : ""}`)
+    const part = query({ id, from: `${from}`, ...(replace ? { replace: "1" } : {}) })
+    request.open("PUT", path === undefined ? `/api/part?${part}` : `${fileUrl(path)}&${part}`)
     let silence: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
       clearTimeout(silence)
-      silence = setTimeout(() => request.abort(), SILENCE)
+      silence = setTimeout(() => request.abort(), Duration.toMillis(SILENCE))
     }
     request.upload.addEventListener("progress", (event) => {
       wait()
-      onProgress(event.loaded / event.total)
+      onProgress?.((from + event.loaded) / file.size)
     })
     request.addEventListener("error", () => resume(Effect.fail(unreachable())))
     request.addEventListener("abort", () => resume(Effect.fail(unreachable())))
@@ -105,10 +133,18 @@ const upload = (file: Blob, path: string, replace: boolean, onProgress: (part: n
       resume(request.status < 300 ? Effect.void : refusal(request.status, request.responseText))
     )
     request.addEventListener("loadend", () => clearTimeout(silence))
-    request.send(file)
+    request.send(file.slice(from))
     wait()
     return Effect.sync(() => request.abort())
   })
+
+/** Goes on where the last try was cut. */
+const upload = Effect.fn("upload")(function* (upload: Upload) {
+  const { size } = yield* get(Part, `/api/part?${query({ id: upload.id })}`)
+  yield* sendFrom(size <= upload.file.size ? size : 0, upload)
+})
+
+const install = (id: string) => change("POST", `/api/update?${query({ id })}`, undefined, within("2 minutes"))
 
 const settings = get(Schema.Array(Setting), "/api/settings")
 const changeSetting = (key: string, value: number | string) => change("POST", "/api/settings", { [key]: value })
@@ -125,6 +161,7 @@ const removeCatalog = (index: number) => change("DELETE", "/api/catalogs", { ind
 export const picco = {
   status,
   knock,
+  library,
   files,
   removeFile,
   removeFolder,
@@ -132,6 +169,7 @@ export const picco = {
   createFolder,
   move,
   upload,
+  install,
   place,
   savePlace,
   settings,

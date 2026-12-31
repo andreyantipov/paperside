@@ -4,7 +4,7 @@ export const groupStyle = sva({
   slots: ["root", "title", "rows", "note"],
   base: {
     root: { marginInline: "l", marginBottom: "xxl" },
-    title: { textStyle: "headline", color: "label.secondary", paddingInline: "l", paddingBottom: "s" },
+    title: { textStyle: "headline", color: "label.secondary", paddingBottom: "s" },
     rows: {
       borderRadius: "group",
       background: "background.card",
@@ -13,7 +13,7 @@ export const groupStyle = sva({
       // A line between two rows starts where the text does.
       "& > :not(:first-child) [data-body]": { borderTop: "line" }
     },
-    note: { textStyle: "footnote", color: "label.secondary", paddingInline: "l", paddingTop: "s" }
+    note: { textStyle: "footnote", color: "label.secondary", paddingTop: "s" }
   }
 })
 

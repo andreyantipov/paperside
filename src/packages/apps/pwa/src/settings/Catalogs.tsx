@@ -1,13 +1,13 @@
-import { picco, run } from "@pwa/picco/picco.ts"
+import { reader } from "@pwa/companion/settings.ts"
 import { EntriesPage } from "./EntriesPage.tsx"
 
 export const Catalogs = () => (
   <EntriesPage
     title="Book Catalogs"
     empty="Add an OPDS catalog to download books on Picco itself."
-    load={() => run(picco.catalogs)}
-    row={(catalog) => ({ title: catalog.name || catalog.url, note: catalog.url })}
-    onRemove={(catalog) => run(picco.removeCatalog(catalog.index))}
+    entries={reader.catalogs()}
+    row={({ name, url }) => ({ title: name || url, note: url })}
+    onRemove={(catalog) => reader.removeCatalog(catalog)}
     form={{
       title: "Add Catalog",
       fields: [
@@ -16,7 +16,7 @@ export const Catalogs = () => (
         { name: "username", label: "User Name" },
         { name: "password", label: "Password", type: "password" }
       ],
-      onSubmit: (catalog) => run(picco.addCatalog(catalog))
+      onSubmit: (catalog) => reader.addCatalog(catalog)
     }}
   />
 )

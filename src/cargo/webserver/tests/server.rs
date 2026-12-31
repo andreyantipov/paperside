@@ -86,6 +86,15 @@ impl Reader {
         StreamOwned::new(client, socket)
     }
 
+    /// How many files and folders are left on the card, besides what the reader keeps for itself.
+    fn shown(&self) -> usize {
+        let hidden = |name: &str| name.starts_with('.');
+        fs::read_dir(&self.root)
+            .unwrap()
+            .filter(|item| !hidden(&item.as_ref().unwrap().file_name().to_string_lossy()))
+            .count()
+    }
+
     fn ask(&self, method: &str, target: &str, body: &[u8]) -> (u16, String) {
         let head = format!("{method} {target} HTTP/1.1\r\nHost: 192.168.4.1\r\nContent-Length: {}\r\n\r\n", body.len());
         self.raw(&[head.as_bytes(), body].concat())
@@ -186,7 +195,7 @@ fn keeps_a_book_from_upload_to_deletion() {
     assert_eq!(reader.ask("POST", "/api/move?from=/Books/%C3%89t%C3%A9.epub&to=/b.epub", b"").0, 200);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/b.epub", b"").0, 200);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Books", b"").0, 200);
-    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+    assert_eq!(reader.shown(), 0);
 }
 
 #[test]
@@ -201,7 +210,7 @@ fn renames_and_deletes_a_folder_with_its_books() {
     assert!(reader.root.join("Library/Old/a.epub").exists());
     assert_eq!(reader.ask("DELETE", "/api/file?path=/&all=1", b"").0, 400);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Library&all=1", b"").0, 200);
-    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+    assert_eq!(reader.shown(), 0);
 }
 
 #[test]
@@ -248,7 +257,7 @@ fn deletes_a_folder_with_many_files_in_it() {
     }
     fs::write(reader.root.join("Books/Old/Older/.hidden"), "x").unwrap();
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Books&all=1", b"").0, 200);
-    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+    assert_eq!(reader.shown(), 0);
 }
 
 #[test]
@@ -326,7 +335,7 @@ fn never_loses_the_book_an_upload_replaces() {
     drop(stream);
     assert_eq!(reader.ask("GET", "/api/status", b"").0, 200); // The broken upload is over.
     assert_eq!(fs::read(&book).unwrap(), b"old");
-    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 1);
+    assert_eq!(reader.shown(), 1);
 
     assert_eq!(reader.ask("PUT", "/api/file?path=/a.epub&replace=1", b"new").0, 200);
     assert_eq!(fs::read(&book).unwrap(), b"new");
@@ -372,14 +381,127 @@ fn ignores_other_sites() {
 }
 
 #[test]
-fn opens_the_app_when_a_phone_joins_the_hotspot() {
+fn an_iphone_may_stay_in_the_network_of_picco() {
     let reader = Reader::start();
-    let check = b"GET /hotspot-detect.html HTTP/1.1\r\nHost: captive.apple.com\r\n\r\n";
-    assert_eq!(reader.raw(check).0, 421);
-    reader.host.lock().unwrap().hotspot = Some("192.168.4.1".into());
-    let (status, reply) = reader.raw(check);
-    assert_eq!(status, 302);
-    assert!(reply.contains("Location: http://192.168.4.1/\r\n"));
+    let check = |path: &str| {
+        reader.raw(format!("GET {path} HTTP/1.1\r\nHost: captive.apple.com\r\nConnection: close\r\n\r\n").as_bytes())
+    };
+    let (status, reply) = check("/hotspot-detect.html");
+    assert_eq!(status, 200);
+    assert!(reply.contains("<TITLE>Success</TITLE>"));
+    assert_eq!(check("/").0, 421);
+}
+
+#[test]
+fn nothing_happens_to_an_open_book_except_to_its_place() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Books")).unwrap();
+    fs::create_dir_all(reader.root.join(".crosspoint")).unwrap();
+    fs::write(reader.root.join("Books/a.epub"), "old").unwrap();
+    let ask = |method: &str, target: &str, body: &str| reader.ask(method, target, body.as_bytes()).0;
+    let place = r#"{"chapter":3,"offset":70000,"part":0.25}"#;
+
+    reader.host.lock().unwrap().open = "/Books/a.epub".into();
+    assert_eq!(ask("DELETE", "/api/file?path=/Books/a.epub", ""), 423);
+    assert_eq!(ask("DELETE", "/api/file?path=/Books&all=1", ""), 423);
+    assert_eq!(ask("POST", "/api/move?from=/Books&to=/Read", ""), 423);
+    assert_eq!(ask("PUT", "/api/file?path=/Books/a.epub&replace=1&id=1", "new"), 423);
+    assert_eq!(fs::read(reader.root.join("Books/a.epub")).unwrap(), b"old");
+    assert_eq!(ask("POST", "/api/place?path=/Books/a.epub", place), 200);
+    assert_eq!(ask("PUT", "/api/file?path=/Books/b.epub", "new"), 200);
+
+    reader.host.lock().unwrap().busy = true;
+    assert_eq!(ask("POST", "/api/place?path=/Books/a.epub", place), 503);
+    assert_eq!(ask("POST", "/api/settings", r#"{"nightMode":1}"#), 503);
+    assert_eq!(ask("GET", "/api/settings", ""), 503);
+    assert_eq!(ask("GET", "/api/status", ""), 200); // It is near all the same.
+}
+
+#[test]
+fn an_upload_goes_on_where_it_was_cut() {
+    let reader = Reader::start();
+    let book: Vec<u8> = (0..100_000_u32).map(|n| (n % 251) as u8).collect();
+    let size =
+        |id: &str| reader.ask("GET", &format!("/api/part?id={id}"), b"").1.rsplit("\r\n").next().unwrap().to_owned();
+    let cut = |id: &str, count: usize| {
+        let head =
+            format!("PUT /api/file?path=/a.epub&id={id} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100000\r\n\r\n");
+        let mut stream = reader.connect();
+        stream.write_all(&[head.as_bytes(), &book[..count]].concat()).unwrap();
+    };
+    assert_eq!(size("7f"), r#"{"size":0}"#);
+    cut("7f", 50_000);
+    let there: usize = size("7f").trim_matches(|c: char| !c.is_ascii_digit()).parse().unwrap();
+    assert!(there > 0 && there <= 50_000);
+    assert!(!reader.root.join("a.epub").exists());
+
+    let from = |from: usize| format!("/api/file?path=/a.epub&id=7f&from={from}");
+    assert_eq!(reader.ask("PUT", &from(there + 1), &book[there + 1..]).0, 416);
+    assert_eq!(reader.ask("PUT", &from(there), &book[there..]).0, 200);
+    assert_eq!(fs::read(reader.root.join("a.epub")).unwrap(), book);
+    assert_eq!(size("7f"), r#"{"size":0}"#);
+
+    // Another book means that this one is given up.
+    cut("a1", 50_000);
+    assert_eq!(reader.ask("PUT", "/api/file?path=/b.epub&id=b2", b"b").0, 200);
+    assert_eq!(size("a1"), r#"{"size":0}"#);
+    assert_eq!(reader.ask("GET", "/api/part?id=../a", b"").0, 400);
+}
+
+#[test]
+fn tells_everything_on_the_card_at_once() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Fiction/Old")).unwrap();
+    fs::create_dir_all(reader.root.join(".crosspoint/cache_Fiction_Old_b.epub")).unwrap();
+    fs::write(reader.root.join(".crosspoint/cache_Fiction_Old_b.epub/progress.bin"), [2, 0, 1, 0, 4, 0, 9, 0, 0, 0])
+        .unwrap();
+    fs::write(reader.root.join("Fiction/Old/b.epub"), "book").unwrap();
+    fs::write(reader.root.join("a.txt"), "text").unwrap();
+    let library = || -> serde_json::Value {
+        let reply = reader.ask("GET", "/api/library", b"").1;
+        let chunks: Vec<_> = reply.split("\r\n\r\n").nth(1).unwrap().split("\r\n").collect();
+        serde_json::from_str(&chunks.iter().skip(1).step_by(2).copied().collect::<String>()).unwrap()
+    };
+    let first = library();
+    let mut entries = first["entries"].as_array().unwrap().clone();
+    entries.sort_by_key(|entry| entry["path"].to_string());
+    assert_eq!(
+        serde_json::Value::from(entries),
+        serde_json::json!([
+            { "path": "/Fiction", "size": entries_size(&reader, "Fiction"), "folder": true, "place": null },
+            { "path": "/Fiction/Old", "size": entries_size(&reader, "Fiction/Old"), "folder": true, "place": null },
+            { "path": "/Fiction/Old/b.epub", "size": 4, "folder": false,
+              "place": { "chapter": 2, "offset": 9, "part": 0.25 } },
+            { "path": "/a.txt", "size": 4, "folder": false, "place": null },
+        ])
+    );
+
+    // The name of the card stays, also when an upload clears what was left of others.
+    assert_eq!(reader.ask("PUT", "/api/file?path=/c.epub&id=1", b"book").0, 200);
+    assert_eq!(library()["card"], first["card"]);
+    assert_eq!(first["card"].as_str().unwrap().len(), 16);
+}
+
+fn entries_size(reader: &Reader, path: &str) -> u64 {
+    fs::metadata(reader.root.join(path)).unwrap().len()
+}
+
+#[test]
+fn firmware_is_installed_only_when_all_of_it_is_good() {
+    let reader = Reader::start();
+    let send = |id: &str, bytes: &[u8]| reader.ask("PUT", &format!("/api/part?id={id}"), bytes).0;
+    let install = |id: &str| reader.ask("POST", &format!("/api/update?id={id}"), b"").0;
+    assert_eq!(install("1"), 404);
+    assert_eq!(send("1", b"a web page"), 200);
+    assert_eq!(install("1"), 400);
+    assert_eq!(install("1"), 404);
+
+    assert_eq!(send("2", b"\xe9 new"), 200);
+    reader.host.lock().unwrap().busy = true;
+    assert_eq!(install("2"), 503);
+    reader.host.lock().unwrap().busy = false;
+    assert_eq!(install("2"), 200);
+    assert_eq!(reader.host.lock().unwrap().installed, b"\xe9 new");
 }
 
 #[test]

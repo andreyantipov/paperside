@@ -31,11 +31,38 @@ export const globalCss = defineGlobalStyles({
   "a, button, label, [role=menuitem]": { WebkitTouchCallout: "none", touchAction: "manipulation" },
   ":focus-visible": { outline: "3px solid token(colors.tint.blue)", outlineOffset: "2px" },
 
-  // A page comes in from the right and goes back to the right, over the one below it.
   "::view-transition-group(root)": { animationDuration: "0s" },
   "::view-transition-old(root), ::view-transition-new(root)": { mixBlendMode: "normal" },
   "::view-transition-old(tabs)": { display: "none" },
   "::view-transition-new(tabs)": { animation: "none" },
+
+  // A book grows out of its cover, which swings open, and shrinks back under it.
+  "::view-transition-group(book)": {
+    zIndex: "1",
+    animationDuration: "0.55s",
+    animationTimingFunction: "token(easings.system)"
+  },
+  "::view-transition-old(book), ::view-transition-new(book)": {
+    height: "100%",
+    objectFit: "cover",
+    objectPosition: "top",
+    overflow: "clip",
+    borderRadius: "cover",
+    mixBlendMode: "normal",
+    animation: "none",
+    transformOrigin: "left"
+  },
+  "html[data-turn=open]::view-transition-old(book)": { animation: slide("openCover"), objectFit: "fill", zIndex: "1" },
+  "html[data-turn=close]::view-transition-new(book)": {
+    animation: slide("closeCover"),
+    objectFit: "fill",
+    zIndex: "1"
+  },
+  // Without a cover on the screen it comes from below and goes back there.
+  "html[data-turn=open]::view-transition-new(book):only-child": { animation: slide("fromBelow"), objectFit: "cover" },
+  "html[data-turn=close]::view-transition-old(book):only-child": { animation: slide("toBelow"), objectFit: "cover" },
+
+  // A page comes in from the right and goes back to the right, over the one below it.
   "html[data-turn=forward]::view-transition-new(root)": { animation: slide("fromRight") },
   "html[data-turn=forward]::view-transition-old(root)": { animation: slide("toLeft") },
   "html[data-turn=back]::view-transition-new(root)": { animation: slide("fromLeft") },

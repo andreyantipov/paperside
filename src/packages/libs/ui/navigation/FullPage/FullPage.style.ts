@@ -6,14 +6,30 @@ export const fullPageStyle = sva({
     root: {
       position: "fixed",
       inset: "0",
+      zIndex: "4",
+      overflow: "hidden",
       display: "flex",
       flexDirection: "column",
       background: "background.card",
-      paddingBottom: "home"
+      paddingBottom: "home",
+      // It opens out of the cover of the book, see `theme/ios/page.ts`.
+      viewTransitionName: "book",
+      // The light that runs over it as it opens.
+      _after: {
+        content: '""',
+        position: "absolute",
+        inset: "0",
+        layerStyle: "sheen",
+        animation: "sheen",
+        pointerEvents: "none"
+      }
     },
     bar: {
+      // The shadow of its buttons falls on the page.
+      position: "relative",
+      zIndex: "1",
       display: "grid",
-      gridTemplateColumns: "bar",
+      gridTemplateColumns: "smallBar",
       alignItems: "center",
       gap: "m",
       paddingTop: "clock",

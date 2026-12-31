@@ -50,7 +50,7 @@ constexpr char STORED_CERTIFICATE[] = "authority";
 constexpr time_t DAY = 24 * 60 * 60;
 // Used when the clock was never set: 1 January 2027.
 constexpr time_t NO_CLOCK = 1798761600;
-// iOS refuses a certificate for more than 825 days. This one is made again each time the iPhone screen opens.
+// iOS refuses a certificate for more than 825 days. This one is made again at each start.
 constexpr int VALID_DAYS = 800;
 constexpr uint32_t TICKET_SECONDS = 24 * 60 * 60;
 

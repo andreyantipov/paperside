@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::net::TcpStream;
 use std::slice;
 
-use paperside_webserver::{Catalog, Entry, Host, Network, NewValue, Server, Session, Setting, Value};
+use paperside_webserver::{Catalog, Entry, Hold, Host, Network, NewValue, Server, Session, Setting, Value};
 
 use super::encryption::Encrypted;
 use super::{Out, Text, collect, string, text};
@@ -41,12 +41,15 @@ struct RawCatalog {
 
 unsafe extern "C" {
     fn ps_tick() -> bool;
-    fn ps_hotspot_address(out: Out, context: *mut c_void) -> bool;
+    fn ps_hold(path: *const u8, length: usize) -> u8;
+    fn ps_release();
     fn ps_secure_address(out: Out, context: *mut c_void) -> bool;
     fn ps_certificate(out: Out, context: *mut c_void) -> bool;
     fn ps_version(out: Out, context: *mut c_void);
     fn ps_battery() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
+    fn ps_install(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
+    fn ps_reading(out: Out, context: *mut c_void);
     fn ps_settings(each: EachSetting, context: *mut c_void);
     fn ps_set_setting(handle: *const c_void, number: i32, text: *const u8, length: usize);
     fn ps_save_settings();
@@ -63,7 +66,8 @@ unsafe extern "C" {
     fn ps_rename(from: *const u8, from_length: usize, to: *const u8, to_length: usize) -> bool;
     fn ps_remove_folder(path: *const u8, length: usize) -> bool;
     fn ps_replace_file(part: *const u8, part_length: usize, path: *const u8, length: usize) -> bool;
-    fn ps_open(path: *const u8, length: usize, create: bool) -> bool;
+    /// `mode` is 0 to read, 1 to write at the end and 2 to write anew.
+    fn ps_open(path: *const u8, length: usize, mode: u8) -> bool;
     fn ps_read(buffer: *mut u8, length: usize) -> i32;
     fn ps_write(bytes: *const u8, length: usize) -> bool;
     fn ps_close() -> bool;
@@ -134,9 +138,16 @@ impl Host for Device {
     fn tick(&mut self) -> bool {
         unsafe { ps_tick() }
     }
-    fn hotspot_address(&self) -> Option<String> {
-        let (active, address) = text(|out, context| unsafe { ps_hotspot_address(out, context) });
-        active.then_some(address)
+    fn hold(&mut self, path: Option<&str>) -> Hold {
+        let path = path.unwrap_or_default();
+        match unsafe { ps_hold(path.as_ptr(), path.len()) } {
+            0 => Hold::Held,
+            1 => Hold::Open,
+            _ => Hold::Busy,
+        }
+    }
+    fn release(&mut self) {
+        unsafe { ps_release() }
     }
     fn secure_address(&mut self) -> Option<String> {
         let (known, address) = text(|out, context| unsafe { ps_secure_address(out, context) });
@@ -162,6 +173,18 @@ impl Host for Device {
     fn network(&mut self) -> String {
         let write = |out, context| {
             unsafe { ps_network(out, context) };
+            true
+        };
+        text(write).1
+    }
+    fn install(&mut self, firmware: &str) -> Result<(), String> {
+        let (path, length) = (firmware.as_ptr(), firmware.len());
+        let (installed, problem) = text(|out, context| unsafe { ps_install(path, length, out, context) });
+        if installed { Ok(()) } else { Err(problem) }
+    }
+    fn reading(&mut self) -> String {
+        let write = |out, context| {
+            unsafe { ps_reading(out, context) };
             true
         };
         text(write).1
@@ -223,13 +246,13 @@ impl Host for Device {
         unsafe { ps_replace_file(part.as_ptr(), part.len(), path.as_ptr(), path.len()) }
     }
     fn open(&mut self, path: &str) -> bool {
-        unsafe { ps_open(path.as_ptr(), path.len(), false) }
+        unsafe { ps_open(path.as_ptr(), path.len(), 0) }
     }
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         usize::try_from(unsafe { ps_read(buffer.as_mut_ptr(), buffer.len()) }).ok()
     }
-    fn create(&mut self, path: &str) -> bool {
-        unsafe { ps_open(path.as_ptr(), path.len(), true) }
+    fn create(&mut self, path: &str, new: bool) -> bool {
+        unsafe { ps_open(path.as_ptr(), path.len(), 1 + u8::from(new)) }
     }
     fn write(&mut self, bytes: &[u8]) -> bool {
         unsafe { ps_write(bytes.as_ptr(), bytes.len()) }

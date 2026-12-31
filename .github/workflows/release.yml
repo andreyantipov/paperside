@@ -41,3 +41,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      # A page may not load the files of a release, but it may load those of a branch. So the newest firmware is also
+      # there, as the only commit.
+      - run: |
+          mkdir firmware && cp release/latest.json release/paperside-*-picco.bin firmware
+          cd firmware
+          git init --quiet --initial-branch firmware
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "Paperside $GITHUB_REF_NAME"
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO" firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -71,13 +71,11 @@ pub fn write(book: &str, place: Place, host: &mut dyn Host) -> bool {
     // With its pages ready the reader would go by the number of the page. Without them it makes
     // them again when the book is opened, and looks for the characters.
     let pages = format!("{cache}/sections/{}.bin", place.chapter);
-    if host.find(&pages).is_some() && !host.remove_file(&pages) {
-        return false;
-    }
-    let (file, part) = (format!("{cache}/progress.bin"), format!("{cache}/progress.bin.tmp"));
-    if !host.create(&part) {
+    // The reader itself writes `progress.bin.tmp`.
+    let (file, part) = (format!("{cache}/progress.bin"), format!("{cache}/progress.phone"));
+    if !host.create(&part, true) {
         return false;
     }
     let written = host.write(&place.to_bytes());
-    host.close() && written && host.replace_file(&part, &file)
+    host.close() && written && host.replace_place(&pages, &part, &file)
 }

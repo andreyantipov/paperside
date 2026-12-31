@@ -1,6 +1,6 @@
 /** Grouped lists, as in the settings of the iPhone. */
 import { Dynamic, type JSX } from "@solidjs/web"
-import { Show, type ParentComponent } from "solid-js"
+import { omit, Show, type ParentComponent } from "solid-js"
 import { MoreIcon } from "@ui/layout/Icon/Icon.tsx"
 import { Problem } from "@ui/status/Problem/Problem.tsx"
 import * as Primitive from "./List.primitive.ts"
@@ -77,7 +77,7 @@ export const Row: ParentComponent<RowProps> = (props) => {
 export const Detail = (props: { text: string }) => <span class={detail.root}>{props.text}</span>
 
 /** A row that is pulled to the left to delete it. */
-export const RemovableRow = (props: { title: string; note?: string; onRemove: () => Promise<unknown> }) => (
+export const RemovableRow: ParentComponent<RowProps & { readonly onRemove: () => unknown }> = (props) => (
   <Primitive.Remove
     aria-label={`Delete ${props.title}`}
     onClick={() => props.onRemove()}
@@ -85,7 +85,7 @@ export const RemovableRow = (props: { title: string; note?: string; onRemove: ()
       <div>
         <div class={removable.root}>
           <div class={removable.row}>
-            <Row title={props.title} note={props.note} />
+            <Row {...omit(props, "onRemove")} />
           </div>
           <button {...part} class={removable.remove}>
             Delete

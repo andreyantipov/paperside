@@ -2,8 +2,6 @@
 
 #include <Epub.h>
 #include <FsHelpers.h>
-#include <GfxRenderer.h>
-#include <HalDisplay.h>
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <LibraryIndexFile.h>
@@ -15,36 +13,20 @@
 #include <utility>
 
 #include "CrossPointSettings.h"
-#include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
-#include "components/icons/folder.h"
-#include "components/icons/library.h"
-#include "components/icons/settings2.h"
-#include "components/icons/transfer.h"
 #include "paperside/util/RustText.h"
 #include "util/BookProgress.h"
 
-namespace fui = freeink::ui;
 using paperside::bytes;
 using paperside::text;
 
-// The other half of ../../src/device/home.rs and ../../src/canvas.rs.
+// The other half of ../../src/device/home.rs.
 extern "C" {
 using PsEachBook = bool (*)(void* context, const uint8_t* path, size_t pathLength, const uint8_t* title,
                             size_t titleLength, const uint8_t* author, size_t authorLength);
-struct PsRect {
-  int16_t x, y, width, height;
-};
-struct PsStyle {
-  uint8_t font;
-  bool bold;
-  bool centered;
-  uint8_t lines;
-};
-
 void* ps_home_new(void* host);
 void ps_home_free(void* home);
 bool ps_home_input(const void* home, void* host, uint8_t kind, size_t value);
@@ -55,20 +37,6 @@ void ps_home_draw(const void* home, void* host, const PsRect* area);
 namespace {
 
 enum Input : uint8_t { TAP, NEXT, PREVIOUS, CONFIRM, BACK };
-
-constexpr fui::ActionId TOUCH = 1;
-
-fui::Rect rect(const PsRect& area) { return {area.x, area.y, area.width, area.height}; }
-
-paperside::HomeActivity& activity(void* host) { return *static_cast<paperside::HomeActivity*>(host); }
-
-fui::TextStyle textStyle(const fui::ThemeTokens& theme, const PsStyle& style) {
-  fui::TextStyle result = style.font == 0 ? theme.smallText : style.font == 1 ? theme.bodyText : theme.titleText;
-  result.bold = result.bold || style.bold;
-  if (style.centered) result.align = fui::TextAlign::Center;
-  result.maxLines = style.lines;
-  return result;
-}
 
 bool send(const PsEachBook each, void* context, const std::string& path, const std::string& title,
           const std::string& author) {
@@ -151,7 +119,7 @@ bool ps_make_cover(void* host, const size_t slot, const uint8_t* path, const siz
                    const PsOut out, void* context) {
   if (!findCover(text(path, length), height, true, out, context)) return false;
   RenderLock lock;
-  activity(host).covers.invalidate(slot);
+  static_cast<paperside::Screen*>(host)->covers()->invalidate(slot);
   return true;
 }
 
@@ -164,76 +132,19 @@ void ps_open_place(const uint8_t place) {
   if (place == 3) activityManager.goToSettings();
 }
 
-void ps_draw_text(void* host, const PsRect* area, const uint8_t* value, const size_t length, const PsStyle* style) {
-  auto& screen = *activity(host).screen;
-  screen.target().text(rect(*area), text(value, length).c_str(), textStyle(screen.theme(), *style));
-}
-
-int32_t ps_text_height(void* host, const uint8_t* value, const size_t length, const PsStyle* style,
-                       const int32_t width) {
-  auto& screen = *activity(host).screen;
-  return fui::measureWrappedText(screen.target(), text(value, length).c_str(), textStyle(screen.theme(), *style),
-                                 static_cast<int16_t>(width))
-      .height;
-}
-
-void ps_stroke(void* host, const PsRect* area, const uint8_t line, const uint8_t radius) {
-  activity(host).screen->target().stroke(rect(*area), fui::Paint::solid(fui::Color::Black), line, radius);
-}
-
-void ps_fill(void* host, const PsRect* area, const uint8_t radius) {
-  activity(host).screen->target().fill(rect(*area), fui::Paint::solid(fui::Color::Black), radius);
-}
-
-void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y) {
-  static constexpr const uint8_t* ICONS[] = {LibraryIcon, FolderIcon, TransferIcon, Settings2Icon};
-  constexpr int SIZE = 32;
-  if (icon < std::size(ICONS)) activity(host).target().drawIcon(ICONS[icon], x, y, SIZE);
-}
-
-bool ps_draw_cover(void* host, const size_t slot, const uint8_t* path, const size_t length, const PsRect* area) {
-  return activity(host).covers.paint(rect(*area), slot, text(path, length));
-}
-
-void ps_touchable(void* host, const PsRect* area, const size_t value) {
-  activity(host).screen->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value), fui::InputTouch,
-                                     fui::StateNormal);
-}
-
 }  // extern "C"
 
 namespace paperside {
 
 HomeActivity::HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const bool cleanFirstRefresh)
     // The emulator and CrossPoint's logs know the first screen by this name.
-    : Activity("Home", renderer, mappedInput), UiAppHost(renderer), covers(renderer), cleanRefresh(cleanFirstRefresh) {}
+    : Screen("Home", renderer, mappedInput), images(renderer), cleanRefresh(cleanFirstRefresh) {}
 
 void HomeActivity::onEnter() {
   Activity::onEnter();
-  home = ps_home_new(this);
-  covers.begin();
-  resetUi();
-  app.on(
-      TOUCH,
-      [](const fui::ActionEvent& event, void* user) {
-        auto& self = *static_cast<HomeActivity*>(user);
-        self.touched = event.value;
-        self.app.clearTapFlash();
-      },
-      this);
-  app.setScreen(
-      [](UiScreen& screen, void* user) {
-        auto& self = *static_cast<HomeActivity*>(user);
-        const auto& metrics = UITheme::getInstance().getMetrics();
-        const int top = metrics.topPadding + metrics.batteryBarHeight;
-        const PsRect area{0, static_cast<int16_t>(top), static_cast<int16_t>(self.renderer.getScreenWidth()),
-                          static_cast<int16_t>(self.renderer.getScreenHeight() - top)};
-        self.screen = &screen;
-        ps_home_draw(self.home, &self, &area);
-        self.screen = nullptr;
-      },
-      this);
-  requestUpdate();
+  home = ps_home_new(host());
+  images.begin();
+  open();
 }
 
 void HomeActivity::onExit() {
@@ -243,32 +154,24 @@ void HomeActivity::onExit() {
 }
 
 void HomeActivity::send(const uint8_t kind, const size_t value) {
-  if (ps_home_input(home, this, kind, value)) requestUpdate();
+  if (ps_home_input(home, host(), kind, value)) requestUpdate();
 }
 
 void HomeActivity::loop() {
-  touched.reset();
-  const auto touch = routeTouch(mappedInput);
-  if (touch.snap.touchReleased && touched) {
-    haptic_feedback::touchAction();
-    return send(TAP, *touched);
-  }
+  if (const auto value = tapped()) return send(TAP, *value);
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) return send(CONFIRM);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) return send(BACK);
   buttons.onNext([this] { send(NEXT); });
   buttons.onPrevious([this] { send(PREVIOUS); });
-  if (routingReady() && ps_home_idle(home, this)) requestUpdate();
+  if (routingReady() && ps_home_idle(home, host())) requestUpdate();
 }
+
+void HomeActivity::draw(const PsRect& area) { ps_home_draw(home, host(), &area); }
 
 void HomeActivity::render(RenderLock&&) {
   if (!home) return;
-  renderer.clearScreen();
-  covers.prepare();
-  renderUi();
-  // The same band as on every other screen, so the clock and the battery never move.
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
-  renderer.displayBuffer(cleanRefresh ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  images.prepare();
+  show(cleanRefresh ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   cleanRefresh = false;
 }
 

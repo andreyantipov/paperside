@@ -14,9 +14,8 @@ const flat = (items: ReadonlyArray<TocItem>): ReadonlyArray<Chapter> =>
     ...flat(subitems ?? [])
   ])
 
-export type Book = Awaited<ReturnType<typeof openBook>>
-
-export async function openBook(bytes: Uint8Array) {
+/** Only what a page needs is unpacked, since a book with pictures is large. */
+export async function openEpub(bytes: Uint8Array) {
   const sizes = new Map<string, number>()
   unzipSync(bytes, {
     filter: (file) => {
@@ -24,10 +23,9 @@ export async function openBook(bytes: Uint8Array) {
       return false
     }
   })
-  // Only what a page needs is unpacked, since a book with pictures is large.
   const read = async (name: string) =>
     sizes.has(name) ? unzipSync(bytes, { filter: (file) => file.name === name })[name]! : null
-  const epub = await new EPUB({
+  return new EPUB({
     loadText: async (name) => {
       const file = await read(name)
       return file && new TextDecoder().decode(file)
@@ -41,6 +39,12 @@ export async function openBook(bytes: Uint8Array) {
     // of a book is replaced by the usual one, instead of the book not opening at all.
     sha1: async () => new Uint8Array(20)
   }).init()
+}
+
+export type Book = Awaited<ReturnType<typeof openBook>>
+
+export async function openBook(bytes: Uint8Array) {
+  const epub = await openEpub(bytes)
   epub.transformTarget.addEventListener("load", (event) => {
     const { detail } = event as CustomEvent<{ isScript: boolean; allow: boolean }>
     if (detail.isScript) detail.allow = false

@@ -8,6 +8,7 @@ mod assets;
 mod documents;
 mod files;
 mod http;
+mod library;
 mod path;
 mod place;
 mod session;
@@ -83,12 +84,22 @@ pub struct Entry {
     pub hidden: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Held,
+    /// Held as well, but the book is open, or one in this folder is. Only its place can change.
+    Open,
+    /// The reader has something else to do. Nothing is held.
+    Busy,
+}
+
 /// What the server needs from the device. Paths are absolute and already clean.
 pub trait Host: BookFiles {
     /// Called often during long work. `false` stops the current transfer.
     fn tick(&mut self) -> bool;
-    /// The device's address while it runs its own hotspot.
-    fn hotspot_address(&self) -> Option<String>;
+    /// Keeps the reader from its books and settings until `release`, for a change to `path` or to none of them.
+    fn hold(&mut self, path: Option<&str>) -> Hold;
+    fn release(&mut self);
     /// Where the server is reached with HTTPS, such as `https://paperside.local`.
     fn secure_address(&mut self) -> Option<String>;
     /// The certificate that a phone has to trust before that, in DER.
@@ -97,10 +108,14 @@ pub trait Host: BookFiles {
     fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>>;
 
     fn version(&mut self) -> String;
+    /// Checks the firmware in this file and starts it soon after the answer, or tells what is wrong with it.
+    fn install(&mut self, firmware: &str) -> Result<(), String>;
     /// In percent.
     fn battery(&mut self) -> u8;
     /// The Wi-Fi network that the reader is in.
     fn network(&mut self) -> String;
+    /// The book that is read on it, or was last. Asked at any time, so not from what the reader works with.
+    fn reading(&mut self) -> String;
 
     /// Goes through the settings that the app may show; what `each` returns becomes the value.
     fn settings(&mut self, each: &mut dyn FnMut(Setting) -> Option<NewValue>);
@@ -129,7 +144,8 @@ pub trait Host: BookFiles {
     /// One file is open at a time.
     fn open(&mut self, path: &str) -> bool;
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize>;
-    fn create(&mut self, path: &str) -> bool;
+    /// Opens a file to write at its end, and makes a new one if `new` is set.
+    fn create(&mut self, path: &str, new: bool) -> bool;
     fn write(&mut self, bytes: &[u8]) -> bool;
     /// `false` if the last bytes could not be written.
     fn close(&mut self) -> bool;
@@ -156,6 +172,9 @@ pub trait BookFiles {
     fn sleep_image_changed(&mut self, path: &str);
     /// The list of all books has to be made again.
     fn library_changed(&mut self);
+    /// Puts `part` in the place of `file`, which says where the reading stopped, and drops the pages that were laid
+    /// out for it. An open book first has to be closed, and is opened again there.
+    fn replace_place(&mut self, pages: &str, part: &str, file: &str) -> bool;
 }
 
 pub struct Server {

@@ -1,111 +1,125 @@
 import {
   ActionSheet,
-  BookIcon,
   BooksIcon,
   Button,
+  Cover,
+  Covers,
   createAlert,
   createSheet,
   DeleteAlert,
   DeleteIcon,
   Detail,
-  FileIcon,
   FolderIcon,
   FormSheet,
+  GridIcon,
   Group,
+  Jacket,
   Menu,
   NewFolderIcon,
   Notice,
   Page,
   PlusIcon,
-  Progress,
+  RemovableRow,
   RenameIcon,
   Row,
+  RowsIcon,
   SaveIcon,
   SendIcon,
+  SyncIcon,
   Tile
 } from "@paperside/ui"
+import type { JSX } from "@solidjs/web"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
-import { createMemo, For, refresh, Show } from "solid-js"
-import { canRead, folderOf, nameOf, transfer, type Upload } from "@pwa/companion/uploads.ts"
-import { iphone } from "@pwa/iphone/store.ts"
-import { fileUrl, picco, run } from "@pwa/picco/picco.ts"
-import { away } from "@pwa/picco/presence.ts"
+import { createMemo, createSignal, For, Loading, Show } from "solid-js"
+import { sync } from "@pwa/companion/companion.ts"
+import { library } from "@pwa/companion/library.ts"
+import { canRead, folderOf, nameOf } from "@pwa/companion/paths.ts"
+import { arrivedPlaces, placeIn } from "@pwa/companion/places.ts"
+import { syncState } from "@pwa/companion/state.ts"
+import { transfer } from "@pwa/companion/uploads.ts"
+import { fileUrl } from "@pwa/picco/picco.ts"
+import { near } from "@pwa/picco/presence.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
+import { movingBook } from "@pwa/turn.ts"
+import { coverOf, readUntil } from "./covers.ts"
 import { type Item, itemsIn } from "./items.ts"
 
-const sizeOf = (bytes: number) =>
-  bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 const formats = [".epub", ".xtc", ".xtch", ".txt", ".md"]
-const isBook = (name: string) => formats.some((format) => name.toLowerCase().endsWith(format))
 const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
 
-/** A folder, or a book from it with `?read` after its address. */
+/** The name that somebody has typed, if the card can have it in this folder. */
+const checked = (folder: string, name: string) => {
+  const path = `${folder}/${name.trim()}`
+  if (/^\.|[\\/:*?"<>|]|\.$/.test(name.trim())) throw new Error("This name cannot be used.")
+  if (library.has(path)) throw new Error("This name is taken.")
+  return path
+}
+
+const [asRows, setAsRows] = createSignal(localStorage.getItem("view") === "rows")
+const changeView = () => {
+  localStorage.setItem("view", asRows() ? "covers" : "rows")
+  setAsRows((rows) => !rows)
+}
+
+/** A folder, and over it a book from it with `?read` after its address. */
 export function Shelf() {
   const params = useParams()
   const location = useLocation()
-  const path = () => `/${params["folder"]}`
+  const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
+  const reads = () => location.query["read"] !== undefined
+  const folder = createMemo(() => (reads() ? folderOf(path()) : path()))
   return (
-    <Show when={location.query["read"] !== undefined} fallback={<Books />}>
-      <Reader path={path()} back={pageOf(folderOf(path()))} />
-    </Show>
+    <>
+      <Books path={folder()} covered={reads()} />
+      <Show when={reads()}>
+        <Reader path={path()} back={pageOf(folder())} />
+      </Show>
+    </>
   )
 }
 
 /** The files of one folder. The card itself is "", and a folder in it is "/Name". */
-function Books() {
-  const params = useParams()
+function Books(props: { path: string; covered: boolean }) {
   const navigate = useNavigate()
-  const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
+  const path = () => props.path
   const parent = () => pageOf(folderOf(path()))
-  const items = createMemo(() => {
-    transfer.arrivals()
-    return itemsIn(path(), away())
-  })
-  const reload = () => refresh(items)
-  /** Without Picco they are in the list, and wait. One that failed is also shown at the top, if its folder is gone. */
-  const uploads = () =>
-    transfer.uploads.filter(
-      (upload) =>
-        (upload.error || !away()) && (folderOf(upload.path) === path() || (upload.error !== "" && path() === ""))
-    )
+  const items = createMemo(() => itemsIn(path()))
+  const folders = () => items().filter((item) => item.folder)
+  const files = () => items().filter((item) => !item.folder)
+  /** Also those of other folders, since nobody would look for them there. */
+  const failed = () => transfer.uploads.filter((upload) => upload.error)
   const actions = createSheet<Item>()
   const renaming = createSheet<Item>()
   const deletion = createAlert<Item>()
   const newFolder = createSheet()
-  const folderDeletion = createAlert()
-  const at = (item: Item) => `${path()}/${item.name}`
   const showActions = (item: Item) => void actions.open({ payload: item })
-  const rename = async (item: Item, name: string) => {
-    const to = `${path()}/${name}`
-    await run(picco.move(at(item), to))
-    await iphone.move(at(item), to)
-    reload()
-  }
-  const remove = async (item: Item) => {
-    if (item.waiting) return transfer.dismiss(at(item))
-    await run(item.folder ? picco.removeFolder(at(item)) : picco.removeFile(at(item)))
-    await iphone.remove(at(item))
-    reload()
-  }
-  const forget = async (item: Item) => {
-    await iphone.dropBook(at(item))
-    reload()
-  }
+  const askToDelete = (item: Item) => void deletion.open({ payload: item })
+  const open = (item: Item) => (canRead(item.name) ? navigate(`${pageOf(item.path)}?read`) : showActions(item))
   let picker!: HTMLInputElement
 
   return (
     <Page
-      title={path().split("/").pop() || "Books"}
+      title={nameOf(path()) || "Library"}
+      note={syncState()}
+      covered={props.covered}
       back={path() === "" ? undefined : parent()}
       action={
-        <Menu
-          label="Add"
-          icon={<PlusIcon />}
-          items={[
-            { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
-            ...(away() ? [] : [{ title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() }])
-          ]}
-        />
+        <>
+          <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void sync.start()}>
+            <SyncIcon />
+          </Button>
+          <Menu
+            label="Add"
+            icon={<PlusIcon />}
+            items={[
+              { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
+              { title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() },
+              asRows()
+                ? { title: "Show as Covers", icon: GridIcon, onSelect: changeView }
+                : { title: "Show as List", icon: RowsIcon, onSelect: changeView }
+            ]}
+          />
+        </>
       }
     >
       <input
@@ -121,15 +135,18 @@ function Books() {
           event.currentTarget.value = ""
         }}
       />
-      <Show when={uploads().length > 0}>
-        <Group title="Sending">
-          <For each={uploads()}>
+      <Show when={failed().length > 0}>
+        <Group>
+          <For each={failed()}>
             {(upload) => (
-              <UploadRow
-                upload={upload}
-                onStart={() => transfer.start(upload.path, upload.exists)}
-                onDismiss={() => void transfer.dismiss(upload.path)}
-              />
+              <Row title={nameOf(upload.path)} error={upload.error}>
+                <Button kind="small" onPress={() => void transfer.start(upload.path)}>
+                  Try Again
+                </Button>
+                <Button kind="small" onPress={() => void transfer.dismiss(upload.path)}>
+                  Skip
+                </Button>
+              </Row>
             )}
           </For>
         </Group>
@@ -139,127 +156,148 @@ function Books() {
         when={items().length > 0}
         fallback={
           <Show
-            when={path() !== "" && !away()}
-            fallback={
-              <Notice
-                icon={<BooksIcon />}
-                title={away() ? "Picco Is Away" : "No Books"}
-                text={
-                  away()
-                    ? "Books that you open or add stay on this iPhone, and can be read without Picco."
-                    : "Tap + to add books to Picco."
-                }
-              />
-            }
+            when={path() !== ""}
+            fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to add your first one." />}
           >
-            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to add books to this folder.">
-              <Button onPress={() => void folderDeletion.open()}>Delete Folder</Button>
-            </Notice>
+            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to add books to this folder." />
           </Show>
         }
       >
-        <Group
-          title={away() ? "On This iPhone" : ""}
-          note={away() ? "Picco is away. New books go to it when it is back." : undefined}
-        >
-          <For each={items()}>
-            {(item) =>
-              item.folder ? (
-                <Row
-                  href={pageOf(at(item))}
-                  title={item.name}
-                  icon={<FileTile item={item} />}
-                  onHold={() => away() || showActions(item)}
+        <Show when={folders().length > 0}>
+          <Group>
+            <For each={folders()} keyed={(item) => item.path}>
+              {(item) => (
+                <RemovableRow
+                  href={pageOf(item().path)}
+                  title={item().name}
+                  icon={<Tile color="blue" children={<FolderIcon />} />}
+                  onHold={() => showActions(item())}
+                  onRemove={() => askToDelete(item())}
                 />
-              ) : (
-                <Row
-                  title={item.name}
-                  icon={<FileTile item={item} />}
-                  onPress={() => (canRead(item.name) ? navigate(`${pageOf(at(item))}?read`) : showActions(item))}
-                  onHold={() => showActions(item)}
-                >
-                  <Detail text={item.waiting ? "Not Sent" : sizeOf(item.size)} />
-                </Row>
-              )
+              )}
+            </For>
+          </Group>
+        </Show>
+        <Show when={files().length > 0}>
+          <Show
+            when={asRows()}
+            fallback={
+              <Covers>
+                <For each={files()} keyed={(item) => item.path}>
+                  {(item) => (
+                    <Described item={item()}>
+                      {(book) => (
+                        <Cover
+                          {...book}
+                          opens={movingBook() === pageOf(item().path)}
+                          remote={canRead(item().name) && !item().here}
+                          onPress={() => open(item())}
+                          onMore={() => showActions(item())}
+                        />
+                      )}
+                    </Described>
+                  )}
+                </For>
+              </Covers>
             }
-          </For>
-        </Group>
+          >
+            <Group>
+              <For each={files()} keyed={(item) => item.path}>
+                {(item) => (
+                  <Described item={item()}>
+                    {(book) => (
+                      <RemovableRow
+                        title={book.title}
+                        note={book.author}
+                        icon={
+                          <Jacket
+                            small
+                            title={book.title}
+                            picture={book.picture}
+                            opens={movingBook() === pageOf(item().path)}
+                          />
+                        }
+                        onPress={() => open(item())}
+                        onHold={() => showActions(item())}
+                        onRemove={() => askToDelete(item())}
+                      >
+                        <Show when={book.note}>{(note) => <Detail text={note()} />}</Show>
+                      </RemovableRow>
+                    )}
+                  </Described>
+                )}
+              </For>
+            </Group>
+          </Show>
+        </Show>
       </Show>
 
       <ActionSheet
         controller={actions}
         title={(item) => item.name}
-        actions={(item) =>
-          away()
-            ? []
-            : [
-                ...(item.folder
-                  ? []
-                  : [{ title: "Save to Files", icon: SaveIcon, href: fileUrl(at(item)), download: item.name }]),
-                { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: item }) },
-                ...(item.kept
-                  ? [{ title: "Remove from iPhone", icon: DeleteIcon, onPress: () => void forget(item) }]
-                  : [])
-              ]
-        }
-        destructive={(item) =>
-          away() && !item.waiting
-            ? { title: "Remove from iPhone", icon: DeleteIcon, onPress: () => void forget(item) }
-            : { title: "Delete", icon: DeleteIcon, onPress: () => void deletion.open({ payload: item }) }
-        }
+        actions={(item) => [
+          ...(near() && !item.folder && !item.waiting
+            ? [{ title: "Save to Files", icon: SaveIcon, href: fileUrl(item.path), download: item.name }]
+            : []),
+          { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: item }) }
+        ]}
+        destructive={(item) => ({ title: "Delete", icon: DeleteIcon, onPress: () => askToDelete(item) })}
       />
       <FormSheet
         controller={renaming}
         title="Rename"
         fields={(item) => [{ name: "name", label: "Name", required: true, value: item.name }]}
-        onSubmit={({ name }, item) => rename(item, name.trim())}
+        onSubmit={async ({ name }, item) => {
+          if (name.trim() === item.name) return
+          const to = checked(path(), name)
+          await (item.waiting ? transfer.rename(item.path, to) : library.move(item.path, to))
+        }}
       />
       <DeleteAlert
         controller={deletion}
         title={(item) => `Delete “${item.name}”?`}
-        text={(item) =>
-          item.waiting
-            ? "Picco does not have it yet."
-            : item.folder
-              ? "All books in it will be gone from Picco too."
-              : "It will be gone from Picco and from this iPhone."
-        }
-        onConfirm={remove}
+        text={(item) => `${item.folder ? "All books in it" : "This book"} will be deleted from all your devices.`}
+        onConfirm={(item) => (item.waiting ? transfer.dismiss(item.path) : library.remove(item.path))}
       />
       <FormSheet
         controller={newFolder}
         title="New Folder"
         fields={() => [{ name: "name", label: "Name", required: true }]}
-        onSubmit={({ name }) => run(picco.createFolder(`${path()}/${name.trim()}`)).then(reload)}
-      />
-      <DeleteAlert
-        controller={folderDeletion}
-        title={() => "Delete this folder?"}
-        text={() => "It is empty, so no books will be lost."}
-        onConfirm={() => run(picco.removeFile(path())).then(() => navigate(parent()))}
+        onSubmit={async ({ name }) => library.createFolder(checked(path(), name))}
       />
     </Page>
   )
 }
 
-const FileTile = (props: { item: Item }) => (
-  <Tile color={props.item.folder ? "blue" : isBook(props.item.name) ? "orange" : "gray"}>
-    {props.item.folder ? <FolderIcon /> : isBook(props.item.name) ? <BookIcon /> : <FileIcon />}
-  </Tile>
-)
+const nameWithout = (name: string) => name.replace(/\.[^.]+$/, "")
 
-const UploadRow = (props: { upload: Upload; onStart: () => void; onDismiss: () => void }) => (
-  <Row title={nameOf(props.upload.path)} error={props.upload.error}>
-    <Show
-      when={props.upload.error}
-      fallback={<Progress label={nameOf(props.upload.path)} value={props.upload.progress} />}
-    >
-      <Button kind="small" onPress={() => props.onStart()}>
-        {props.upload.exists ? "Replace" : "Try Again"}
-      </Button>
-      <Button kind="small" onPress={() => props.onDismiss()}>
-        Skip
-      </Button>
-    </Show>
-  </Row>
-)
+type Description = {
+  readonly title: string
+  readonly author?: string | undefined
+  readonly picture?: string | undefined
+  readonly note?: string | undefined
+}
+
+/** What a book says about itself, as soon as it is known. Until then there is its name. */
+const Described = (props: { item: Item; children: (book: Description) => JSX.Element }) => {
+  const cover = createMemo(() => coverOf(props.item.path, props.item.size, props.item.here))
+  const place = createMemo(() => {
+    arrivedPlaces()
+    return placeIn(props.item.path)
+  })
+  const name = () => nameWithout(props.item.name)
+  const note = () => {
+    const [at, book] = [place(), cover()]
+    return at && book ? `${Math.round(readUntil(at, book.chapters) * 100)}%` : undefined
+  }
+  return (
+    <Loading fallback={props.children({ title: name() })}>
+      {props.children({
+        title: cover()?.title || name(),
+        author: cover()?.author,
+        picture: cover()?.picture,
+        note: note()
+      })}
+    </Loading>
+  )
+}

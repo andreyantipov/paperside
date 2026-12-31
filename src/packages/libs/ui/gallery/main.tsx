@@ -7,6 +7,8 @@ import {
   BookIcon,
   BooksIcon,
   Button,
+  Cover,
+  Covers,
   createAlert,
   createSheet,
   DeleteAlert,
@@ -31,7 +33,9 @@ import {
   SettingsIcon,
   Slider,
   Stepper,
+  Jacket,
   Switch,
+  SyncIcon,
   TabBar,
   TextField,
   Tile,
@@ -53,19 +57,33 @@ function Gallery() {
       <Page
         title="Components"
         back="#"
+        note="One line about it"
         action={
-          <Menu
-            label="Add"
-            icon={<PlusIcon />}
-            items={[
-              { title: "Add Books", icon: SendIcon, onSelect: nothing },
-              { title: "New Folder", icon: NewFolderIcon, onSelect: nothing }
-            ]}
-          />
+          <>
+            <Button kind="round" label="Sync" busy>
+              <SyncIcon />
+            </Button>
+            <Menu
+              label="Add"
+              icon={<PlusIcon />}
+              items={[
+                { title: "Add Books", icon: SendIcon, onSelect: nothing },
+                { title: "New Folder", icon: NewFolderIcon, onSelect: nothing }
+              ]}
+            />
+          </>
         }
       >
         <SearchField value={text()} onInput={setText} />
         <SegmentedControl label="Shown" options={["Books", "Notes", "Files"]} value={segment()} onChange={setSegment} />
+        <Covers>
+          <Cover title="Dune" author="Frank Herbert" note="42%" remote onPress={nothing} onMore={nothing} />
+          <Cover
+            title="The Life and Strange Surprizing Adventures of Robinson Crusoe"
+            onPress={nothing}
+            onMore={nothing}
+          />
+        </Covers>
         <Group title="Rows" note="A note below the group.">
           <Row title="A link" href="#" icon={<Tile color="blue" children={<WifiIcon />} />} />
           <Row title="With a detail" note="And a note" icon={<Tile color="orange" children={<BookIcon />} />}>
@@ -109,6 +127,13 @@ function Gallery() {
           <Row title="Large">
             <Button>Button</Button>
           </Row>
+          <RemovableRow
+            title="Dune"
+            note="Frank Herbert"
+            icon={<Jacket small title="Dune" />}
+            onPress={nothing}
+            onRemove={nothing}
+          />
         </Group>
       </Page>
       <TabBar

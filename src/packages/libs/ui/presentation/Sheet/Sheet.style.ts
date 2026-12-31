@@ -25,7 +25,7 @@ export const sheetStyle = sva({
     },
     bar: {
       display: "grid",
-      gridTemplateColumns: "bar",
+      gridTemplateColumns: "smallBar",
       alignItems: "center",
       gap: "m",
       paddingInline: "l",

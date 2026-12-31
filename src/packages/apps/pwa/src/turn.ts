@@ -1,6 +1,10 @@
-/** Pages slide as they do in an iPhone app: deeper ones in from the right, and back out to the right. */
+/** Pages slide as they do in an iPhone app, and a book opens out of its cover and closes into it. */
 import { useBeforeLeave, useLocation } from "@solidjs/router"
-import { createEffect } from "solid-js"
+import { createEffect, createSignal, flush } from "solid-js"
+
+const [moving, setMoving] = createSignal<string>()
+/** The address of the book that is on its way out of its cover, or back. */
+export const movingBook = moving
 
 const below = (path: string, other: string) => path.startsWith(`${other}/`)
 
@@ -8,7 +12,7 @@ export function useTurns() {
   const location = useLocation()
   let arrived = () => {}
   createEffect(
-    () => location.pathname,
+    () => location.pathname + location.search,
     () => arrived()
   )
   useBeforeLeave((leave) => {
@@ -17,16 +21,27 @@ export function useTurns() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
     const from = leave.from.pathname
     const to = leave.to.split("?")[0]!
-    const turn = below(to, from) ? "forward" : below(from, to) ? "back" : undefined
+    const opens = leave.to.includes("?read")
+    const closes = leave.from.query["read"] !== undefined
+    const turn = opens ? "open" : closes ? "close" : below(to, from) ? "forward" : below(from, to) ? "back" : undefined
     if (!turn) return
     leave.preventDefault()
     document.documentElement.dataset["turn"] = turn
+    // The cover and the open book are never named at once, or neither would move.
+    if (opens) setMoving(to)
     const transition = document.startViewTransition(async () => {
       const arrival = new Promise<void>((resolve) => (arrived = resolve))
+      if (opens) setMoving(undefined)
       leave.retry(true)
       await arrival
+      if (!closes) return
+      setMoving(from)
+      flush()
     })
-    const end = () => delete document.documentElement.dataset["turn"]
+    const end = () => {
+      setMoving(undefined)
+      delete document.documentElement.dataset["turn"]
+    }
     // A page that is late simply appears without the slide.
     transition.updateCallbackDone.catch(() => {})
     transition.ready.catch(() => {})
