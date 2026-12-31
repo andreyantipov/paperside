@@ -4,7 +4,9 @@ import { defineGlobalStyles } from "@pandacss/dev"
 const slide = (name: string) => `${name} 0.42s token(easings.system) both`
 
 export const globalCss = defineGlobalStyles({
+  // Not `dvh`: on the Home Screen iOS counts the clock twice in it, and every page could be scrolled.
   html: {
+    height: "100%",
     fontFamily: "system",
     fontSize: "17px",
     color: "label.primary",
@@ -17,7 +19,14 @@ export const globalCss = defineGlobalStyles({
     "@supports (-webkit-touch-callout: none)": { font: "-apple-system-body" }
   },
   // As in an app of iOS, only the text in a field can be selected.
-  body: { textStyle: "body", minHeight: "100dvh", overflowX: "clip", userSelect: "none" },
+  body: {
+    textStyle: "body",
+    display: "flex",
+    flexDirection: "column",
+    minHeight: "100%",
+    overflowX: "clip",
+    userSelect: "none"
+  },
   "input, textarea": { userSelect: "text" },
   "a, button, label, [role=menuitem]": { WebkitTouchCallout: "none", touchAction: "manipulation" },
   ":focus-visible": { outline: "3px solid token(colors.tint.blue)", outlineOffset: "2px" },

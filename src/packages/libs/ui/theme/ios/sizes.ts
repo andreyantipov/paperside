@@ -26,7 +26,6 @@ export const sizes = {
   icon: { value: `${tokens.sizes.icon / 17}rem` },
   symbol: { value: "56px" },
   page: { value: "44rem" },
-  screen: { value: "100dvh" },
   bar: { value: "calc(env(safe-area-inset-top) + 52px)" },
   fade: { value: "{spacing.s}" },
   tab: { value: "104px" },
@@ -37,7 +36,7 @@ export const sizes = {
   sheet: {
     width: { value: "calc(100% - 2 * {spacing.s})" },
     maxWidth: { value: "40rem" },
-    maxHeight: { value: "calc(100dvh - env(safe-area-inset-top) - {spacing.xl})" }
+    maxHeight: { value: "calc(100% - env(safe-area-inset-top) - {spacing.xl})" }
   },
   grip: { width: { value: "36px" }, height: { value: "5px" } },
   slider: { width: { value: "38px" }, height: { value: "24px" } },

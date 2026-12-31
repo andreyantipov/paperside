@@ -6,7 +6,8 @@ export const pageStyle = sva({
     root: {
       display: "flex",
       flexDirection: "column",
-      minHeight: "screen",
+      flex: "1",
+      width: "full",
       maxWidth: "page",
       marginInline: "auto",
       paddingBottom: "tabBar"
