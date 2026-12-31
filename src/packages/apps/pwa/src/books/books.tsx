@@ -1,211 +1,214 @@
+import { useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, refresh, Show } from "solid-js"
+import { css } from "../../styled-system/css"
 import { fileUrl, picco, run } from "../picco/picco.ts"
 import type { Entry } from "../picco/schema.ts"
-import { link } from "../route.ts"
-import { BookIcon, FileIcon, FolderIcon } from "../ui/icons.tsx"
-import { createWork, Group, Page, Problem, Sheet } from "../ui/ui.tsx"
-import { createUploads } from "./uploads.ts"
+import { ConfirmDelete } from "../ui/confirm.tsx"
+import {
+  BookIcon,
+  BooksIcon,
+  DeleteIcon,
+  FileIcon,
+  FolderIcon,
+  NewFolderIcon,
+  PlusIcon,
+  RenameIcon,
+  SaveIcon,
+  SendIcon,
+  Tile
+} from "../ui/icons.tsx"
+import { Detail, Group, Row } from "../ui/list.tsx"
+import { BarMenu } from "../ui/menu.tsx"
+import { capsuleButton, Notice, Page } from "../ui/page.tsx"
+import { FormSheet, Sheet } from "../ui/sheet.tsx"
+import { createUploads, type Upload } from "./uploads.ts"
 
 const sizeOf = (bytes: number) =>
   bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 const isBook = (name: string) => /\.(epub|xtc|xtch|txt|md)$/i.test(name)
 const byName = (a: Entry, b: Entry) =>
   Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true })
+const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
 
-/** `folder` is a path without the first slash; the card itself is "". */
-export function Books(props: { folder: string }) {
-  const path = () => (props.folder === "" ? "" : `/${props.folder}`)
-  const parent = () => `/books${path().slice(0, path().lastIndexOf("/"))}`
+/** The files of one folder. The card itself is "", and a folder in it is "/Name". */
+export function Books() {
+  const params = useParams()
+  const navigate = useNavigate()
+  const path = createMemo(() => (params["folder"] ? `/${decodeURIComponent(params["folder"])}` : ""))
+  const parent = () => pageOf(path().slice(0, path().lastIndexOf("/")))
   const entries = createMemo(async () => [...(await run(picco.files(path() || "/")))].sort(byName))
   const reload = () => refresh(entries)
   const uploads = createUploads(reload)
   const [selected, setSelected] = createSignal<Entry>()
-  const [naming, setNaming] = createSignal(false)
-  const creation = createWork()
-  const removal = createWork()
-
-  const createFolder = async (name: string) => {
-    if (await creation.start(() => run(picco.createFolder(`${path()}/${name}`)))) {
-      setNaming(false)
-      reload()
-    }
-  }
-  const removeFolder = async () => {
-    if (await removal.start(() => run(picco.removeFile(path())))) location.hash = link(parent())
-  }
+  const [open, setOpen] = createSignal<"file" | "rename" | "delete" | "folder" | "delete folder">()
+  const close = () => setOpen(undefined)
+  const file = () => `${path()}/${selected()?.name}`
+  let picker!: HTMLInputElement
 
   return (
     <Page
-      title={props.folder.split("/").pop() || "Books"}
-      back={props.folder === "" ? undefined : parent()}
+      title={path().split("/").pop() || "Books"}
+      back={path() === "" ? undefined : parent()}
       action={
-        <label class="add">
-          Add
-          <input
-            type="file"
-            multiple
-            onChange={(event) => {
-              uploads.add([...(event.currentTarget.files ?? [])], path())
-              event.currentTarget.value = ""
-            }}
-          />
-        </label>
+        <BarMenu
+          label="Add"
+          icon={<PlusIcon />}
+          items={[
+            { title: "Send Books", icon: SendIcon, onSelect: () => picker.click() },
+            { title: "New Folder", icon: NewFolderIcon, onSelect: () => setOpen("folder") }
+          ]}
+        />
       }
     >
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label="Books to send"
+        onChange={(event) => {
+          uploads.add([...(event.currentTarget.files ?? [])], path())
+          event.currentTarget.value = ""
+        }}
+      />
       <Show when={uploads.uploads.length > 0}>
         <Group title="Sending">
           <For each={uploads.uploads}>
             {(upload) => (
-              <div class="row upload">
-                <span class="name">{upload.name}</span>
-                <Show
-                  when={upload.error}
-                  fallback={<progress aria-label={upload.name} value={upload.progress} />}
-                >
-                  <Problem text={upload.error} />
-                  <button onClick={() => uploads.start(upload.id, upload.exists)}>
-                    {upload.exists ? "Replace" : "Try again"}
-                  </button>
-                  <button onClick={() => uploads.dismiss(upload.id)}>Skip</button>
-                </Show>
-              </div>
+              <UploadRow
+                upload={upload}
+                onStart={() => uploads.start(upload.id, upload.exists)}
+                onDismiss={() => uploads.dismiss(upload.id)}
+              />
             )}
           </For>
         </Group>
       </Show>
 
-      <Show when={entries().length > 0} fallback={<p class="notice">Nothing here yet. Tap Add to send a book.</p>}>
+      <Show
+        when={entries().length > 0}
+        fallback={
+          <Show
+            when={path() !== ""}
+            fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to send books to Picco." />}
+          >
+            <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to send books to this folder.">
+              <button class={capsuleButton} onClick={() => setOpen("delete folder")}>
+                Delete Folder
+              </button>
+            </Notice>
+          </Show>
+        }
+      >
         <Group>
           <For each={entries()}>
             {(entry) =>
               entry.folder ? (
-                <a class="row" href={link(`/books${path()}/${entry.name}`)}>
-                  <FolderIcon />
-                  <span class="name">{entry.name}</span>
-                  <span class="more" />
-                </a>
+                <Row href={pageOf(`${path()}/${entry.name}`)} title={entry.name} icon={<FileTile entry={entry} />} />
               ) : (
-                <button class="row" onClick={() => setSelected(entry)}>
-                  {isBook(entry.name) ? <BookIcon /> : <FileIcon />}
-                  <span class="name">{entry.name}</span>
-                  <span class="detail">{sizeOf(entry.size)}</span>
-                </button>
+                <Row
+                  title={entry.name}
+                  icon={<FileTile entry={entry} />}
+                  onClick={() => {
+                    setSelected(entry)
+                    setOpen("file")
+                  }}
+                >
+                  <Detail text={sizeOf(entry.size)} />
+                </Row>
               )
             }
           </For>
         </Group>
       </Show>
 
-      <Group>
-        <button class="row action" onClick={() => setNaming(true)}>
-          New folder
-        </button>
-        <Show when={props.folder !== "" && entries().length === 0}>
-          <button class="row action danger" disabled={removal.busy()} onClick={removeFolder}>
-            Delete this folder
-          </button>
-        </Show>
-      </Group>
-      <Problem text={removal.error()} />
-
-      <Show when={selected()} keyed>
-        {(entry) => (
-          <FileSheet
-            entry={entry}
-            folder={path()}
-            onClose={() => setSelected(undefined)}
-            onChange={() => {
-              setSelected(undefined)
-              reload()
-            }}
-          />
-        )}
-      </Show>
-      <Show when={naming()}>
-        <Sheet title="New folder" onClose={() => setNaming(false)}>
-          <NameForm initial="" submit="Create" busy={creation.busy()} error={creation.error()} onSubmit={createFolder} />
-        </Sheet>
-      </Show>
+      <Sheet title={selected()?.name ?? ""} open={open() === "file"} onClose={close}>
+        <Group>
+          <Row title="Save to iPhone" icon={<SaveIcon />} color="blue" href={fileUrl(file())} download={selected()?.name ?? ""} />
+          <Row title="Rename" icon={<RenameIcon />} color="blue" onClick={() => setOpen("rename")} />
+        </Group>
+        <Group>
+          <Row title="Delete" icon={<DeleteIcon />} color="red" onClick={() => setOpen("delete")} />
+        </Group>
+      </Sheet>
+      <FormSheet
+        title="Rename"
+        fields={[{ name: "name", label: "Name", required: true, value: selected()?.name ?? "" }]}
+        open={open() === "rename"}
+        onClose={close}
+        onSubmit={({ name }) => run(picco.move(file(), `${path()}/${name.trim()}`)).then(reload)}
+      />
+      <ConfirmDelete
+        title={`Delete “${selected()?.name}”?`}
+        text="It will be gone from Picco."
+        open={open() === "delete"}
+        onClose={close}
+        onConfirm={() => run(picco.removeFile(file())).then(reload)}
+      />
+      <FormSheet
+        title="New Folder"
+        fields={[{ name: "name", label: "Name", required: true }]}
+        open={open() === "folder"}
+        onClose={close}
+        onSubmit={({ name }) => run(picco.createFolder(`${path()}/${name.trim()}`)).then(reload)}
+      />
+      <ConfirmDelete
+        title="Delete this folder?"
+        text="It is empty, so no books will be lost."
+        open={open() === "delete folder"}
+        onClose={close}
+        onConfirm={() => run(picco.removeFile(path())).then(() => navigate(parent()))}
+      />
     </Page>
   )
 }
 
-function FileSheet(props: { entry: Entry; folder: string; onClose: () => void; onChange: () => void }) {
-  const path = () => `${props.folder}/${props.entry.name}`
-  const [renaming, setRenaming] = createSignal(false)
-  const [deleting, setDeleting] = createSignal(false)
-  const work = createWork()
+const FileTile = (props: { entry: Entry }) => (
+  <Tile color={props.entry.folder ? "blue" : isBook(props.entry.name) ? "orange" : "gray"}>
+    {props.entry.folder ? <FolderIcon /> : isBook(props.entry.name) ? <BookIcon /> : <FileIcon />}
+  </Tile>
+)
 
-  const rename = async (name: string) => {
-    if (await work.start(() => run(picco.move(path(), `${props.folder}/${name}`)))) props.onChange()
-  }
-  const remove = async () => {
-    if (await work.start(() => run(picco.removeFile(path())))) props.onChange()
-  }
+const smallButton = css({
+  flex: "none",
+  minHeight: "34px",
+  paddingInline: "14px",
+  borderRadius: "full",
+  textStyle: "subheadline",
+  color: "blue",
+  background: "fill",
+  cursor: "pointer",
+  _active: { opacity: "0.6" }
+})
 
-  return (
-    <Sheet title={props.entry.name} onClose={() => props.onClose()}>
-      <Show
-        when={renaming()}
-        fallback={
-          <>
-            <Show
-              when={deleting()}
-              fallback={
-                <div class="group">
-                  <a class="row action" href={fileUrl(path())} download={props.entry.name}>
-                    Save to this iPhone
-                  </a>
-                  <button class="row action" onClick={() => setRenaming(true)}>
-                    Rename
-                  </button>
-                  <button class="row action danger" onClick={() => setDeleting(true)}>
-                    Delete
-                  </button>
-                </div>
-              }
-            >
-              <p>The file will be gone from the reader.</p>
-              <button class="wide danger" disabled={work.busy()} onClick={remove}>
-                Delete
-              </button>
-            </Show>
-            <Problem text={work.error()} />
-          </>
-        }
-      >
-        <NameForm
-          initial={props.entry.name}
-          submit="Rename"
-          busy={work.busy()}
-          error={work.error()}
-          onSubmit={rename}
+const UploadRow = (props: { upload: Upload; onStart: () => void; onDismiss: () => void }) => (
+  <Row title={props.upload.name} error={props.upload.error}>
+    <Show
+      when={props.upload.error}
+      fallback={
+        <progress
+          aria-label={props.upload.name}
+          value={props.upload.progress}
+          class={css({
+            appearance: "none",
+            flex: "none",
+            width: "30%",
+            height: "6px",
+            borderRadius: "full",
+            background: "track",
+            overflow: "hidden",
+            "&::-webkit-progress-bar": { background: "track" },
+            "&::-webkit-progress-value": { background: "blue", borderRadius: "full" }
+          })}
         />
-      </Show>
-    </Sheet>
-  )
-}
-
-function NameForm(props: {
-  initial: string
-  submit: string
-  busy: boolean
-  error: string
-  onSubmit: (name: string) => void
-}) {
-  const [name, setName] = createSignal(() => props.initial)
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        props.onSubmit(name().trim())
-      }}
+      }
     >
-      <input aria-label="Name" required value={name()} onInput={(event) => setName(event.currentTarget.value)} />
-      <Problem text={props.error} />
-      <button class="wide main" disabled={props.busy || name().trim() === ""}>
-        {props.submit}
+      <button class={smallButton} onClick={() => props.onStart()}>
+        {props.upload.exists ? "Replace" : "Try Again"}
       </button>
-    </form>
-  )
-}
+      <button class={smallButton} onClick={() => props.onDismiss()}>
+        Skip
+      </button>
+    </Show>
+  </Row>
+)

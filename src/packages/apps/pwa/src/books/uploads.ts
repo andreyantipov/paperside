@@ -1,7 +1,7 @@
 /** Files on their way to the reader. They go one after another, since the reader takes one at a time. */
 import { createStore } from "solid-js"
 import { picco, PiccoError, run } from "../picco/picco.ts"
-import { messageOf } from "../ui/ui.tsx"
+import { messageOf } from "../ui/work.ts"
 
 export interface Upload {
   readonly id: number

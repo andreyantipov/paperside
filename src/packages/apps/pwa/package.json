@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "check": "tsc --noEmit",
-    "dev": "vite"
+    "build": "panda codegen && vite build",
+    "check": "panda codegen && tsc --noEmit",
+    "dev": "panda codegen && vite"
   },
   "dependencies": {
     "@solidjs/router": "2.0.1",

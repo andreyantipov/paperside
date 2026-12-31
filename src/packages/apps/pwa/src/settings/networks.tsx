@@ -1,30 +1,20 @@
-import { createMemo, For, refresh, Show } from "solid-js"
 import { picco, run } from "../picco/picco.ts"
-import { Group, Page } from "../ui/ui.tsx"
-import { EntryForm, EntryRow } from "./entry-form.tsx"
+import { EntriesPage } from "./entries-page.tsx"
 
-export function Networks() {
-  const networks = createMemo(() => run(picco.networks))
-  const changed = (work: Promise<unknown>) => work.then(() => refresh(networks))
-  return (
-    <Page title="Wi-Fi networks" back="/settings">
-      <Show when={networks().length > 0}>
-        <Group>
-          <For each={networks()}>
-            {(network) => (
-              <EntryRow onRemove={() => changed(run(picco.removeNetwork(network.index)))}>{network.ssid}</EntryRow>
-            )}
-          </For>
-        </Group>
-      </Show>
-      <EntryForm
-        title="Add a network"
-        fields={[
-          { name: "ssid", label: "Name", required: true },
-          { name: "password", label: "Password", type: "password" }
-        ]}
-        onSubmit={(network) => changed(run(picco.addNetwork(network)))}
-      />
-    </Page>
-  )
-}
+export const Networks = () => (
+  <EntriesPage
+    title="Wi-Fi"
+    empty="Picco joins the networks that you add here."
+    load={() => run(picco.networks)}
+    row={(network) => ({ title: network.ssid })}
+    onRemove={(network) => run(picco.removeNetwork(network.index))}
+    form={{
+      title: "Add Network",
+      fields: [
+        { name: "ssid", label: "Name", required: true },
+        { name: "password", label: "Password", type: "password" }
+      ],
+      onSubmit: (network) => run(picco.addNetwork(network))
+    }}
+  />
+)

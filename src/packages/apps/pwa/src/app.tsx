@@ -1,42 +1,92 @@
-import { createMemo, Errored, Loading, Show } from "solid-js"
+import type { JSX } from "@solidjs/web"
+import { createRouter, hashHistory, useLocation, useNavigate } from "@solidjs/router"
+import type { ParentComponent } from "solid-js"
+import { css, cx } from "../styled-system/css"
 import { Books } from "./books/books.tsx"
-import { picco, run } from "./picco/picco.ts"
-import { link, within } from "./route.ts"
-import { Settings } from "./settings/settings.tsx"
-import { BookIcon, SettingsIcon } from "./ui/icons.tsx"
+import { Catalogs } from "./settings/catalogs.tsx"
+import { Networks } from "./settings/networks.tsx"
+import { Category, ReaderSettings, Settings } from "./settings/settings.tsx"
+import { useTurns } from "./turn.ts"
+import { glass } from "./ui/glass.ts"
+import { BooksIcon, SettingsIcon } from "./ui/icons.tsx"
 
-export function App() {
-  const settingsPage = createMemo(() => within("/settings"))
+/** The page is in the address after `#`, so the server has only one. */
+const Router = createRouter({
+  history: hashHistory(),
+  routes: [
+    { path: "/", component: () => useNavigate()("/books", { replace: true }) as undefined },
+    { path: "/books/*folder", component: Books },
+    {
+      path: "/settings",
+      component: ReaderSettings,
+      children: [
+        { path: "/", component: Settings },
+        { path: "/wifi", component: Networks },
+        { path: "/catalogs", component: Catalogs },
+        { path: "/reader/:category", component: Category }
+      ]
+    }
+  ]
+})
+
+export const App = () => <Router>{(props) => <Shell>{props.children}</Shell>}</Router>
+
+const Shell: ParentComponent = (props) => {
+  useTurns()
   return (
     <>
-      <Reader />
-      <Show when={settingsPage() !== undefined} fallback={<Books folder={within("/books") ?? ""} />}>
-        <Settings page={settingsPage() ?? ""} />
-      </Show>
-      <nav>
-        <a href={link("/books")} aria-current={settingsPage() === undefined ? "page" : undefined}>
-          <BookIcon />
-          Books
-        </a>
-        <a href={link("/settings")} aria-current={settingsPage() === undefined ? undefined : "page"}>
+      {props.children}
+      <nav
+        class={cx(
+          css(glass),
+          css({
+            position: "fixed",
+            zIndex: "3",
+            bottom: "calc(max(env(safe-area-inset-bottom), 21px) - 0px)",
+            left: "50%",
+            translate: "-50% 0",
+            display: "flex",
+            padding: "4px",
+            borderRadius: "full",
+            viewTransitionName: "tabs"
+          })
+        )}
+      >
+        <Tab path="/books" title="Books">
+          <BooksIcon />
+        </Tab>
+        <Tab path="/settings" title="Settings">
           <SettingsIcon />
-          Settings
-        </a>
+        </Tab>
       </nav>
     </>
   )
 }
 
-/** One quiet line about the reader itself. */
-function Reader() {
-  const status = createMemo(() => run(picco.status))
+const Tab = (props: { path: string; title: string; children: JSX.Element }) => {
+  const location = useLocation()
+  const current = () => location.pathname === props.path || location.pathname.startsWith(`${props.path}/`)
   return (
-    <Errored fallback={<p class="reader">Picco is not connected</p>}>
-      <Loading fallback={<p class="reader">Connecting…</p>}>
-        <p class="reader">
-          Picco · {status().battery}% · {status().network}
-        </p>
-      </Loading>
-    </Errored>
+    <a
+      href={props.path}
+      data-current={current() ? "" : undefined}
+      class={css({
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "1px",
+        width: "104px",
+        height: "54px",
+        borderRadius: "full",
+        textStyle: "tab",
+        transition: "background 0.3s, color 0.2s",
+        "& svg": { width: "27px", height: "27px" },
+        "&[data-current]": { color: "blue", background: "fill" }
+      })}
+    >
+      {props.children}
+      {props.title}
+    </a>
   )
 }

@@ -1,5 +1,5 @@
 import { render } from "@solidjs/web"
 import { App } from "./app.tsx"
-import "./app.css"
+import "./main.css"
 
 render(() => <App />, document.body)
