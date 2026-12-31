@@ -332,6 +332,7 @@ export const testGrid = Effect.gen(function* () {
     ["Installation", `${app}/#/install`],
     ["Secure connection", `${app}/#/install/secure`],
     ["Books", `${app}/#/books`],
+    ["View of the books", `${app}/#/books`, "View Options"],
     ["Folder", `${app}/#/books/Fiction`],
     ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
     ["Book", `${app}/#/books/Fiction/Read.epub?read`],

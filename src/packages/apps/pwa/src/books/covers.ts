@@ -84,7 +84,9 @@ export const coverOf = (path: string, size: number, kept: boolean) => {
   const cover = known.get(path)
   if (cover?.size === size) return cover
   if (!kept) return undefined
-  const found = queue.then(() => find(path, size)).catch(() => undefined)
+  const found = queue
+    .then(() => (known.get(path)?.size === size ? known.get(path) : find(path, size)))
+    .catch(() => undefined)
   queue = found
   return found
 }

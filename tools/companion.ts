@@ -102,12 +102,14 @@ const testMeetings = Effect.gen(function* () {
   const last = yield* Effect.promise(async () => {
     await page.goto(app)
     await shows(page, "Never opened")
+    const more = await page.getByLabel("More about Read").elementHandle()
     // Each book comes to the iPhone by itself, and then has nothing left to come from Picco.
     await shows(page, "Synced")
     await until(
       "every book is on the iPhone",
       async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 4
     )
+    assert.ok(await more?.evaluate((button) => button.isConnected), "A finger on a button must not lose it")
     await press(page, "Read")
     await until("the book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
     await pagesAhead(page, 4)

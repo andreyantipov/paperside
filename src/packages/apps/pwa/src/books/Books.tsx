@@ -2,6 +2,7 @@ import {
   ActionSheet,
   BooksIcon,
   Button,
+  ChoiceMenu,
   Cover,
   Covers,
   createAlert,
@@ -9,6 +10,7 @@ import {
   DeleteAlert,
   DeleteIcon,
   Detail,
+  DotsIcon,
   FolderIcon,
   FormSheet,
   GridIcon,
@@ -30,7 +32,7 @@ import {
 } from "@paperside/ui"
 import type { JSX } from "@solidjs/web"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, For, Loading, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import { sync } from "@pwa/companion/companion.ts"
 import { library } from "@pwa/companion/library.ts"
 import { canRead, folderOf, nameOf } from "@pwa/companion/paths.ts"
@@ -40,6 +42,7 @@ import { transfer } from "@pwa/companion/uploads.ts"
 import { fileUrl } from "@pwa/picco/picco.ts"
 import { near } from "@pwa/picco/presence.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
+import { createLater } from "@pwa/later.ts"
 import { movingBook } from "@pwa/turn.ts"
 import { coverOf, readUntil } from "./covers.ts"
 import { type Item, itemsIn } from "./items.ts"
@@ -56,9 +59,13 @@ const checked = (folder: string, name: string) => {
 }
 
 const [asRows, setAsRows] = createSignal(localStorage.getItem("view") === "rows")
-const changeView = () => {
-  localStorage.setItem("view", asRows() ? "covers" : "rows")
-  setAsRows((rows) => !rows)
+const VIEWS = [
+  { value: "covers", title: "Covers", icon: GridIcon },
+  { value: "rows", title: "List", icon: RowsIcon }
+]
+const changeView = (view: string) => {
+  localStorage.setItem("view", view)
+  setAsRows(view === "rows")
 }
 
 /** A folder, and over it a book from it with `?read` after its address. */
@@ -108,15 +115,19 @@ function Books(props: { path: string; covered: boolean }) {
           <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void sync.start()}>
             <SyncIcon />
           </Button>
+          <ChoiceMenu
+            label="View Options"
+            icon={<DotsIcon />}
+            choices={VIEWS}
+            value={asRows() ? "rows" : "covers"}
+            onChange={changeView}
+          />
           <Menu
             label="Add"
             icon={<PlusIcon />}
             items={[
               { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
-              { title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() },
-              asRows()
-                ? { title: "Show as Covers", icon: GridIcon, onSelect: changeView }
-                : { title: "Show as List", icon: RowsIcon, onSelect: changeView }
+              { title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() }
             ]}
           />
         </>
@@ -280,8 +291,8 @@ type Description = {
 
 /** What a book says about itself, as soon as it is known. Until then there is its name. */
 const Described = (props: { item: Item; children: (book: Description) => JSX.Element }) => {
-  const cover = createMemo(() => coverOf(props.item.path, props.item.size, props.item.here))
-  const place = createMemo(() => {
+  const cover = createLater(() => coverOf(props.item.path, props.item.size, props.item.here))
+  const place = createLater(() => {
     arrivedPlaces()
     return placeIn(props.item.path)
   })
@@ -290,14 +301,18 @@ const Described = (props: { item: Item; children: (book: Description) => JSX.Ele
     const [at, book] = [place(), cover()]
     return at && book ? `${Math.round(readUntil(at, book.chapters) * 100)}%` : undefined
   }
-  return (
-    <Loading fallback={props.children({ title: name() })}>
-      {props.children({
-        title: cover()?.title || name(),
-        author: cover()?.author,
-        picture: cover()?.picture,
-        note: note()
-      })}
-    </Loading>
-  )
+  return props.children({
+    get title() {
+      return cover()?.title || name()
+    },
+    get author() {
+      return cover()?.author
+    },
+    get picture() {
+      return cover()?.picture
+    },
+    get note() {
+      return note()
+    }
+  })
 }
