@@ -60,7 +60,18 @@ export const rowStyle = sva({
 
 export const detailStyle = sva({
   slots: ["root"],
-  base: { root: { color: "label.secondary", whiteSpace: "nowrap" } }
+  base: {
+    root: {
+      // It gives way before the title does.
+      flexShrink: "999",
+      minWidth: "0",
+      color: "label.secondary",
+      textAlign: "end",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap"
+    }
+  }
 })
 
 export const removableStyle = sva({

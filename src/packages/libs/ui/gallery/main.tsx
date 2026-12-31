@@ -89,6 +89,9 @@ function Gallery() {
           <Row title="With a detail" note="And a note" icon={<Tile color="orange" children={<BookIcon />} />}>
             <Detail text="734 KB" />
           </Row>
+          <Row title="Installed">
+            <Detail text="A detail that is much too long for the row" />
+          </Row>
           <RemovableRow title="Swipe me to the left" onRemove={async () => {}} />
           <Disclosure title="More rows">
             <Row title="Inside" />

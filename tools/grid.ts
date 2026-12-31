@@ -72,6 +72,21 @@ function audit(unit: number, finger: number) {
     if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
   }
 
+  // Only what is longer than any word, like the name of a file, may go on in the next line.
+  for (const element of all) {
+    for (const node of element.childNodes) {
+      if (!(node instanceof Text)) continue
+      for (const { 0: word, index } of node.data.matchAll(/\p{L}+/gu)) {
+        if (word.length > 16) continue
+        const range = document.createRange()
+        range.setStart(node, index)
+        range.setEnd(node, index + word.length)
+        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
+        if (lines.size > 1) problems.add(`the word “${word}” is broken in ${name(element)}`)
+      }
+    }
+  }
+
   // A picture at the start of a row needs air above and below, like the text beside it.
   for (const picture of all.filter((at) => at.matches("[data-in-row]"))) {
     const row = parents(picture).find((at) => at.matches("a, button"))
@@ -130,12 +145,15 @@ function audit(unit: number, finger: number) {
       .flatMap((node) => {
         const range = document.createRange()
         range.selectNodeContents(node)
-        // Lines after the "…" are still there, but nobody sees them.
-        const { bottom } = element.getBoundingClientRect()
+        // What comes after the "…" is still there, but nobody sees it.
+        const { right, bottom } = element.getBoundingClientRect()
         const cut = getComputedStyle(element).overflowY !== "visible"
         return [...range.getClientRects()]
           .filter((box) => !cut || box.top < bottom - 1)
-          .map((box) => ({ element, box }))
+          .map((box) => ({
+            element,
+            box: cut ? new DOMRect(box.left, box.top, Math.min(box.right, right) - box.left, box.height) : box
+          }))
       })
   )
   texts.forEach((one, at) => {
@@ -244,6 +262,7 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="width:40px;overflow:hidden;white-space:nowrap">A text that does not fit</div>
   <b style="position:absolute;left:16px;top:300px">Below</b><i style="position:absolute;left:16px;top:302px">Above</i>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
+  <div style="position:absolute;left:16px;top:600px;width:40px;overflow-wrap:anywhere">Installed</div>
   <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
 const faults = [
   "off the grid",
@@ -253,7 +272,8 @@ const faults = [
   "cut off",
   "on top of",
   "the line around",
-  "edge of its row"
+  "edge of its row",
+  "is broken"
 ]
 
 /** A card with names that are hard to fit. */
