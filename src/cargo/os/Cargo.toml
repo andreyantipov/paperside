@@ -12,3 +12,6 @@ crate-type = ["lib", "staticlib"]
 # Only the device runs it here; on a computer it is a program of its own.
 [target.'cfg(target_os = "espidf")'.dependencies]
 paperside-webserver.workspace = true
+
+[build-dependencies]
+serde_json = "1"

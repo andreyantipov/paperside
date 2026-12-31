@@ -27,9 +27,13 @@
         "vite": "8.4.6",
       },
     },
+    "src/packages/libs/tokens": {
+      "name": "@paperside/tokens",
+    },
     "src/packages/libs/ui": {
       "name": "@paperside/ui",
       "dependencies": {
+        "@paperside/tokens": "workspace:*",
         "@solidjs/web": "2.0.6",
         "@ui-sdk/core": "0.1.0-beta.26",
         "@ui-sdk/solid": "0.1.0-beta.26",
@@ -106,6 +110,8 @@
     "@pandacss/types": ["@pandacss/types@2.8.0", "", {}, "sha512-rrNT1XbfAX9PCZJ7+Z1Tyz1+hJC94frwelDwBOfQaJIkZXMxICquuzx9c8M2Ayw14YayMH6ZSPieUrSLJATA3g=="],
 
     "@paperside/pwa": ["@paperside/pwa@workspace:src/packages/apps/pwa"],
+
+    "@paperside/tokens": ["@paperside/tokens@workspace:src/packages/libs/tokens"],
 
     "@paperside/ui": ["@paperside/ui@workspace:src/packages/libs/ui"],
 

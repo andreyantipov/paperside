@@ -3,8 +3,8 @@ import { sva } from "../../styled-system/css"
 export const groupStyle = sva({
   slots: ["root", "title", "rows", "note"],
   base: {
-    root: { marginInline: "16px", marginBottom: "28px" },
-    title: { textStyle: "headline", color: "secondary", padding: "0 16px 8px" },
+    root: { marginInline: "l", marginBottom: "xxl" },
+    title: { textStyle: "headline", color: "secondary", paddingInline: "l", paddingBottom: "s" },
     rows: {
       borderRadius: "group",
       background: "card",
@@ -13,7 +13,7 @@ export const groupStyle = sva({
       // A line between two rows starts where the text does.
       "& > :not(:first-child) [data-body]": { borderTop: "0.5px solid token(colors.separator)" }
     },
-    note: { textStyle: "footnote", color: "secondary", padding: "8px 16px 0" }
+    note: { textStyle: "footnote", color: "secondary", paddingInline: "l", paddingTop: "s" }
   }
 })
 
@@ -23,25 +23,27 @@ export const rowStyle = sva({
     root: {
       display: "flex",
       alignItems: "center",
-      gap: "14px",
-      width: "100%",
-      paddingLeft: "16px",
-      textAlign: "start"
+      gap: "m",
+      width: "full",
+      paddingLeft: "l",
+      textAlign: "start",
+      // The group cuts off what is outside of the row.
+      _focusVisible: { outlineOffset: "[-3px]", borderRadius: "group" }
     },
     body: {
       display: "flex",
       alignItems: "center",
       flex: "1",
-      gap: "12px",
+      gap: "m",
       minWidth: "0",
-      minHeight: "52px",
-      paddingBlock: "8px",
-      marginRight: "16px"
+      minHeight: "row",
+      paddingBlock: "s",
+      marginRight: "l"
     },
-    title: { flex: "1 1 40%", minWidth: "0", overflowWrap: "anywhere" },
+    title: { flex: "[1 1 40%]", minWidth: "0", overflowWrap: "anywhere" },
     note: { display: "block", textStyle: "footnote", color: "secondary" },
-    more: { color: "tertiary", marginRight: "-6px", "& svg": { width: "18px", strokeWidth: "2.6" } },
-    problem: { textStyle: "footnote", color: "red", padding: "0 16px 10px" }
+    more: { color: "tertiary", marginRight: "-xs", "& svg": { width: "iconM", strokeWidth: "2.6" } },
+    problem: { textStyle: "footnote", color: "red", paddingInline: "l", paddingBottom: "m" }
   },
   variants: {
     press: {
@@ -62,15 +64,15 @@ export const removableStyle = sva({
     root: {
       display: "flex",
       overflowX: "auto",
-      scrollSnapType: "x mandatory",
+      scrollSnapType: "[x mandatory]",
       overscrollBehaviorX: "contain",
       scrollbarWidth: "none"
     },
-    row: { flex: "none", width: "100%", scrollSnapAlign: "start" },
+    row: { flex: "none", width: "full", scrollSnapAlign: "start" },
     remove: {
       flex: "none",
-      paddingInline: "22px",
-      color: "#fff",
+      paddingInline: "xl",
+      color: "onColor",
       background: "red",
       cursor: "pointer",
       scrollSnapAlign: "end"

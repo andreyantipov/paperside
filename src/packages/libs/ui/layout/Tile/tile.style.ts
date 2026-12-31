@@ -7,11 +7,11 @@ export const tileStyle = sva({
       display: "grid",
       placeItems: "center",
       flex: "none",
-      width: "30px",
-      height: "30px",
+      width: "tile",
+      height: "tile",
       borderRadius: "tile",
-      color: "#fff",
-      "& svg": { width: "20px", height: "20px" }
+      color: "onColor",
+      "& svg": { width: "iconM", height: "iconM" }
     }
   },
   variants: {

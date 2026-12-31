@@ -5,10 +5,11 @@ export const sheetStyle = sva({
   base: {
     backdrop: { position: "fixed", inset: "0", background: "dim" },
     content: {
-      width: "calc(100% - 16px)",
-      maxWidth: "40rem",
-      maxHeight: "calc(100dvh - env(safe-area-inset-top) - 24px)",
-      margin: "0 auto 8px",
+      width: "[calc(100% - 2 * token(spacing.s))]",
+      maxWidth: "[40rem]",
+      maxHeight: "[calc(100dvh - env(safe-area-inset-top) - token(spacing.xl))]",
+      marginInline: "auto",
+      marginBottom: "s",
       overflowY: "auto",
       borderRadius: "sheet",
       color: "label",
@@ -16,13 +17,13 @@ export const sheetStyle = sva({
       boxShadow: "glass",
       outline: "none"
     },
-    grip: { width: "36px", height: "5px", margin: "6px auto 0", borderRadius: "full", background: "tertiary" },
+    grip: { width: "[36px]", height: "[5px]", marginInline: "auto", marginTop: "s", borderRadius: "full", background: "tertiary" },
     bar: {
       display: "grid",
-      gridTemplateColumns: "44px minmax(0, 1fr) 44px",
+      gridTemplateColumns: "[token(sizes.touch) minmax(0, 1fr) token(sizes.touch)]",
       alignItems: "center",
-      gap: "12px",
-      padding: "6px 16px 18px"
+      gap: "m",
+      paddingInline: "l", paddingTop: "xs", paddingBottom: "l"
     },
     title: {
       textStyle: "headline",

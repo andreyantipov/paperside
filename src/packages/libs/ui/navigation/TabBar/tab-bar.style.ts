@@ -7,11 +7,12 @@ export const tabBarStyle = sva({
       layerStyle: "glass",
       position: "fixed",
       zIndex: "3",
-      bottom: "max(env(safe-area-inset-bottom), 21px)",
-      left: "50%",
-      translate: "-50% 0",
+      bottom: "[max(env(safe-area-inset-bottom), token(spacing.xl))]",
+      left: "[50%]",
+      translate: "[-50% 0]",
       display: "flex",
-      padding: "4px",
+      height: "tabBar",
+      padding: "xs",
       borderRadius: "full",
       // It stays in place while the pages slide.
       viewTransitionName: "tabs"
@@ -21,13 +22,13 @@ export const tabBarStyle = sva({
       flexDirection: "column",
       alignItems: "center",
       justifyContent: "center",
-      gap: "1px",
-      width: "104px",
-      height: "54px",
+      gap: "xxs",
+      width: "[104px]",
+      height: "full",
       borderRadius: "full",
       textStyle: "tab",
-      transition: "background 0.3s, color 0.2s",
-      "& svg": { width: "27px", height: "27px" },
+      transition: "[background 0.3s, color 0.2s]",
+      "& svg": { width: "iconL", height: "iconL" },
       "&[data-current]": { color: "blue", background: "fill" }
     }
   }

@@ -19,28 +19,28 @@ export const buttonStyle = sva({
       round: {
         root: {
           layerStyle: "glass",
-          width: "44px",
-          height: "44px",
+          width: "touch",
+          height: "touch",
           color: "label",
-          transition: "scale 0.25s token(easings.system), opacity 0.2s",
-          "&:active": { scale: "1.12" }
+          transition: "[scale 0.25s token(easings.system), opacity 0.2s]",
+          "&:active": { scale: "[1.12]" }
         }
       },
       confirm: {
         root: {
-          width: "44px",
-          height: "44px",
-          color: "#fff",
+          width: "touch",
+          height: "touch",
+          color: "onColor",
           background: "blue",
           boxShadow: "glass",
-          transition: "scale 0.25s token(easings.system), opacity 0.2s",
-          "&:active": { scale: "1.12" }
+          transition: "[scale 0.25s token(easings.system), opacity 0.2s]",
+          "&:active": { scale: "[1.12]" }
         }
       },
       large: {
         root: {
-          minHeight: "50px",
-          paddingInline: "24px",
+          minHeight: "row",
+          paddingInline: "xl",
           textStyle: "headline",
           color: "blue",
           background: "fill",
@@ -49,8 +49,8 @@ export const buttonStyle = sva({
       },
       small: {
         root: {
-          minHeight: "34px",
-          paddingInline: "14px",
+          minHeight: "field",
+          paddingInline: "l",
           textStyle: "subheadline",
           color: "blue",
           background: "fill",

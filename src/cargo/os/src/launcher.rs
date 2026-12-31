@@ -3,19 +3,20 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::canvas::{Canvas, Font, Icon, Rect, Style};
+use crate::tokens::{sizes, spacing};
+use crate::ui::layout::{cover::Cover, notice::Notice};
+use crate::ui::navigation::{page::page, tab_bar::{Tab, TabBar}};
+use crate::ui::status::progress::Progress;
 
 const MAX_BOOKS: usize = 4;
-const HERO_HEIGHT: i16 = 264;
-const SHELF_HEIGHT: i16 = 156;
-const TILE_HEIGHT: i16 = 92;
-const TILE_GAP: i16 = 10;
-const TILE_RADIUS: u8 = 14;
+const HERO_HEIGHT: i16 = 45 * spacing::XS;
+const SHELF_HEIGHT: i16 = 27 * spacing::XS;
 
-const TILES: [(Icon, &str, Place); 4] = [
-    (Icon::Library, "Library", Place::Library),
-    (Icon::Folder, "Files", Place::Files),
-    (Icon::Phone, "iPhone", Place::Phone),
-    (Icon::Settings, "Settings", Place::Settings),
+const TABS: [Tab<Place>; 4] = [
+    Tab { title: "Library", icon: Icon::Library, place: Place::Library },
+    Tab { title: "Files", icon: Icon::Folder, place: Place::Files },
+    Tab { title: "iPhone", icon: Icon::Phone, place: Place::Phone },
+    Tab { title: "Settings", icon: Icon::Settings, place: Place::Settings },
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -118,7 +119,7 @@ impl Launcher {
     /// Returns whether the screen must be drawn again.
     pub fn input(&self, input: Input, reader: &mut dyn Reader) -> bool {
         let mut state = self.state();
-        let count = state.books.len() + TILES.len();
+        let count = state.books.len() + TABS.len();
         let chosen = match input {
             Input::Next => {
                 state.cursor = Some(state.cursor.map_or(0, |at| (at + 1) % count));
@@ -134,11 +135,11 @@ impl Launcher {
         };
         let Some(chosen) = chosen else { return false };
         let book = state.books.get(chosen).map(|shown| shown.book.path.clone());
-        let tile = chosen.checked_sub(state.books.len()).and_then(|at| TILES.get(at));
+        let tab = chosen.checked_sub(state.books.len()).and_then(|at| TABS.get(at));
         drop(state);
-        match (book, tile) {
+        match (book, tab) {
             (Some(path), _) => reader.open_book(&path),
-            (None, Some((_, _, place))) => reader.open_place(*place),
+            (None, Some(tab)) => reader.open_place(tab.place),
             (None, None) => {}
         }
         false
@@ -161,20 +162,18 @@ impl Launcher {
         }
     }
 
-    pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
+    pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
         let state = self.state();
-        let tiles = Rect::new(area.x, area.bottom() - TILE_HEIGHT, area.width, TILE_HEIGHT);
-        state.draw_tiles(canvas, tiles);
+        let area = page(screen);
+        let tabs = Rect::new(area.x, area.bottom() - sizes::TAB_BAR, area.width, sizes::TAB_BAR);
+        TabBar { tabs: &TABS, value: state.books.len(), focus: state.cursor }.draw(canvas, tabs);
         if state.books.is_empty() {
-            let middle = (area.y + tiles.y) / 2;
-            let title = Style::new(Font::Title).bold().centered();
-            let hint = Style::new(Font::Body).centered().lines(2);
-            canvas.paragraph(area.x, middle - 44, area.width, "No books yet", title);
-            canvas.paragraph(area.x, middle + 4, area.width, "Tap iPhone to send the first one", hint);
+            let space = Rect { height: tabs.y - area.y, ..area };
+            Notice { title: "No books yet", text: "Tap iPhone to send the first one" }.draw(canvas, space);
             return;
         }
-        state.draw_hero(canvas, Rect::new(area.x, area.y, area.width, HERO_HEIGHT));
-        let space = tiles.y - area.y - HERO_HEIGHT;
+        state.draw_hero(canvas, Rect { height: HERO_HEIGHT, ..area });
+        let space = tabs.y - area.y - HERO_HEIGHT;
         let shelf = area.y + HERO_HEIGHT + (space - SHELF_HEIGHT) / 2;
         state.draw_shelf(canvas, Rect::new(area.x, shelf, area.width, SHELF_HEIGHT));
     }
@@ -183,35 +182,32 @@ impl Launcher {
 impl State {
     fn draw_hero(&self, canvas: &mut dyn Canvas, area: Rect) {
         let book = &self.books[0].book;
-        let cover = Rect::new(area.x, area.y, HERO_HEIGHT * 2 / 3, area.height);
+        let cover = Rect { width: Cover::width(area.height), ..area };
         canvas.touchable(area, 0);
         self.draw_cover(canvas, cover, 0);
 
-        let small = Style::new(Font::Small);
-        let left = cover.right() + 20;
+        let footnote = Style::new(Font::Footnote);
+        let left = cover.right() + spacing::L;
         let width = area.right() - left;
         let label = if self.reading { "Reading now" } else { "New" };
-        let y = canvas.paragraph(left, area.y, width, label, small);
-        let y = canvas.paragraph(left, y + 10, width, &book.title, Style::new(Font::Title).bold().lines(4));
+        let y = canvas.paragraph(left, area.y, width, label, footnote);
+        let y = canvas.paragraph(left, y + spacing::S, width, &book.title, Style::new(Font::Title).bold().lines(4));
         if !book.author.is_empty() {
-            canvas.paragraph(left, y + 8, width, &book.author, Style::new(Font::Body).lines(2));
+            canvas.paragraph(left, y + spacing::S, width, &book.author, Style::new(Font::Body).lines(2));
         }
 
-        if let Some(percent) = self.progress {
-            const BAR: i16 = 6;
-            let label = format!("{percent}%");
-            let bar = Rect::new(left, area.bottom() - BAR, width, BAR);
-            let height = canvas.text_height(&label, small, width);
-            canvas.text(Rect::new(left, bar.y - height - 6, width, height), &label, small);
-            canvas.stroke(bar, 1, BAR as u8 / 2);
-            let done = i32::from(width) * i32::from(percent.min(100)) / 100;
-            canvas.fill(Rect::new(bar.x, bar.y, BAR.max(done as i16), BAR), BAR as u8 / 2);
+        if let Some(value) = self.progress {
+            let label = format!("{value}%");
+            let bar = Rect::new(left, area.bottom() - Progress::HEIGHT, width, Progress::HEIGHT);
+            let height = canvas.text_height(&label, footnote, width);
+            canvas.text(Rect::new(left, bar.y - spacing::XS - height, width, height), &label, footnote);
+            Progress { value }.draw(canvas, bar);
         }
     }
 
     fn draw_shelf(&self, canvas: &mut dyn Canvas, area: Rect) {
         const COLUMNS: i16 = MAX_BOOKS as i16 - 1;
-        let width = area.height * 2 / 3;
+        let width = Cover::width(area.height);
         let step = (area.width - width) / (COLUMNS - 1);
         for slot in 1..self.books.len() {
             let cover = Rect::new(area.x + step * (slot as i16 - 1), area.y, width, area.height);
@@ -222,32 +218,7 @@ impl State {
 
     fn draw_cover(&self, canvas: &mut dyn Canvas, area: Rect, slot: usize) {
         let Shown { book, cover } = &self.books[slot];
-        if !cover.as_ref().is_some_and(|path| canvas.cover(slot, path, area)) {
-            let title = Style::new(Font::Small).centered().lines(5);
-            let inside = area.inset(8);
-            let height = canvas.text_height(&book.title, title, inside.width).min(inside.height);
-            let y = inside.y + (inside.height - height) / 2;
-            canvas.text(Rect::new(inside.x, y, inside.width, height), &book.title, title);
-        }
-        canvas.stroke(area, 1, 0);
-        if self.cursor == Some(slot) {
-            canvas.stroke(area.inset(-6), 3, 6);
-        }
-    }
-
-    fn draw_tiles(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let count = TILES.len() as i16;
-        let width = (area.width - TILE_GAP * (count - 1)) / count;
-        let label = Style::new(Font::Small).centered();
-        for (at, (icon, name, _)) in TILES.iter().enumerate() {
-            let tile = Rect::new(area.x + at as i16 * (width + TILE_GAP), area.y, width, area.height);
-            let value = self.books.len() + at;
-            canvas.touchable(tile, value);
-            canvas.stroke(tile, if self.cursor == Some(value) { 3 } else { 1 }, TILE_RADIUS);
-            let height = canvas.text_height(name, label, width);
-            let top = tile.y + (tile.height - Icon::SIZE - 8 - height) / 2;
-            canvas.icon(*icon, tile.x + (width - Icon::SIZE) / 2, top);
-            canvas.text(Rect::new(tile.x, top + Icon::SIZE + 8, width, height), name, label);
-        }
+        let focus = self.cursor == Some(slot);
+        Cover { title: &book.title, image: cover.as_deref(), slot, focus }.draw(canvas, area);
     }
 }

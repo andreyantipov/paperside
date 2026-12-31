@@ -6,19 +6,20 @@ export const searchFieldStyle = sva({
     root: {
       display: "flex",
       alignItems: "center",
-      gap: "8px",
-      height: "44px",
-      margin: "0 16px 16px",
-      paddingInline: "14px",
+      gap: "s",
+      height: "touch",
+      marginInline: "l",
+      marginBottom: "l",
+      paddingInline: "l",
       borderRadius: "full",
       color: "secondary",
       background: "fill",
-      "& svg": { width: "20px", strokeWidth: "2.2" }
+      "& svg": { width: "iconM", strokeWidth: "2.2" }
     },
     field: {
       flex: "1",
       minWidth: "0",
-      height: "100%",
+      height: "full",
       color: "label",
       background: "transparent",
       outline: "none",

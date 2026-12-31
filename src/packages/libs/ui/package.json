@@ -12,6 +12,7 @@
     "dev": "panda codegen && vite"
   },
   "dependencies": {
+    "@paperside/tokens": "workspace:*",
     "@solidjs/web": "2.0.6",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/solid": "0.1.0-beta.26",

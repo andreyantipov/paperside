@@ -5,8 +5,8 @@ export const iconStyle = sva({
   base: {
     root: {
       flex: "none",
-      width: "1.41rem",
-      height: "1.41rem",
+      width: "icon",
+      height: "icon",
       fill: "none",
       stroke: "currentColor",
       strokeWidth: "1.8",

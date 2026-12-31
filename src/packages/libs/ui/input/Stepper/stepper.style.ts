@@ -1,8 +1,8 @@
 import { sva } from "../../styled-system/css"
 
 const button = {
-  width: "47px",
-  height: "32px",
+  width: "[47px]",
+  height: "[32px]",
   fontSize: "22px",
   lineHeight: "1",
   background: "fill",
@@ -16,9 +16,9 @@ export const stepperStyle = sva({
   base: {
     root: { display: "flex", alignItems: "center", flex: "none" },
     value: {
-      width: "56px",
-      minHeight: "36px",
-      marginRight: "12px",
+      width: "[56px]",
+      minHeight: "field",
+      marginRight: "m",
       textAlign: "end",
       color: "secondary",
       background: "transparent",

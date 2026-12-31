@@ -7,12 +7,14 @@ export const noticeStyle = sva({
       display: "flex",
       flexDirection: "column",
       alignItems: "center",
-      padding: "18vh 32px 32px",
+      paddingTop: "[18vh]",
+      paddingInline: "xxl",
+      paddingBottom: "xxl",
       textAlign: "center",
-      "& > svg": { width: "56px", height: "56px", marginBottom: "12px", strokeWidth: "1.2", color: "secondary" },
-      "& > button": { marginTop: "20px" }
+      "& > svg": { width: "[56px]", height: "[56px]", marginBottom: "m", strokeWidth: "1.2", color: "secondary" },
+      "& > button": { marginTop: "xl" }
     },
     title: { textStyle: "title" },
-    text: { textStyle: "subheadline", color: "secondary", marginTop: "4px" }
+    text: { textStyle: "subheadline", color: "secondary", marginTop: "xs" }
   }
 })

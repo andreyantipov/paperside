@@ -4,9 +4,9 @@ export const textFieldStyle = sva({
   slots: ["root"],
   base: {
     root: {
-      flex: "1 1 50%",
+      flex: "[1 1 50%]",
       minWidth: "0",
-      minHeight: "36px",
+      minHeight: "field",
       textAlign: "end",
       color: "secondary",
       background: "transparent",

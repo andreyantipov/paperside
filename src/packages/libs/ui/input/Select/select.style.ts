@@ -6,15 +6,15 @@ export const selectStyle = sva({
     root: {
       display: "flex",
       alignItems: "center",
-      gap: "2px",
-      maxWidth: "58%",
+      gap: "xxs",
+      maxWidth: "[58%]",
       color: "secondary",
-      "& svg": { width: "16px", height: "16px", strokeWidth: "2.4", marginRight: "-3px", pointerEvents: "none" }
+      "& svg": { width: "iconS", height: "iconS", strokeWidth: "2.4", marginRight: "-xs", pointerEvents: "none" }
     },
     field: {
       appearance: "none",
       minWidth: "0",
-      minHeight: "36px",
+      minHeight: "field",
       textAlign: "end",
       textAlignLast: "end",
       textOverflow: "ellipsis",

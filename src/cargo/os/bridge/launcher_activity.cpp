@@ -1,6 +1,5 @@
 #include "launcher_activity.h"
 
-#include <BoardConfig.h>
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -12,7 +11,6 @@
 #include <Memory.h>
 #include <Xtc.h>
 
-#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -231,11 +229,9 @@ void LauncherActivity::onEnter() {
       [](UiScreen& screen, void* user) {
         auto& self = *static_cast<LauncherActivity*>(user);
         const auto& metrics = UITheme::getInstance().getMetrics();
-        const int side = std::max<int>(metrics.headerSidePadding, BoardConfig::ACTIVE.cornerRadius) + 6;
-        const int top = metrics.topPadding + metrics.batteryBarHeight + 24;
-        const PsRect area{static_cast<int16_t>(side), static_cast<int16_t>(top),
-                          static_cast<int16_t>(self.renderer.getScreenWidth() - 2 * side),
-                          static_cast<int16_t>(self.renderer.getScreenHeight() - side - top)};
+        const int top = metrics.topPadding + metrics.batteryBarHeight;
+        const PsRect area{0, static_cast<int16_t>(top), static_cast<int16_t>(self.renderer.getScreenWidth()),
+                          static_cast<int16_t>(self.renderer.getScreenHeight() - top)};
         self.screen = &screen;
         ps_launcher_draw(self.launcher, &self, &area);
         self.screen = nullptr;

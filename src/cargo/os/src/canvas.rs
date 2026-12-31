@@ -25,10 +25,12 @@ impl Rect {
     }
 }
 
+/// The text styles of the app that Picco has a font for. The fonts are bitmaps, so their sizes
+/// are fixed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Font {
-    Small = 0,
+    Footnote = 0,
     Body = 1,
     Title = 2,
 }

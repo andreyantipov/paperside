@@ -27,7 +27,7 @@ function Gallery() {
             label="Add"
             icon={<PlusIcon />}
             items={[
-              { title: "Send Books", icon: SendIcon, onSelect: nothing },
+              { title: "Add Books", icon: SendIcon, onSelect: nothing },
               { title: "New Folder", icon: NewFolderIcon, onSelect: nothing }
             ]}
           />

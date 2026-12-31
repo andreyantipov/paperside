@@ -6,8 +6,8 @@ export const pickerStyle = sva({
     item: {
       display: "grid",
       placeItems: "center",
-      width: "24px",
-      height: "24px",
+      width: "icon",
+      height: "icon",
       color: "blue",
       cursor: "pointer",
       "& svg": { strokeWidth: "2.4" }

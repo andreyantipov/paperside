@@ -6,22 +6,23 @@ export const segmentedControlStyle = sva({
     root: {
       position: "relative",
       display: "flex",
-      height: "36px",
-      margin: "0 16px 16px",
-      padding: "2px",
+      height: "field",
+      marginInline: "l",
+      marginBottom: "l",
+      padding: "xxs",
       borderRadius: "full",
       background: "fill"
     },
     indicator: {
       position: "absolute",
-      top: "2px",
-      bottom: "2px",
-      left: "var(--segmented-control-indicator-left)",
-      width: "var(--segmented-control-indicator-width)",
+      top: "xxs",
+      bottom: "xxs",
+      left: "[var(--segmented-control-indicator-left)]",
+      width: "[var(--segmented-control-indicator-width)]",
       borderRadius: "full",
       background: "segment",
-      boxShadow: "0 1px 4px rgb(0 0 0 / 12%)",
-      transition: "left 0.35s token(easings.system), width 0.35s token(easings.system)"
+      boxShadow: "[0 1px 4px rgb(0 0 0 / 12%)]",
+      transition: "[left 0.35s token(easings.system), width 0.35s token(easings.system)]"
     },
     item: {
       position: "relative",

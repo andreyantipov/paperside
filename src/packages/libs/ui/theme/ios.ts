@@ -1,23 +1,23 @@
-/** The look of the current iOS: its colours, type and shapes, light and dark after the system. */
+/** The look of the current iOS, light and dark after the system. Picco shares the sizes in `tokens`. */
 import { defineGlobalStyles } from "@pandacss/dev"
+import tokens from "@paperside/tokens"
 
 const mode = (light: string, dark: string) => ({ value: { base: light, _osDark: dark } })
 /** Sizes grow with the text size chosen on the iPhone, where the body text is 17 points. */
 const pt = (points: number) => `${points / 17}rem`
-const text = (size: number, line: number, weight: number, spacing = 0) => ({
+const text = ({ size, line, weight, spacing }: (typeof tokens.text)["body"]) => ({
   value: { fontSize: pt(size), lineHeight: pt(line), fontWeight: `${weight}`, letterSpacing: `${spacing}px` }
 })
+const px = <Name extends string>(points: Record<Name, number>) =>
+  Object.fromEntries(Object.entries<number>(points).map(([name, value]) => [name, { value: `${value}px` }])) as
+    Record<Name, { value: string }>
 
 export const theme = {
   tokens: {
     fonts: { system: { value: "-apple-system, system-ui, sans-serif" } },
-    radii: {
-      group: { value: "26px" },
-      menu: { value: "28px" },
-      sheet: { value: "36px" },
-      tile: { value: "7px" },
-      full: { value: "999px" }
-    },
+    spacing: { ...px(tokens.spacing), 0: { value: "0px" } },
+    sizes: { ...px(tokens.sizes), 0: { value: "0px" }, full: { value: "100%" }, icon: { value: pt(tokens.sizes.icon) } },
+    radii: { ...px(tokens.radii), full: { value: "999px" } },
     easings: { system: { value: "cubic-bezier(0.32, 0.72, 0, 1)" } }
   },
   semanticTokens: {
@@ -40,6 +40,7 @@ export const theme = {
       red: mode("#ff383c", "#ff4245"),
       indigo: mode("#6155f5", "#6d7cff"),
       gray: mode("#8e8e93", "#8e8e93"),
+      onColor: mode("#ffffff", "#ffffff"),
       glass: mode("rgb(255 255 255 / 68%)", "rgb(44 44 46 / 62%)"),
       // Under words that have to be read, like those of an alert.
       thickGlass: mode("rgb(250 250 252 / 92%)", "rgb(40 40 42 / 92%)"),
@@ -68,12 +69,12 @@ export const theme = {
     }
   },
   textStyles: {
-    largeTitle: text(34, 41, 700, 0.4),
-    title: text(22, 28, 700, -0.26),
-    headline: text(17, 22, 600, -0.43),
-    body: text(17, 22, 400, -0.43),
-    subheadline: text(15, 20, 400, -0.23),
-    footnote: text(13, 18, 400, -0.08),
+    largeTitle: text(tokens.text.largeTitle),
+    title: text(tokens.text.title),
+    headline: text(tokens.text.headline),
+    body: text(tokens.text.body),
+    subheadline: text(tokens.text.subheadline),
+    footnote: text(tokens.text.footnote),
     tab: { value: { fontSize: "10px", lineHeight: "12px", fontWeight: "600" } }
   },
   keyframes: {

@@ -1,7 +1,8 @@
-use paperside_os::canvas::{Canvas, Icon, Rect, Style};
-use paperside_os::launcher::{Book, Input, Launcher, Place, Reader};
+mod support;
 
-const SCREEN: Rect = Rect::new(24, 54, 432, 722);
+use paperside_os::canvas::{Canvas, Font, Rect, Style};
+use paperside_os::launcher::{Book, Input, Launcher, Place, Reader};
+use support::{Page, SCREEN};
 
 fn book(name: &str) -> Book {
     Book { path: format!("/{name}.epub"), title: name.into(), author: "Author".into() }
@@ -40,52 +41,10 @@ impl Reader for Fake {
     }
 }
 
-/// Remembers what was drawn and fails on anything outside the screen.
-#[derive(Default)]
-struct Page {
-    texts: Vec<String>,
-    covers: Vec<String>,
-    touch: Vec<(Rect, usize)>,
-}
-
-fn check(area: Rect) {
-    let inside = area.x >= SCREEN.x - 6 && area.right() <= SCREEN.right() + 6;
-    assert!(inside && area.y >= SCREEN.y - 6 && area.bottom() <= SCREEN.bottom() + 6, "{area:?}");
-    assert!(area.width > 0 && area.height > 0, "{area:?}");
-}
-
-impl Canvas for Page {
-    fn text(&mut self, area: Rect, text: &str, _: Style) {
-        check(area);
-        self.texts.push(text.into());
-    }
-    fn text_height(&mut self, text: &str, style: Style, width: i16) -> i16 {
-        let lines = (text.chars().count() as i16 * 12 + width - 1) / width;
-        24 * lines.clamp(1, style.lines.into())
-    }
-    fn stroke(&mut self, area: Rect, _: u8, _: u8) {
-        check(area);
-    }
-    fn fill(&mut self, area: Rect, _: u8) {
-        check(area);
-    }
-    fn icon(&mut self, _: Icon, x: i16, y: i16) {
-        check(Rect::new(x, y, Icon::SIZE, Icon::SIZE));
-    }
-    fn cover(&mut self, _: usize, path: &str, area: Rect) -> bool {
-        check(area);
-        self.covers.push(path.into());
-        true
-    }
-    fn touchable(&mut self, area: Rect, value: usize) {
-        check(area);
-        self.touch.push((area, value));
-    }
-}
-
 fn draw(launcher: &Launcher) -> Page {
     let mut page = Page::default();
     launcher.draw(&mut page, SCREEN);
+    assert_eq!(page.problems(), [""; 0], "{:?}", page.texts);
     page
 }
 
@@ -152,4 +111,49 @@ fn covers_come_one_at_a_time_and_only_once() {
     assert_eq!(draw(&launcher).covers, ["/a.epub.bmp", "/c.epub.bmp"]);
     assert!(!launcher.idle(&mut reader));
     assert_eq!(reader.covers, ["/a.epub", "/b.epub", "/c.epub"]);
+}
+
+#[test]
+fn the_grid_holds_for_every_number_of_books_and_long_names() {
+    let long = "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner ".repeat(3);
+    for count in 0..=4 {
+        let recent = (0..count).map(|at| Book { author: long.clone(), ..book(&format!("{at} {long}")) }).collect();
+        let mut reader = Fake { recent, ..Fake::default() };
+        let launcher = Launcher::new(&mut reader);
+        for _ in 0..=count + 4 {
+            draw(&launcher);
+            launcher.input(Input::Next, &mut reader);
+        }
+        while launcher.idle(&mut reader) {
+            draw(&launcher);
+        }
+    }
+}
+
+#[test]
+fn a_bad_grid_is_found() {
+    let found = |draw: fn(&mut Page)| {
+        let mut page = Page::default();
+        draw(&mut page);
+        page.problems().join("\n")
+    };
+    assert_eq!(found(|page| page.touchable(Rect::new(24, 54, 99, 96), 0)), "");
+    assert!(found(|page| page.stroke(Rect::new(10, 54, 99, 96), 1, 0)).contains("outside"));
+    assert!(found(|page| page.touchable(Rect::new(24, 54, 99, 40), 0)).contains("finger"));
+    assert!(found(|page| {
+        page.text(Rect::new(24, 54, 200, 24), "One", Style::new(Font::Body));
+        page.text(Rect::new(24, 70, 200, 24), "Two", Style::new(Font::Body));
+    })
+    .contains("on top"));
+    assert!(found(|page| {
+        page.text(Rect::new(24, 54, 200, 24), "One", Style::new(Font::Body));
+        page.text(Rect::new(27, 90, 200, 24), "Two", Style::new(Font::Body));
+    })
+    .contains("almost in line"));
+    assert!(found(|page| {
+        for x in [24, 135, 252] {
+            page.touchable(Rect::new(x, 54, 99, 96), 0);
+        }
+    })
+    .contains("uneven"));
 }
