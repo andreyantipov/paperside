@@ -178,8 +178,11 @@ const openView = (width: number) =>
       new Bun.WebView({
         width,
         height: 874,
-        // WebKit, as on the iPhone, is only on a Mac. The flake brings Chromium for Linux.
-        backend: chromium === undefined ? "webkit" : { type: "chrome", path: chromium, argv: ["--no-sandbox"] }
+        // WebKit, as on the iPhone, is only on a Mac. The flake brings Chromium for Linux,
+        // where a scroll bar takes room from the page, unlike on the iPhone.
+        backend: chromium === undefined
+          ? "webkit"
+          : { type: "chrome", path: chromium, argv: ["--no-sandbox", "--hide-scrollbars"] }
       })
     ),
     (view) => Effect.sync(() => view.close())
