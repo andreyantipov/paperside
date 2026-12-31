@@ -52,15 +52,18 @@ const newApp = Effect.acquireRelease(
   Effect.promise(async () => {
     const server = createServer((question, answer) => {
       const { url = "/", method = "GET", headers } = question
+      const isPage = url.split("?")[0] === "/"
       const ask = request({ host: "127.0.0.1", port: port + 1, path: url, method, headers }, async (reply) => {
         const { "content-length": _, ...rest } = reply.headers
         answer.writeHead(reply.statusCode ?? 500, rest)
-        if (url !== "/") return reply.pipe(answer)
+        if (!isPage) return reply.pipe(answer)
         const page = gunzipSync(Buffer.concat(await reply.toArray())).toString()
         answer.end(gzipSync(page.replace(/app\.js\?v=\w+/, "app.js?v=new")))
       })
       // The version of the page itself is another one too.
-      if (url === "/") ask.removeHeader("if-none-match")
+      if (isPage) ask.removeHeader("if-none-match")
+      // A page that reloads does not wait for its answers.
+      ask.on("error", () => answer.destroy())
       question.pipe(ask)
     })
     await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
@@ -97,6 +100,11 @@ export const testCompanion = Effect.gen(function* () {
     (context) => Effect.promise(() => context.close())
   )
   const page = yield* Effect.promise(() => phone.newPage())
+  // iOS does not open a page from the Home Screen that `fetch` has saved. This browser is not that strict.
+  const wrong: Array<string> = []
+  page.on("request", (asked) => {
+    if (asked.resourceType() === "fetch" && asked.url().endsWith(`:${port}/`)) wrong.push(asked.url())
+  })
 
   const last = yield* Effect.promise(async () => {
     await page.goto(app)
@@ -176,5 +184,6 @@ export const testCompanion = Effect.gen(function* () {
     await shows(page, "On This iPhone")
     assert.equal(await version(), "/app.js?v=new")
   })
+  assert.deepEqual(wrong, [], "The app fetches its own page")
   yield* Effect.log("Companion: works without Picco, and catches up with it")
 }).pipe(Effect.scoped)
