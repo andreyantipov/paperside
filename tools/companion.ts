@@ -109,7 +109,7 @@ const testMeetings = Effect.gen(function* () {
       async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 4
     )
     await press(page, "Read")
-    await until("the book opens", async () => (await page.locator("main > p").last().innerText()) !== "")
+    await until("the book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
     await pagesAhead(page, 4)
     await until("Picco knows the page", async () => (await place()).offset > 0)
     return place()
