@@ -9,6 +9,7 @@ mod documents;
 mod files;
 mod http;
 mod path;
+mod place;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};

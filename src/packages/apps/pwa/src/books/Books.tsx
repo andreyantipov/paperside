@@ -26,18 +26,17 @@ import {
 } from "@paperside/ui"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { createMemo, For, refresh, Show } from "solid-js"
+import { canRead, folderOf, nameOf, transfer, type Upload } from "@pwa/companion/uploads.ts"
+import { iphone } from "@pwa/iphone/store.ts"
 import { fileUrl, picco, run } from "@pwa/picco/picco.ts"
-import type { Entry } from "@pwa/picco/schema.ts"
+import { away } from "@pwa/picco/presence.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
-import { createUploads, type Upload } from "./uploads.ts"
+import { type Item, itemsIn } from "./items.ts"
 
 const sizeOf = (bytes: number) =>
   bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 const formats = [".epub", ".xtc", ".xtch", ".txt", ".md"]
 const isBook = (name: string) => formats.some((format) => name.toLowerCase().endsWith(format))
-const canRead = (name: string) => name.toLowerCase().endsWith(".epub")
-const byName = (a: Entry, b: Entry) =>
-  Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true })
 const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent).join("/")}`
 
 /** A folder, or a book from it with `?read` after its address. */
@@ -47,7 +46,7 @@ export function Shelf() {
   const path = () => `/${params["folder"]}`
   return (
     <Show when={location.query["read"] !== undefined} fallback={<Books />}>
-      <Reader path={path()} back={pageOf(path().slice(0, path().lastIndexOf("/")))} />
+      <Reader path={path()} back={pageOf(folderOf(path()))} />
     </Show>
   )
 }
@@ -57,17 +56,41 @@ function Books() {
   const params = useParams()
   const navigate = useNavigate()
   const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
-  const parent = () => pageOf(path().slice(0, path().lastIndexOf("/")))
-  const entries = createMemo(async () => (await run(picco.files(path() || "/"))).toSorted(byName))
-  const reload = () => refresh(entries)
-  const uploads = createUploads(reload)
-  const actions = createSheet<Entry>()
-  const renaming = createSheet<Entry>()
-  const deletion = createAlert<Entry>()
+  const parent = () => pageOf(folderOf(path()))
+  const items = createMemo(() => {
+    transfer.arrivals()
+    return itemsIn(path(), away())
+  })
+  const reload = () => refresh(items)
+  /** Without Picco they are in the list, and wait. One that failed is also shown at the top, if its folder is gone. */
+  const uploads = () =>
+    transfer.uploads.filter(
+      (upload) =>
+        (upload.error || !away()) && (folderOf(upload.path) === path() || (upload.error !== "" && path() === ""))
+    )
+  const actions = createSheet<Item>()
+  const renaming = createSheet<Item>()
+  const deletion = createAlert<Item>()
   const newFolder = createSheet()
   const folderDeletion = createAlert()
-  const at = (entry: Entry) => `${path()}/${entry.name}`
-  const showActions = (entry: Entry) => void actions.open({ payload: entry })
+  const at = (item: Item) => `${path()}/${item.name}`
+  const showActions = (item: Item) => void actions.open({ payload: item })
+  const rename = async (item: Item, name: string) => {
+    const to = `${path()}/${name}`
+    await run(picco.move(at(item), to))
+    await iphone.move(at(item), to)
+    reload()
+  }
+  const remove = async (item: Item) => {
+    if (item.waiting) return transfer.dismiss(at(item))
+    await run(item.folder ? picco.removeFolder(at(item)) : picco.removeFile(at(item)))
+    await iphone.remove(at(item))
+    reload()
+  }
+  const forget = async (item: Item) => {
+    await iphone.dropBook(at(item))
+    reload()
+  }
   let picker!: HTMLInputElement
 
   return (
@@ -80,7 +103,7 @@ function Books() {
           icon={<PlusIcon />}
           items={[
             { title: "Add Books", icon: SendIcon, onSelect: () => picker.click() },
-            { title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() }
+            ...(away() ? [] : [{ title: "New Folder", icon: NewFolderIcon, onSelect: () => void newFolder.open() }])
           ]}
         />
       }
@@ -94,18 +117,18 @@ function Books() {
         hidden
         aria-label="Books to add"
         onChange={(event) => {
-          uploads.add([...(event.currentTarget.files ?? [])], path())
+          void transfer.add([...(event.currentTarget.files ?? [])], path())
           event.currentTarget.value = ""
         }}
       />
-      <Show when={uploads.uploads.length > 0}>
+      <Show when={uploads().length > 0}>
         <Group title="Sending">
-          <For each={uploads.uploads}>
+          <For each={uploads()}>
             {(upload) => (
               <UploadRow
                 upload={upload}
-                onStart={() => uploads.start(upload.id, upload.exists)}
-                onDismiss={() => uploads.dismiss(upload.id)}
+                onStart={() => transfer.start(upload.path, upload.exists)}
+                onDismiss={() => void transfer.dismiss(upload.path)}
               />
             )}
           </For>
@@ -113,11 +136,21 @@ function Books() {
       </Show>
 
       <Show
-        when={entries().length > 0}
+        when={items().length > 0}
         fallback={
           <Show
-            when={path() !== ""}
-            fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to add books to Picco." />}
+            when={path() !== "" && !away()}
+            fallback={
+              <Notice
+                icon={<BooksIcon />}
+                title={away() ? "Picco Is Away" : "No Books"}
+                text={
+                  away()
+                    ? "Books that you open or add stay on this iPhone, and can be read without Picco."
+                    : "Tap + to add books to Picco."
+                }
+              />
+            }
           >
             <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to add books to this folder.">
               <Button onPress={() => void folderDeletion.open()}>Delete Folder</Button>
@@ -125,24 +158,27 @@ function Books() {
           </Show>
         }
       >
-        <Group>
-          <For each={entries()}>
-            {(entry) =>
-              entry.folder ? (
+        <Group
+          title={away() ? "On This iPhone" : ""}
+          note={away() ? "Picco is away. New books go to it when it is back." : undefined}
+        >
+          <For each={items()}>
+            {(item) =>
+              item.folder ? (
                 <Row
-                  href={pageOf(at(entry))}
-                  title={entry.name}
-                  icon={<FileTile entry={entry} />}
-                  onHold={() => showActions(entry)}
+                  href={pageOf(at(item))}
+                  title={item.name}
+                  icon={<FileTile item={item} />}
+                  onHold={() => away() || showActions(item)}
                 />
               ) : (
                 <Row
-                  title={entry.name}
-                  icon={<FileTile entry={entry} />}
-                  onPress={() => (canRead(entry.name) ? navigate(`${pageOf(at(entry))}?read`) : showActions(entry))}
-                  onHold={() => showActions(entry)}
+                  title={item.name}
+                  icon={<FileTile item={item} />}
+                  onPress={() => (canRead(item.name) ? navigate(`${pageOf(at(item))}?read`) : showActions(item))}
+                  onHold={() => showActions(item)}
                 >
-                  <Detail text={sizeOf(entry.size)} />
+                  <Detail text={item.waiting ? "Not Sent" : sizeOf(item.size)} />
                 </Row>
               )
             }
@@ -152,34 +188,43 @@ function Books() {
 
       <ActionSheet
         controller={actions}
-        title={(entry) => entry.name}
-        actions={(entry) => [
-          ...(entry.folder
+        title={(item) => item.name}
+        actions={(item) =>
+          away()
             ? []
-            : [{ title: "Save to iPhone", icon: SaveIcon, href: fileUrl(at(entry)), download: entry.name }]),
-          { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: entry }) }
-        ]}
-        destructive={(entry) => ({
-          title: "Delete",
-          icon: DeleteIcon,
-          onPress: () => void deletion.open({ payload: entry })
-        })}
+            : [
+                ...(item.folder
+                  ? []
+                  : [{ title: "Save to Files", icon: SaveIcon, href: fileUrl(at(item)), download: item.name }]),
+                { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: item }) },
+                ...(item.kept
+                  ? [{ title: "Remove from iPhone", icon: DeleteIcon, onPress: () => void forget(item) }]
+                  : [])
+              ]
+        }
+        destructive={(item) =>
+          away() && !item.waiting
+            ? { title: "Remove from iPhone", icon: DeleteIcon, onPress: () => void forget(item) }
+            : { title: "Delete", icon: DeleteIcon, onPress: () => void deletion.open({ payload: item }) }
+        }
       />
       <FormSheet
         controller={renaming}
         title="Rename"
-        fields={(entry) => [{ name: "name", label: "Name", required: true, value: entry.name }]}
-        onSubmit={({ name }, entry) => run(picco.move(at(entry), `${path()}/${name.trim()}`)).then(reload)}
+        fields={(item) => [{ name: "name", label: "Name", required: true, value: item.name }]}
+        onSubmit={({ name }, item) => rename(item, name.trim())}
       />
       <DeleteAlert
         controller={deletion}
-        title={(entry) => `Delete “${entry.name}”?`}
-        text={(entry) =>
-          entry.folder ? "All books in it will be gone from Picco too." : "It will be gone from Picco."
+        title={(item) => `Delete “${item.name}”?`}
+        text={(item) =>
+          item.waiting
+            ? "Picco does not have it yet."
+            : item.folder
+              ? "All books in it will be gone from Picco too."
+              : "It will be gone from Picco and from this iPhone."
         }
-        onConfirm={(entry) =>
-          run(entry.folder ? picco.removeFolder(at(entry)) : picco.removeFile(at(entry))).then(reload)
-        }
+        onConfirm={remove}
       />
       <FormSheet
         controller={newFolder}
@@ -197,15 +242,18 @@ function Books() {
   )
 }
 
-const FileTile = (props: { entry: Entry }) => (
-  <Tile color={props.entry.folder ? "blue" : isBook(props.entry.name) ? "orange" : "gray"}>
-    {props.entry.folder ? <FolderIcon /> : isBook(props.entry.name) ? <BookIcon /> : <FileIcon />}
+const FileTile = (props: { item: Item }) => (
+  <Tile color={props.item.folder ? "blue" : isBook(props.item.name) ? "orange" : "gray"}>
+    {props.item.folder ? <FolderIcon /> : isBook(props.item.name) ? <BookIcon /> : <FileIcon />}
   </Tile>
 )
 
 const UploadRow = (props: { upload: Upload; onStart: () => void; onDismiss: () => void }) => (
-  <Row title={props.upload.name} error={props.upload.error}>
-    <Show when={props.upload.error} fallback={<Progress label={props.upload.name} value={props.upload.progress} />}>
+  <Row title={nameOf(props.upload.path)} error={props.upload.error}>
+    <Show
+      when={props.upload.error}
+      fallback={<Progress label={nameOf(props.upload.path)} value={props.upload.progress} />}
+    >
       <Button kind="small" onPress={() => props.onStart()}>
         {props.upload.exists ? "Replace" : "Try Again"}
       </Button>

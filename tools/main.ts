@@ -3,6 +3,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect } from "effect"
 import { Command, Flag } from "effect/cli"
 import { buildApp, fix, lint, runApp, testOurs } from "./app.ts"
+import { testCompanion } from "./companion.ts"
 import { runEmulator } from "./emulator.ts"
 import { testGrid } from "./grid.ts"
 import project from "#package" with { type: "json" }
@@ -23,6 +24,7 @@ Command.make("paperside").pipe(
     command("app", "Run the iPhone app with an emulated Picco", Effect.all([runEmulator, runApp], { concurrency: 2 })),
     command("build", "Build the BOOX Picco firmware", buildFirmware),
     command("emulator", "Run the built firmware in the emulator", runEmulator),
+    command("companion", "Take Picco away from the app and bring it back", Effect.andThen(buildApp, testCompanion)),
     command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildApp, testGrid)),
     command("lint", "Find what breaks the rules of the project", lint),
     command("fix", "Format the code and correct what the linter can", fix),

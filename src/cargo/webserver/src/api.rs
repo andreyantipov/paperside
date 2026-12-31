@@ -6,6 +6,7 @@ use std::net::{Ipv4Addr, TcpStream};
 use crate::assets::ASSETS;
 use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
+use crate::place::{self, Place};
 use crate::{Host, files, path};
 
 const JSON: &str = "application/json";
@@ -52,6 +53,8 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
     let result = match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/api/files") => return list(request, connection, host),
         ("GET", "/api/file") => return download(request, connection, host),
+        ("GET", "/api/place") => return read_place(request, connection, host),
+        ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),
         ("POST", "/api/folder") => create_folder(request, host),
@@ -70,8 +73,9 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
                 }
                 let (kind, length) = (asset.kind, asset.bytes.len());
                 let encoding = if asset.gzip { "Content-Encoding: gzip\r\n" } else { "" };
+                // The iPhone keeps the app and opens it without the reader. The app itself asks for a newer one.
                 let headers = format!(
-                    "Content-Type: {kind}\r\nContent-Length: {length}\r\n{encoding}Cache-Control: no-cache\r\nETag: {tag}\r\n"
+                    "Content-Type: {kind}\r\nContent-Length: {length}\r\n{encoding}Cache-Control: max-age=31536000\r\nETag: {tag}\r\n"
                 );
                 connection.head("200 OK", &headers, host)?;
                 return connection.send(asset.bytes, host);
@@ -121,18 +125,23 @@ fn change(
     connection: &mut Connection,
     host: &mut dyn Host,
 ) -> Result<(), Failure> {
-    let length = request.length.unwrap_or(0);
-    if request.chunked || length == 0 || length > MAX_JSON {
-        return fail(BAD, "Bad request");
-    }
-    let mut json = vec![0; length as usize];
-    connection.read_body(&mut json, host).map_err(|_| (BAD, "The connection was lost".into()))?;
+    let json = read_json(request, connection, host)?;
     let result = if request.method == "DELETE" {
         documents::delete(document, &json, host)
     } else {
         documents::update(document, &json, host)
     };
     result.map_err(|message| (BAD, message))
+}
+
+fn read_json(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<Vec<u8>, Failure> {
+    let length = request.length.unwrap_or(0);
+    if request.chunked || length == 0 || length > MAX_JSON {
+        return fail(BAD, "Bad request");
+    }
+    let mut json = vec![0; length as usize];
+    connection.read_body(&mut json, host).map_err(|_| (BAD, "The connection was lost".into()))?;
+    Ok(json)
 }
 
 fn allowed(request: &Request, name: &str, host: &mut dyn Host) -> Result<String, Failure> {
@@ -151,6 +160,33 @@ fn allowed_item(request: &Request, name: &str, host: &mut dyn Host) -> Result<St
         "/" => fail(BAD, "This name cannot be used"),
         path => Ok(path.into()),
     }
+}
+
+/// The book whose place is meant. Other formats have no characters to count.
+fn allowed_book(request: &Request, host: &mut dyn Host) -> Result<String, Failure> {
+    let path = allowed_item(request, "path", host)?;
+    if !path.to_ascii_lowercase().ends_with(".epub") {
+        return fail(BAD, "The place in this file is not known");
+    }
+    if host.find(&path).is_none() { fail(MISSING, "This file is gone") } else { Ok(path) }
+}
+
+fn read_place(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
+    match allowed_book(request, host) {
+        Ok(path) => {
+            let place = place::read(&path, host).map_or(serde_json::Value::Null, Place::to_json);
+            connection.reply("200 OK", JSON, place.to_string().as_bytes(), host)
+        }
+        Err((status, message)) => reply_error(connection, status, &message, host),
+    }
+}
+
+fn change_place(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<(), Failure> {
+    let path = allowed_book(request, host)?;
+    let Some(place) = Place::from_json(&read_json(request, connection, host)?) else {
+        return fail(BAD, "Bad request");
+    };
+    if place::write(&path, place, host) { Ok(()) } else { fail(FAILED, "The place could not be saved") }
 }
 
 fn list(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {

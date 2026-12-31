@@ -10,11 +10,16 @@ import {
   Sheet,
   Spinner
 } from "@paperside/ui"
-import { Paginator } from "foliate-js/paginator.js"
+import { Paginator, type Relocation } from "foliate-js/paginator.js"
 import type { Target } from "foliate-js/epub.js"
 import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from "solid-js"
+import { exchangePlace, placeIn, rememberPlace } from "@pwa/companion/places.ts"
+import { iphone } from "@pwa/iphone/store.ts"
 import { picco, run } from "@pwa/picco/picco.ts"
+import { away } from "@pwa/picco/presence.ts"
+import type { Place } from "@pwa/picco/schema.ts"
 import { type Book, openBook } from "./book.ts"
+import { lengthOfChapter, letterAt, offsetOf } from "./text.ts"
 
 /** Under the styles of the book, and over them. */
 const before = () => `html { font: ${getComputedStyle(document.documentElement).fontSize}/1.5 ui-serif, serif; }`
@@ -25,7 +30,7 @@ const after = `
     body, body *:not(a) { color: inherit !important; background-color: transparent !important; }
   }`
 
-type Place = {
+type Position = {
   readonly chapter: string | undefined
   readonly progress: number
 }
@@ -35,12 +40,30 @@ type Opened = {
   readonly go: (href: string) => void
 }
 
-/** Where the reading of a book stopped, kept on the iPhone. */
-const savedTarget = (path: string): Target | undefined => {
-  const saved = localStorage.getItem(`place:${path}`)
-  return saved ? JSON.parse(saved) : undefined
+/** The copy on the iPhone, or the one from Picco, which then stays here. */
+const load = async (path: string) => {
+  const kept = await iphone.book(path).catch(() => undefined)
+  if (kept) return new Uint8Array(await kept.file.arrayBuffer())
+  const bytes = await run(picco.download(path))
+  // Without room for it on the iPhone it can still be read now.
+  await iphone.keepBook({ path, file: new Blob([bytes]), waiting: false }).catch(() => {})
+  return bytes
 }
-const saveTarget = (path: string, target: Target) => localStorage.setItem(`place:${path}`, JSON.stringify(target))
+
+/** Picco may have been read since. A slow answer is not worth waiting for: the text is here already. */
+const latestPlace = async (path: string) => {
+  if (!away()) await Promise.race([exchangePlace(path), new Promise((resolve) => setTimeout(resolve, 1500))])
+  return placeIn(path)
+}
+
+const targetOf = ({ chapter, offset, part }: Place, chapters: number): Target =>
+  // The end of the book, as Picco writes it.
+  chapter >= chapters
+    ? { index: chapters - 1, anchor: 1 }
+    : { index: chapter, anchor: (document) => (offset === null ? part : (letterAt(document, offset) ?? part)) }
+
+/** How long a page is looked at before Picco hears of it. */
+const PAUSE = 3000
 
 export function Reader(props: { path: string; back: string }) {
   const name = () =>
@@ -49,13 +72,15 @@ export function Reader(props: { path: string; back: string }) {
       .at(-1)!
       .replace(/\.epub$/i, "")
   const book = createMemo(async () => {
-    const file = await run(picco.download(props.path))
-    return openBook(file).catch((cause) => {
+    const { path } = props
+    const [file, saved] = await Promise.all([load(path), latestPlace(path)])
+    const opened = await openBook(file).catch((cause) => {
       throw new Error("The file is damaged or is not a book.", { cause })
     })
+    return { ...opened, saved }
   })
   const [opened, setOpened] = createSignal<Opened>()
-  const [place, setPlace] = createSignal<Place>()
+  const [place, setPlace] = createSignal<Position>()
   const contents = createSheet()
   const chapters = () => opened()?.chapters ?? []
   const title = () => chapters().find(({ href }) => href === place()?.chapter)?.title ?? name()
@@ -107,7 +132,12 @@ export function Reader(props: { path: string; back: string }) {
 }
 
 /** The text itself. A swipe turns the page, and so does a tap at the side of it. */
-function Pages(props: { book: Book; path: string; onOpen: (opened: Opened) => void; onPlace: (place: Place) => void }) {
+function Pages(props: {
+  book: Book & { saved: Place | undefined }
+  path: string
+  onOpen: (opened: Opened) => void
+  onPlace: (place: Position) => void
+}) {
   let root!: HTMLDivElement
   onSettled(() => {
     const { book, path } = props
@@ -150,27 +180,51 @@ function Pages(props: { book: Book; path: string; onOpen: (opened: Opened) => vo
         if (side < 1 / 3 || side > 2 / 3) turn(side > 2 / 3)
       })
     })
+    let place = book.saved
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let kept: Promise<unknown> = Promise.resolve()
+    const share = () => {
+      clearTimeout(timer)
+      timer = undefined
+      void kept.then(() => exchangePlace(path))
+    }
+    const shareNow = () => void (timer && document.hidden && share())
+    const remember = ({ reason, index, range, fraction }: Relocation) => {
+      // Opening a book or turning the phone is not reading.
+      if (reason === "anchor") return
+      if (!settled) return void (settled = true)
+      const chapter = range?.startContainer.ownerDocument ?? pages.getContents()?.[0]?.doc
+      if (!chapter) return
+      const from = range
+        ? offsetOf(chapter, range.startContainer, range.startOffset)
+        : Math.round(fraction * lengthOfChapter(chapter))
+      const to = range ? offsetOf(chapter, range.endContainer, range.endOffset) : from
+      const same = place?.chapter === index && place.offset !== null && from <= place.offset && place.offset <= to
+      if (same) return
+      place = { chapter: index, offset: from, part: Math.min(Math.max(fraction, 0), 1) }
+      kept = rememberPlace(path, place).catch(() => {})
+      clearTimeout(timer)
+      timer = setTimeout(share, PAUSE)
+    }
     pages.addEventListener("relocate", (event) => {
-      const {
-        index,
-        range,
-        fraction,
-        size = 0
-      } = (event as CustomEvent<{ index: number; range: Range | null; fraction: number; size?: number }>).detail
-      // The middle of the page, so that rounding never leads to the one before it.
-      saveTarget(path, { index, anchor: fraction + size / 2 })
+      const { detail } = event as CustomEvent<Relocation>
+      const { index, range, fraction, size = 0 } = detail
+      remember(detail)
       props.onPlace({ chapter: book.chapterAt(index, range), progress: book.progressAt(index, fraction, size) })
     })
+    document.addEventListener("visibilitychange", shareNow)
     addEventListener("keydown", onKey)
     root.append(pages)
     pages.open(epub)
     pages.setStyles([before(), after])
-    const saved = savedTarget(path)
-    void (saved ? pages.goTo(saved) : pages.firstSection())
+    void (place ? pages.goTo(targetOf(place, epub.sections.length)) : pages.firstSection())
     props.onOpen({ chapters: book.chapters, go })
 
     return () => {
       removeEventListener("keydown", onKey)
+      document.removeEventListener("visibilitychange", shareNow)
+      if (timer) share()
       if (pages.getContents()) pages.destroy()
       pages.remove()
       epub.destroy()

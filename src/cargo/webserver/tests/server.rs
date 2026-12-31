@@ -75,7 +75,7 @@ impl Drop for Reader {
 }
 
 #[test]
-fn serves_the_app_and_caches_it() {
+fn serves_the_app_for_the_iphone_to_keep() {
     let reader = Reader::start();
     for path in ["/", "/app.css", "/app.js", "/manifest.webmanifest", "/icon.png"] {
         assert_eq!(reader.ask("GET", path, b"").0, 200, "{path}");
@@ -85,6 +85,55 @@ fn serves_the_app_and_caches_it() {
     let again = format!("GET / HTTP/1.1\r\nHost: crosspoint.local\r\nIf-None-Match: {tag}\r\n\r\n");
     assert_eq!(reader.raw(again.as_bytes()).0, 304);
     assert_eq!(reader.ask("GET", "/nothing", b"").0, 404);
+    // The page names its parts with a version, so that a new one is never mixed with an old one.
+    let (status, reply) = reader.ask("GET", "/app.js?v=1", b"");
+    assert_eq!(status, 200);
+    assert!(reply.contains("Cache-Control: max-age=31536000\r\n"), "{}", &reply[..300]);
+}
+
+#[test]
+fn shares_the_place_in_a_book_with_the_reader() {
+    let reader = Reader::start();
+    let cache = reader.root.join(".crosspoint/cache_a.epub");
+    fs::create_dir_all(reader.root.join(".crosspoint")).unwrap();
+    fs::write(reader.root.join("a.epub"), "book").unwrap();
+    let place = || {
+        let (status, reply) = reader.ask("GET", "/api/place?path=/a.epub", b"");
+        assert_eq!(status, 200);
+        reply.split("\r\n\r\n").nth(1).unwrap().to_owned()
+    };
+    assert_eq!(place(), "null");
+
+    // From the iPhone, for a book that the reader never opened.
+    let sent = br#"{"chapter":3,"offset":70000,"part":0.25}"#;
+    assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", sent).0, 200);
+    let bytes = [3, 0, 250, 0, 232, 3, 112, 17, 1, 0];
+    assert_eq!(fs::read(cache.join("progress.bin")).unwrap(), bytes);
+    assert_eq!(place(), r#"{"chapter":3,"offset":70000,"part":0.25}"#);
+
+    // From the reader: page 1 of 4, then a chapter whose pages are not counted, then the end of the book.
+    fs::write(cache.join("progress.bin"), [2, 0, 1, 0, 4, 0, 9, 0, 0, 0]).unwrap();
+    assert_eq!(place(), r#"{"chapter":2,"offset":9,"part":0.25}"#);
+    fs::write(cache.join("progress.bin"), [2, 0, 255, 255]).unwrap();
+    assert_eq!(place(), r#"{"chapter":2,"offset":null,"part":0.0}"#);
+    fs::write(cache.join("progress.bin"), [9, 0, 0, 0, 0, 0]).unwrap();
+    assert_eq!(place(), r#"{"chapter":9,"offset":null,"part":0.0}"#);
+    fs::write(cache.join("progress.bin"), [9]).unwrap();
+    assert_eq!(place(), "null");
+
+    // The pages of that chapter are made again, those of the others stay.
+    fs::create_dir(cache.join("sections")).unwrap();
+    for chapter in [2, 3] {
+        fs::write(cache.join(format!("sections/{chapter}.bin")), "pages").unwrap();
+    }
+    assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", sent).0, 200);
+    assert!(cache.join("sections/2.bin").exists() && !cache.join("sections/3.bin").exists());
+
+    for bad in [&b"{}"[..], br#"{"chapter":70000,"offset":0,"part":0}"#, br#"{"chapter":1,"offset":0,"part":2}"#] {
+        assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", bad).0, 400);
+    }
+    assert_eq!(reader.ask("GET", "/api/place?path=/b.epub", b"").0, 404);
+    assert_eq!(reader.ask("GET", "/api/place?path=/a.txt", b"").0, 400);
 }
 
 #[test]

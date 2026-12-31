@@ -1,7 +1,8 @@
 /** Everything that the app can ask the reader. */
 import { type Duration, Effect, ManagedRuntime, Schedule, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { Catalog, Entry, Network, Setting, Status } from "./schema.ts"
+import { meet } from "./presence.ts"
+import { Catalog, Entry, Network, Place, Setting, Status } from "./schema.ts"
 
 /** Its message is written for the person who holds the phone. */
 export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
@@ -41,7 +42,7 @@ const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string
     inTime,
     Effect.flatMap(decode),
     Effect.catchTag("SchemaError", () =>
-      Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 0 }))
+      Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 500 }))
     )
   )
 }
@@ -55,6 +56,8 @@ const query = (values: Record<string, string>) => new URLSearchParams(values).to
 export const fileUrl = (path: string) => `/api/file?${query({ path })}`
 
 const status = get(Status, "/api/status")
+/** Whether it is near, without the patience that a real question deserves. */
+const knock = send(HttpClientRequest.get("/api/status")).pipe(within("2 seconds"))
 
 const files = (path: string) => get(Schema.Array(Entry), `/api/files?${query({ path })}`)
 const removeFile = (path: string) => change("DELETE", fileUrl(path))
@@ -74,17 +77,36 @@ const download = Effect.fn("download")(function* (path: string) {
   return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unreachable), manyBooks))
 })
 
+const placeUrl = (path: string) => `/api/place?${query({ path })}`
+const place = (path: string) => get(Schema.NullOr(Place), placeUrl(path))
+const savePlace = (path: string, { chapter, offset, part }: Place) =>
+  change("POST", placeUrl(path), { chapter, offset, part })
+
+/** A reader that is carried away in the middle of a book does not say so. */
+const SILENCE = 20_000
+
 /** `fetch` cannot tell how much it has sent, so this one uses XMLHttpRequest. */
-const upload = (file: File, path: string, replace: boolean, onProgress: (part: number) => void) =>
+const upload = (file: Blob, path: string, replace: boolean, onProgress: (part: number) => void) =>
   Effect.callback<void, PiccoError>((resume) => {
     const request = new XMLHttpRequest()
     request.open("PUT", `${fileUrl(path)}${replace ? "&replace=1" : ""}`)
-    request.upload.addEventListener("progress", (event) => onProgress(event.loaded / event.total))
+    let silence: ReturnType<typeof setTimeout> | undefined
+    const wait = () => {
+      clearTimeout(silence)
+      silence = setTimeout(() => request.abort(), SILENCE)
+    }
+    request.upload.addEventListener("progress", (event) => {
+      wait()
+      onProgress(event.loaded / event.total)
+    })
     request.addEventListener("error", () => resume(Effect.fail(unreachable())))
+    request.addEventListener("abort", () => resume(Effect.fail(unreachable())))
     request.addEventListener("load", () =>
       resume(request.status < 300 ? Effect.void : refusal(request.status, request.responseText))
     )
+    request.addEventListener("loadend", () => clearTimeout(silence))
     request.send(file)
+    wait()
     return Effect.sync(() => request.abort())
   })
 
@@ -102,6 +124,7 @@ const removeCatalog = (index: number) => change("DELETE", "/api/catalogs", { ind
 
 export const picco = {
   status,
+  knock,
   files,
   removeFile,
   removeFolder,
@@ -109,6 +132,8 @@ export const picco = {
   createFolder,
   move,
   upload,
+  place,
+  savePlace,
   settings,
   changeSetting,
   networks,
@@ -121,4 +146,13 @@ export const picco = {
 
 const runtime = ManagedRuntime.make(FetchHttpClient.layer)
 /** The bridge from Effect to Solid, which waits for promises by itself. */
-export const run = <A>(effect: Effect.Effect<A, PiccoError, HttpClient.HttpClient>) => runtime.runPromise(effect)
+export const run = async <A>(effect: Effect.Effect<A, PiccoError, HttpClient.HttpClient>) => {
+  try {
+    const result = await runtime.runPromise(effect)
+    meet(true)
+    return result
+  } catch (error) {
+    if (error instanceof PiccoError) meet(error.status !== 0)
+    throw error
+  }
+}

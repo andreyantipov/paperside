@@ -10,6 +10,14 @@ export const Status = Schema.Struct({
 export const Entry = Schema.Struct({ name: Schema.String, size: Schema.Number, folder: Schema.Boolean })
 export type Entry = typeof Entry.Type
 
+/** Where the reading of a book stopped. The offset counts the characters of the chapter before the page. */
+export const Place = Schema.Struct({
+  chapter: Schema.Number,
+  offset: Schema.NullOr(Schema.Number),
+  part: Schema.Number
+})
+export type Place = typeof Place.Type
+
 const common = { key: Schema.String, name: Schema.String, category: Schema.String }
 export const Setting = Schema.Union([
   Schema.Struct({ ...common, type: Schema.Literal("toggle"), value: Schema.Number }),

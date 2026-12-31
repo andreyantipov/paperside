@@ -16,6 +16,7 @@
     "lint": "node tools/main.ts lint",
     "fix": "node tools/main.ts fix",
     "grid": "node tools/main.ts grid",
+    "companion": "node tools/main.ts companion",
     "test": "node tools/main.ts test",
     "test:all": "node tools/main.ts test --all"
   },

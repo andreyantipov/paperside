@@ -2,6 +2,7 @@ import { BooksIcon, SettingsIcon, TabBar } from "@paperside/ui"
 import { createRouter, hashHistory, useLocation, useNavigate } from "@solidjs/router"
 import { Show, type ParentComponent } from "solid-js"
 import { Shelf } from "./books/Books.tsx"
+import { useCompanion } from "./companion/companion.ts"
 import { Catalogs } from "./settings/Catalogs.tsx"
 import { Networks } from "./settings/Networks.tsx"
 import { Category, ReaderSettings, Settings } from "./settings/Settings.tsx"
@@ -30,6 +31,7 @@ export const App = () => <Router>{(props) => <Shell>{props.children}</Shell>}</R
 
 const Shell: ParentComponent = (props) => {
   useTurns()
+  useCompanion()
   const location = useLocation()
   return (
     <>

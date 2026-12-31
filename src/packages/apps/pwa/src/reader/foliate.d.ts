@@ -7,7 +7,7 @@ declare module "foliate-js/epub.js" {
   }
   export type Target = {
     readonly index: number
-    readonly anchor?: number | ((document: Document) => number | Element | null)
+    readonly anchor?: number | ((document: Document) => number | Element | Range | null)
   }
   export type Section = {
     readonly id: string
@@ -54,6 +54,14 @@ declare module "foliate-js/progress.js" {
 
 declare module "foliate-js/paginator.js" {
   import type { EPUB, Target } from "foliate-js/epub.js"
+  export type Relocation = {
+    readonly reason: "anchor" | "navigation" | "page" | "scroll" | "selection" | "snap"
+    readonly index: number
+    /** What can be seen. Missing on a page without text. */
+    readonly range: Range | null
+    readonly fraction: number
+    readonly size?: number
+  }
   export class Paginator extends HTMLElement {
     open(book: EPUB): void
     /** The first styles come before those of the book, the second ones after. */
@@ -62,7 +70,7 @@ declare module "foliate-js/paginator.js" {
     firstSection(): Promise<void>
     prev(): Promise<void>
     next(): Promise<void>
-    getContents(): ReadonlyArray<unknown> | undefined
+    getContents(): ReadonlyArray<{ readonly doc: Document }> | undefined
     destroy(): void
   }
 }

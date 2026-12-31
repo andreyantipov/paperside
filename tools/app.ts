@@ -1,6 +1,8 @@
 /** Builds the iPhone app into the files that the server carries. */
+import { createHash } from "node:crypto"
 import { gzipSync } from "node:zlib"
 import { Effect, FileSystem } from "effect"
+import { testCompanion } from "./companion.ts"
 import { testGrid } from "./grid.ts"
 import { cache, root, run } from "./project.ts"
 
@@ -12,6 +14,16 @@ export const buildApp = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const site = `${cache}/site`
   yield* run("pnpm", ["run", "build", "--outDir", site, "--emptyOutDir", "--logLevel", "warn"], { cwd: pwa })
+  // The iPhone keeps the app. With versions in the page, a new page never runs with old parts.
+  let page = yield* files.readFileString(`${site}/index.html`)
+  for (const name of ["app.css", "app.js"]) {
+    const version = createHash("sha256")
+      .update(yield* files.readFile(`${site}/${name}`))
+      .digest("hex")
+      .slice(0, 12)
+    page = page.replace(`"/${name}"`, `"/${name}?v=${version}"`)
+  }
+  yield* files.writeFileString(`${site}/index.html`, page)
   yield* files.makeDirectory(bundle, { recursive: true })
   let total = 0
   for (const name of ["index.html", "app.css", "app.js", "manifest.webmanifest"]) {
@@ -54,4 +66,5 @@ export const testOurs = Effect.gen(function* () {
   })
   yield* run("cargo", ["test", "--quiet"])
   yield* testGrid
+  yield* testCompanion
 })

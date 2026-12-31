@@ -3,11 +3,11 @@
 /// <reference lib="dom.iterable" />
 import { createServer } from "node:http"
 import { NodeHttpServer } from "@effect/platform-node"
-import { Effect, FileSystem, Layer, Schedule, Schema } from "effect"
+import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpStaticServer } from "effect/http"
-import { strToU8, zipSync } from "fflate"
-import { webkit, type Page } from "playwright-core"
+import type { Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
+import { browser, buildServer, epub, runServer } from "./browser.ts"
 import { cache, root, run } from "./project.ts"
 
 class BadGrid extends Schema.TaggedError<BadGrid>()("BadGrid", { problems: Schema.Array(Schema.String) }) {
@@ -199,12 +199,6 @@ const settled = `Promise.all(document.getAnimations()
   .filter((at) => at.effect.getComputedTiming().iterations !== Infinity)
   .map((at) => at.finished.catch(() => {})))`
 
-/** The engine of the iPhone. The flake brings it, for a Mac and for Linux. */
-const browser = Effect.acquireRelease(
-  Effect.tryPromise(() => webkit.launch()),
-  (opened) => Effect.promise(() => opened.close())
-)
-
 const examine = Effect.fn("examine")(function* (page: Page, url: string, button?: string, text = 17) {
   return yield* Effect.tryPromise(async () => {
     await page.goto("about:blank")
@@ -236,30 +230,6 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>`
 const faults = ["off the grid", "too small", "overlap", "over the edge", "cut off", "on top of", "the line around"]
 
-/** The smallest book that opens, with these chapters. */
-const epub = (chapters: ReadonlyArray<string>) => {
-  const html = (body: string) =>
-    `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
-  const files = {
-    "META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
-      <rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
-    "book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
-      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A book</dc:title></metadata><manifest>
-      <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-      <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
-      </manifest><spine><itemref idref="text"/></spine></package>`,
-    "nav.xhtml": html(
-      `<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol>${chapters
-        .map((title, at) => `<li><a href="text.xhtml#c${at}">${title}</a></li>`)
-        .join("")}</ol></nav>`
-    ),
-    "text.xhtml": html(
-      chapters.map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`).join("")
-    )
-  }
-  return zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])))
-}
-
 /** A card with names that are hard to fit. */
 const makeCard = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
@@ -281,17 +251,16 @@ const port = 8140
 export const testGrid = Effect.gen(function* () {
   const { card, long } = yield* makeCard
   const gallery = `${cache}/grid/gallery`
-  const example = ["-p", "paperside-webserver", "--example", "app"]
   yield* Effect.all(
     [
       run("pnpm", ["exec", "vite", "build", "--outDir", gallery, "--emptyOutDir", "--logLevel", "warn"], {
         cwd: `${root}/src/packages/libs/ui`
       }),
-      run("cargo", ["build", "--quiet", ...example])
+      buildServer
     ],
     { concurrency: 2 }
   )
-  yield* run("cargo", ["run", "--quiet", ...example, "--", card, `${port}`]).pipe(Effect.forkScoped)
+  yield* runServer(card, port)
   const galleryPort = port + 1
   yield* HttpRouter.serve(HttpStaticServer.layer({ root: gallery }), {
     disableLogger: true,
@@ -301,9 +270,6 @@ export const testGrid = Effect.gen(function* () {
     Layer.build
   )
   const app = `http://localhost:${port}`
-  yield* Effect.tryPromise(() => fetch(`${app}/api/status`)).pipe(
-    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 })
-  )
 
   const page = `http://localhost:${galleryPort}/index.html`
   const screens: ReadonlyArray<readonly [name: string, url: string, button?: string]> = [

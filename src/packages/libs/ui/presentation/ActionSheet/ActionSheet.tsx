@@ -32,9 +32,11 @@ export const ActionSheet = <Item,>(props: {
     <Sheet controller={props.controller} title={props.title}>
       {(item: Item) => (
         <>
-          <Group>
-            <For each={props.actions(item)}>{(action) => row(action, "blue")}</For>
-          </Group>
+          <Show when={props.actions(item).length > 0}>
+            <Group>
+              <For each={props.actions(item)}>{(action) => row(action, "blue")}</For>
+            </Group>
+          </Show>
           <Show when={props.destructive}>{(destructive) => <Group>{row(destructive()(item), "red")}</Group>}</Show>
         </>
       )}

@@ -52,6 +52,29 @@
    // An upload holds loop() inside handleClient(), so input is sampled on each received chunk instead. On a slow
    // link chunks come ~0.5 s apart, so a button found down gets a second sample past the SDK's 5 ms debounce.
    webServer->setUploadCancelCheck([this] {
+@@ -533,7 +533,8 @@
+     startY += height10 + metrics.verticalSpacing * 2;
+ 
+     // Show QR code for URL
+-    std::string webInfo = "http://" + connectedIP + "/";
++    // The iPhone keeps the app under the address where it was opened, so it has to be one that never changes.
++    std::string webInfo = std::string("http://") + AP_HOSTNAME + ".local/";
+     const Rect qrBounds((pageWidth - QR_CODE_WIDTH) / 2, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
+     QrUtils::drawQrCode(renderer, qrBounds, webInfo);
+     startY += QR_CODE_HEIGHT + metrics.verticalSpacing * 2;
+@@ -542,9 +543,9 @@
+     renderer.drawCenteredText(UI_10_FONT_ID, startY, webInfo.c_str(), true);
+     startY += height10 + 5;
+ 
+-    // Also show hostname URL
+-    std::string hostnameUrl = std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
+-    renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
++    // Also show the address, for a network that does not pass on names
++    std::string ipUrl = tr(STR_OR_HTTP_PREFIX) + connectedIP + "/";
++    renderer.drawCenteredText(SMALL_FONT_ID, startY, ipUrl.c_str(), true);
+   }
+ 
+   const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");
 --- a/src/activities/network/CrossPointWebServerActivity.h
 +++ b/src/activities/network/CrossPointWebServerActivity.h
 @@ -6,7 +6,7 @@
