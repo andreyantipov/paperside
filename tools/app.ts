@@ -3,6 +3,7 @@ import { Effect, FileSystem } from "effect"
 import { cache, root, run } from "./project.ts"
 
 const pwa = `${root}/src/packages/apps/pwa`
+const ui = `${root}/src/packages/libs/ui`
 const bundle = `${cache}/app`
 
 export const buildApp = Effect.gen(function*() {
@@ -29,7 +30,10 @@ export const runApp = Effect.gen(function*() {
 
 export const testOurs = Effect.gen(function*() {
   yield* run("tsc", ["--noEmit"])
-  yield* run("bun", ["run", "check"], { cwd: pwa })
   yield* buildApp
+  yield* Effect.all(
+    [run("bun", ["run", "check"], { cwd: ui }), run("bun", ["run", "check"], { cwd: pwa })],
+    { concurrency: 2 }
+  )
   yield* run("cargo", ["test", "--quiet"])
 })

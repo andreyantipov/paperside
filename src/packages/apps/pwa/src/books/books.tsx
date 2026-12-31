@@ -1,26 +1,31 @@
-import { useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, For, refresh, Show } from "solid-js"
-import { css } from "../../styled-system/css"
-import { fileUrl, picco, run } from "../picco/picco.ts"
-import type { Entry } from "../picco/schema.ts"
-import { ConfirmDelete } from "../ui/confirm.tsx"
 import {
+  ActionSheet,
   BookIcon,
   BooksIcon,
+  Button,
+  DeleteAlert,
   DeleteIcon,
+  Detail,
   FileIcon,
   FolderIcon,
+  FormSheet,
+  Group,
+  Menu,
   NewFolderIcon,
+  Notice,
+  Page,
   PlusIcon,
+  Progress,
   RenameIcon,
+  Row,
   SaveIcon,
   SendIcon,
   Tile
-} from "../ui/icons.tsx"
-import { Detail, Group, Row } from "../ui/list.tsx"
-import { BarMenu } from "../ui/menu.tsx"
-import { capsuleButton, Notice, Page } from "../ui/page.tsx"
-import { FormSheet, Sheet } from "../ui/sheet.tsx"
+} from "@paperside/ui"
+import { useNavigate, useParams } from "@solidjs/router"
+import { createMemo, createSignal, For, refresh, Show } from "solid-js"
+import { fileUrl, picco, run } from "../picco/picco.ts"
+import type { Entry } from "../picco/schema.ts"
 import { createUploads, type Upload } from "./uploads.ts"
 
 const sizeOf = (bytes: number) =>
@@ -34,7 +39,7 @@ const pageOf = (path: string) => `/books${path.split("/").map(encodeURIComponent
 export function Books() {
   const params = useParams()
   const navigate = useNavigate()
-  const path = createMemo(() => (params["folder"] ? `/${decodeURIComponent(params["folder"])}` : ""))
+  const path = createMemo(() => (params["folder"] ? `/${params["folder"]}` : ""))
   const parent = () => pageOf(path().slice(0, path().lastIndexOf("/")))
   const entries = createMemo(async () => [...(await run(picco.files(path() || "/")))].sort(byName))
   const reload = () => refresh(entries)
@@ -50,7 +55,7 @@ export function Books() {
       title={path().split("/").pop() || "Books"}
       back={path() === "" ? undefined : parent()}
       action={
-        <BarMenu
+        <Menu
           label="Add"
           icon={<PlusIcon />}
           items={[
@@ -93,9 +98,7 @@ export function Books() {
             fallback={<Notice icon={<BooksIcon />} title="No Books" text="Tap + to send books to Picco." />}
           >
             <Notice icon={<FolderIcon />} title="Empty Folder" text="Tap + to send books to this folder.">
-              <button class={capsuleButton} onClick={() => setOpen("delete folder")}>
-                Delete Folder
-              </button>
+              <Button onPress={() => setOpen("delete folder")}>Delete Folder</Button>
             </Notice>
           </Show>
         }
@@ -109,7 +112,7 @@ export function Books() {
                 <Row
                   title={entry.name}
                   icon={<FileTile entry={entry} />}
-                  onClick={() => {
+                  onPress={() => {
                     setSelected(entry)
                     setOpen("file")
                   }}
@@ -122,15 +125,16 @@ export function Books() {
         </Group>
       </Show>
 
-      <Sheet title={selected()?.name ?? ""} open={open() === "file"} onClose={close}>
-        <Group>
-          <Row title="Save to iPhone" icon={<SaveIcon />} color="blue" href={fileUrl(file())} download={selected()?.name ?? ""} />
-          <Row title="Rename" icon={<RenameIcon />} color="blue" onClick={() => setOpen("rename")} />
-        </Group>
-        <Group>
-          <Row title="Delete" icon={<DeleteIcon />} color="red" onClick={() => setOpen("delete")} />
-        </Group>
-      </Sheet>
+      <ActionSheet
+        title={selected()?.name ?? ""}
+        open={open() === "file"}
+        onClose={close}
+        actions={[
+          { title: "Save to iPhone", icon: SaveIcon, href: fileUrl(file()), download: selected()?.name ?? "" },
+          { title: "Rename", icon: RenameIcon, onPress: () => setOpen("rename") }
+        ]}
+        destructive={{ title: "Delete", icon: DeleteIcon, onPress: () => setOpen("delete") }}
+      />
       <FormSheet
         title="Rename"
         fields={[{ name: "name", label: "Name", required: true, value: selected()?.name ?? "" }]}
@@ -138,7 +142,7 @@ export function Books() {
         onClose={close}
         onSubmit={({ name }) => run(picco.move(file(), `${path()}/${name.trim()}`)).then(reload)}
       />
-      <ConfirmDelete
+      <DeleteAlert
         title={`Delete “${selected()?.name}”?`}
         text="It will be gone from Picco."
         open={open() === "delete"}
@@ -152,7 +156,7 @@ export function Books() {
         onClose={close}
         onSubmit={({ name }) => run(picco.createFolder(`${path()}/${name.trim()}`)).then(reload)}
       />
-      <ConfirmDelete
+      <DeleteAlert
         title="Delete this folder?"
         text="It is empty, so no books will be lost."
         open={open() === "delete folder"}
@@ -169,46 +173,15 @@ const FileTile = (props: { entry: Entry }) => (
   </Tile>
 )
 
-const smallButton = css({
-  flex: "none",
-  minHeight: "34px",
-  paddingInline: "14px",
-  borderRadius: "full",
-  textStyle: "subheadline",
-  color: "blue",
-  background: "fill",
-  cursor: "pointer",
-  _active: { opacity: "0.6" }
-})
-
 const UploadRow = (props: { upload: Upload; onStart: () => void; onDismiss: () => void }) => (
   <Row title={props.upload.name} error={props.upload.error}>
-    <Show
-      when={props.upload.error}
-      fallback={
-        <progress
-          aria-label={props.upload.name}
-          value={props.upload.progress}
-          class={css({
-            appearance: "none",
-            flex: "none",
-            width: "30%",
-            height: "6px",
-            borderRadius: "full",
-            background: "track",
-            overflow: "hidden",
-            "&::-webkit-progress-bar": { background: "track" },
-            "&::-webkit-progress-value": { background: "blue", borderRadius: "full" }
-          })}
-        />
-      }
-    >
-      <button class={smallButton} onClick={() => props.onStart()}>
+    <Show when={props.upload.error} fallback={<Progress label={props.upload.name} value={props.upload.progress} />}>
+      <Button kind="small" onPress={() => props.onStart()}>
         {props.upload.exists ? "Replace" : "Try Again"}
-      </button>
-      <button class={smallButton} onClick={() => props.onDismiss()}>
+      </Button>
+      <Button kind="small" onPress={() => props.onDismiss()}>
         Skip
-      </button>
+      </Button>
     </Show>
   </Row>
 )

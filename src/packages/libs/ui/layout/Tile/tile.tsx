@@ -1,0 +1,7 @@
+import type { ParentComponent } from "solid-js"
+import { tileStyle } from "./tile.style.ts"
+
+/** An icon on a coloured square, as in the settings of the iPhone. */
+export const Tile: ParentComponent<{ color: "blue" | "green" | "orange" | "indigo" | "gray" }> = (props) => (
+  <span class={tileStyle({ color: props.color }).root}>{props.children}</span>
+)

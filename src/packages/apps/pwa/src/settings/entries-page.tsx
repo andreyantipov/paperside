@@ -1,11 +1,6 @@
 /** A page with a list on the reader that grows and shrinks: networks or catalogs. */
+import { Button, createWork, FormSheet, Group, Notice, Page, PlusIcon, Problem, RemovableRow, type Field, type Values } from "@paperside/ui"
 import { createMemo, createSignal, For, refresh, Show } from "solid-js"
-import { roundButton } from "../ui/glass.ts"
-import { PlusIcon } from "../ui/icons.tsx"
-import { Group, RemovableRow } from "../ui/list.tsx"
-import { Notice, Page } from "../ui/page.tsx"
-import { FormSheet, type Field } from "../ui/sheet.tsx"
-import { createWork } from "../ui/work.ts"
 
 export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   title: string
@@ -13,7 +8,7 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   load: () => Promise<ReadonlyArray<A>>
   row: (entry: A) => { title: string; note?: string }
   onRemove: (entry: A) => Promise<unknown>
-  form: { title: string; fields: F; onSubmit: (values: Record<F[number]["name"], string>) => Promise<unknown> }
+  form: { title: string; fields: F; onSubmit: (values: Values<F>) => Promise<unknown> }
 }) {
   const entries = createMemo(() => props.load())
   const reload = () => refresh(entries)
@@ -24,23 +19,23 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
       title={props.title}
       back="/settings"
       action={
-        <button class={roundButton} aria-label={props.form.title} onClick={() => setAdding(true)}>
+        <Button kind="round" label={props.form.title} onPress={() => setAdding(true)}>
           <PlusIcon />
-        </button>
+        </Button>
       }
     >
       <Show when={entries().length > 0} fallback={<Notice title="Nothing Added" text={props.empty} />}>
-        <Group note={removal.error() || "Swipe left to delete."}>
+        <Group note="Swipe left to delete.">
           <For each={entries()}>
             {(entry) => (
               <RemovableRow
                 {...props.row(entry)}
-                disabled={removal.busy()}
                 onRemove={() => removal.start(() => props.onRemove(entry)).then(reload)}
               />
             )}
           </For>
         </Group>
+        <Problem text={removal.error()} />
       </Show>
       <FormSheet
         title={props.form.title}

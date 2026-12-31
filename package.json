@@ -5,6 +5,7 @@
   "scripts": {
     "app": "bun tools/main.ts app",
     "build": "bun tools/main.ts build",
+    "ui": "bun run --cwd src/packages/libs/ui dev",
     "emulator": "bun tools/main.ts emulator",
     "check": "bun tools/main.ts check",
     "test": "bun tools/main.ts test",
@@ -17,6 +18,7 @@
     "typescript": "7.1.2"
   },
   "workspaces": [
-    "src/packages/apps/*"
+    "src/packages/apps/*",
+    "src/packages/libs/*"
   ]
 }

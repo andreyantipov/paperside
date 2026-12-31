@@ -1,12 +1,25 @@
+import {
+  CatalogIcon,
+  ControlsIcon,
+  createWork,
+  Detail,
+  DisplayIcon,
+  Group,
+  Page,
+  Row,
+  Select,
+  SettingsIcon,
+  Stepper,
+  Switch as Toggle,
+  TextField,
+  TextIcon,
+  Tile,
+  WifiIcon
+} from "@paperside/ui"
 import { useParams } from "@solidjs/router"
 import { createContext, createMemo, For, Match, refresh, Switch, useContext, type ParentComponent } from "solid-js"
 import { picco, run } from "../picco/picco.ts"
 import type { Setting } from "../picco/schema.ts"
-import { Choice, field, Stepper, Switch as Toggle } from "../ui/controls.tsx"
-import { CatalogIcon, ControlsIcon, DisplayIcon, SettingsIcon, TextIcon, Tile, WifiIcon } from "../ui/icons.tsx"
-import { Detail, Group, Row } from "../ui/list.tsx"
-import { Page } from "../ui/page.tsx"
-import { createWork } from "../ui/work.ts"
 
 const Context = createContext<{ settings: () => ReadonlyArray<Setting>; reload: () => void }>()
 
@@ -64,7 +77,7 @@ const CategoryTile = (props: { name: string }) => (
 export function Category() {
   const { settings, reload } = useContext(Context)
   const params = useParams()
-  const category = () => decodeURIComponent(params["category"] ?? "")
+  const category = () => params["category"] ?? ""
   return (
     <Page title={category()} back="/settings">
       <Group>
@@ -105,7 +118,7 @@ function Control(props: { setting: Setting; busy: boolean; onSave: (value: numbe
       </Match>
       <Match when={as("enum")}>
         {(setting) => (
-          <Choice
+          <Select
             options={setting().options}
             value={setting().value}
             disabled={props.busy}
@@ -116,6 +129,7 @@ function Control(props: { setting: Setting; busy: boolean; onSave: (value: numbe
       <Match when={as("value")}>
         {(setting) => (
           <Stepper
+            label={props.setting.name}
             value={setting().value}
             min={setting().min}
             max={setting().max}
@@ -127,14 +141,7 @@ function Control(props: { setting: Setting; busy: boolean; onSave: (value: numbe
       </Match>
       <Match when={as("text")}>
         {(setting) => (
-          <input
-            class={field}
-            type="text"
-            autocapitalize="none"
-            placeholder="Not Set"
-            value={setting().value}
-            onChange={(event) => props.onSave(event.currentTarget.value)}
-          />
+          <TextField placeholder="Not Set" value={setting().value} onChange={(value) => props.onSave(value)} />
         )}
       </Match>
     </Switch>

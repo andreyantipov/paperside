@@ -26,6 +26,10 @@ export function useTurns() {
       leave.retry(true)
       await arrival
     })
-    transition.finished.finally(() => delete document.documentElement.dataset["turn"])
+    const end = () => delete document.documentElement.dataset["turn"]
+    // A page that is late simply appears without the slide.
+    transition.updateCallbackDone.catch(() => {})
+    transition.ready.catch(() => {})
+    transition.finished.then(end, end)
   })
 }
