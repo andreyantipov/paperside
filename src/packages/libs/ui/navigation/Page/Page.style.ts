@@ -80,7 +80,8 @@ export const pageStyle = sva({
           whiteSpace: "nowrap",
           transition: "fade"
         },
-        note: { marginTop: "0" }
+        // What follows starts below the fade.
+        bar: { marginBottom: "m" }
       }
     }
   },

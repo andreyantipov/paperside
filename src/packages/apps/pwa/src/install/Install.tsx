@@ -22,10 +22,7 @@ export function Install() {
           <Row title="Set Up a Secure Connection" href="/install/secure" icon={<Lock />} />
         </Group>
       </Show>
-      <Group
-        title="Add to Home Screen"
-        note="From there, Paperside also opens without Picco, with the books that you opened or added on this iPhone."
-      >
+      <Group title="Add to Home Screen" note="From there, Paperside also opens without Picco, with all your books.">
         <Step number={1} title="Open the Share menu" note="Tap ••• next to the address, then Share." />
         <Step number={2} title="Choose Add to Home Screen" note="It may be under View More." />
         <Step number={3} title="Tap Add" note="Leave Open as Web App on." />
