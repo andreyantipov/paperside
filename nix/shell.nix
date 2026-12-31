@@ -11,6 +11,7 @@
   expat,
   git,
   llvmPackages_22,
+  mesa,
   ninja,
   nodejs_26,
   oxfmt,
@@ -63,6 +64,8 @@ mkShell {
       withFirefox = false;
       withFfmpeg = false;
     };
+    # The browser brings its own libraries, but Playwright looks for them in the system.
+    PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
     PAPERSIDE_PYTHON = if stdenv.hostPlatform.isLinux then "/usr/bin/python3" else lib.getExe python313;
     PAPERSIDE_CC = "${llvmPackages_22.clang}/bin/clang";
     PAPERSIDE_CXX = "${llvmPackages_22.clang}/bin/clang++";
@@ -72,6 +75,8 @@ mkShell {
   }
   // lib.optionalAttrs stdenv.hostPlatform.isLinux {
     PAPERSIDE_SANDBOX = lib.getExe sandbox;
+    # What the browser draws with. It has no driver of its own, and does not find the one of the system.
+    __EGL_VENDOR_LIBRARY_FILENAMES = "${mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
   };
   shellHook = ''
     export PATH="$PWD/node_modules/.bin:$PATH"
