@@ -1,4 +1,4 @@
-/** Every component on one page: `bun run ui`. */
+/** Every component on one page: `pnpm run ui`. */
 import { render } from "@solidjs/web"
 import { createSignal } from "solid-js"
 import "@paperside/ui/ui.css"

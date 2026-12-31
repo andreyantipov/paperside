@@ -3,6 +3,7 @@ import { createRouter, hashHistory, useLocation, useNavigate } from "@solidjs/ro
 import { Show, type ParentComponent } from "solid-js"
 import { Shelf } from "./books/Books.tsx"
 import { useCompanion } from "./companion/companion.ts"
+import { Install, isInSafari } from "./install/Install.tsx"
 import { Catalogs } from "./settings/Catalogs.tsx"
 import { Networks } from "./settings/Networks.tsx"
 import { Category, ReaderSettings, Settings } from "./settings/Settings.tsx"
@@ -12,7 +13,8 @@ import { useTurns } from "./turn.ts"
 const Router = createRouter({
   history: hashHistory(),
   routes: [
-    { path: "/", component: () => useNavigate()("/books", { replace: true }) as undefined },
+    { path: "/", component: () => useNavigate()(isInSafari() ? "/install" : "/books", { replace: true }) as undefined },
+    { path: "/install", component: Install },
     { path: "/books/*folder", component: Shelf },
     {
       path: "/settings",
@@ -36,7 +38,7 @@ const Shell: ParentComponent = (props) => {
   return (
     <>
       {props.children}
-      <Show when={location.query["read"] === undefined}>
+      <Show when={location.query["read"] === undefined && !location.pathname.startsWith("/install")}>
         <TabBar
           tabs={[
             { title: "Books", href: "/books", icon: BooksIcon },

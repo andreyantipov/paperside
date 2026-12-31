@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [solid()],
   resolve: { tsconfigPaths: true },
   css: { postcss: { plugins: [panda({ cwd: fileURLToPath(new URL("../../libs/ui", import.meta.url)) })] } },
-  // `bun run app` starts an emulated Picco. The server in its firmware answers these.
+  // `pnpm run app` starts an emulated Picco. The server in its firmware answers these.
   // It has to see the address in the browser, or it takes the app for another site.
   server: { proxy: { "/api": { target: "http://localhost:8138", changeOrigin: false } } },
   build: {

@@ -278,6 +278,7 @@ export const testGrid = Effect.gen(function* () {
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
     ["Alert", page, "Alert"],
+    ["Installation", `${app}/#/install`],
     ["Books", `${app}/#/books`],
     ["Folder", `${app}/#/books/Fiction`],
     ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
