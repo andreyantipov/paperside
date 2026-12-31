@@ -8,6 +8,7 @@
     "ui": "bun run --cwd src/packages/libs/ui dev",
     "emulator": "bun tools/main.ts emulator",
     "check": "bun tools/main.ts check",
+    "grid": "bun tools/main.ts grid",
     "test": "bun tools/main.ts test",
     "test:all": "bun tools/main.ts test --all"
   },

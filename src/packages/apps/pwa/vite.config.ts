@@ -6,7 +6,7 @@ import { defineConfig } from "vite"
 export default defineConfig({
   plugins: [solid()],
   css: { postcss: { plugins: [panda({ cwd: fileURLToPath(new URL("../../libs/ui", import.meta.url)) })] } },
-  // `bun run app` starts the server that answers these, with a folder in place of the card.
+  // `bun run app` starts an emulated Picco. The server in its firmware answers these.
   // It has to see the address in the browser, or it takes the app for another site.
   server: { proxy: { "/api": { target: "http://localhost:8138", changeOrigin: false } } },
   build: {

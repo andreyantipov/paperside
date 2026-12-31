@@ -1,55 +1,67 @@
 /**
- * Serves the eink-qemu web page with the firmware built here.
+ * Runs the built firmware in QEMU and shows its screen in the browser.
  *
- * The page comes from its public site and is cached, so later runs work offline. One origin for
- * the page and the firmware, plus isolation headers, keeps every browser happy.
+ * The server in the firmware answers at `api`, so the app works with this Picco as with a real one:
+ * the books it lists are on the card, and it is gone once Picco leaves the iPhone screen.
  */
 import { BunHttpServer } from "@effect/platform-bun"
 import { Effect, FileSystem, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { firmware } from "./firmware.ts"
-import { cache } from "./project.ts"
+import { card, makeCard } from "./card.ts"
+import { buildFirmware, firmware } from "./firmware.ts"
+import { cache, read, root } from "./project.ts"
 
-const site = "https://serialx.github.io/eink-qemu/"
-const pages = `${cache}/emulator`
+const out = `${cache}/emulator`
 const port = 8137
+const api = 8138
 
-const isolation = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-  "Cross-Origin-Resource-Policy": "same-origin",
-  "Cache-Control": "no-cache"
-}
+const qemu = (command: string, ...steps: ReadonlyArray<string>) => read("eink-qemu", [command, "--session", out, ...steps])
 
-/** The cached copy of a site file, refreshed when the site has a newer one. */
-const fetchPage = Effect.fn("fetchPage")(function*(name: string) {
+/** What the launcher and the list of networks need to get the server running: iPhone, Join a Network. */
+const openServer = ["touch:295,730", "wait-screen:10", "touch:240,145", "wait-log:Server started"]
+
+const startPicco = Effect.gen(function*() {
   const files = yield* FileSystem.FileSystem
-  const path = `${pages}/${name}`
-  const tag = yield* files.readFileString(`${path}.etag`).pipe(Effect.orElseSucceed(() => ""))
-  yield* Effect.tryPromise(async () => {
-    const reply = await fetch(site + name, tag === "" ? {} : { headers: { "If-None-Match": tag } })
-    if (reply.ok) {
-      await Bun.write(path, await reply.arrayBuffer())
-      await Bun.write(`${path}.etag`, reply.headers.get("ETag") ?? "")
-    }
-  }).pipe(Effect.ignore) // Offline: use the cached copy, if there is one.
-  return path
+  if (!(yield* files.exists(firmware))) yield* buildFirmware
+  yield* makeCard
+  // One that was left behind still holds the port and the card.
+  yield* qemu("stop").pipe(Effect.ignore)
+  yield* files.remove(out, { recursive: true, force: true })
+  yield* read("eink-qemu", [
+    ...["start", firmware, "--machine", "picco", "--out", out, "--hold-timeout", "604800"],
+    ...["--sd", card, "--sd-in-place", "--wifi", "--turbo", "--sleep", "off", "--input-quiet", "0"],
+    ...["ready", `hmp:hostfwd_add tcp:127.0.0.1:${api}-:80`, ...openServer]
+  ])
 })
+
+const picco = Effect.acquireRelease(startPicco, () => qemu("stop").pipe(Effect.ignore))
+
+const steps = /^(touch:\d+,\d+(:\d+)?|swipe:\d+,\d+,\d+,\d+|press:(up|down|power)(:\d+)?|reset)$/
 
 const page = Effect.gen(function*() {
   const files = yield* FileSystem.FileSystem
   const request = yield* HttpServerRequest.HttpServerRequest
-  const name = new URL(request.url, "http://localhost").pathname.slice(1) || "index.html"
-  const path = name === "paperside.bin" ? firmware : yield* fetchPage(name)
-  if (!(yield* files.exists(path))) return HttpServerResponse.empty({ status: 404 })
-  return HttpServerResponse.raw(new Response(Bun.file(path), { headers: isolation }))
+  const { pathname } = new URL(request.url, "http://localhost")
+  const send = (path: string) => HttpServerResponse.raw(new Response(Bun.file(path)))
+  if (request.method === "POST") {
+    const step = yield* request.text
+    const ours = request.headers.origin === `http://${request.headers.host}`
+    if (!ours || !steps.test(step)) return HttpServerResponse.empty({ status: 400 })
+    yield* qemu("do", step)
+    return HttpServerResponse.empty()
+  }
+  if (pathname === "/") return send(`${root}/tools/emulator.html`)
+  const frames = (yield* files.readDirectory(`${out}/frames`)).filter((name) => name.endsWith(".png")).sort()
+  if (pathname === "/latest") return HttpServerResponse.text(frames.at(-1) ?? "")
+  const name = pathname.slice(1)
+  return frames.includes(name) ? send(`${out}/frames/${name}`) : HttpServerResponse.empty({ status: 404 })
 }).pipe(Effect.orDie)
 
 export const runEmulator = Effect.gen(function*() {
-  yield* Effect.log(`Emulator: http://localhost:${port}/?device=picco&flash=paperside.bin`)
-  const routes = HttpRouter.add("GET", "*", page)
-  yield* HttpRouter.serve(routes, { disableLogger: true }).pipe(
+  yield* picco
+  yield* Effect.log(`Picco: http://localhost:${port}`)
+  yield* HttpRouter.serve(HttpRouter.add("*", "*", page), { disableLogger: true }).pipe(
     Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })),
     Layer.launch
   )
-})
+}).pipe(Effect.scoped)

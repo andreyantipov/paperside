@@ -1,4 +1,4 @@
-//! A reader made of a folder on this computer, for the tests and for `bun run app`.
+//! A reader made of a folder on this computer, for the tests and for `bun run grid`.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};

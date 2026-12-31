@@ -1,0 +1,297 @@
+/** Opens every screen of the iPhone app in a browser and finds what is wrong with its grid. */
+/// <reference lib="dom" />
+/// <reference lib="dom.iterable" />
+import { Effect, FileSystem, Schedule, Schema } from "effect"
+import tokens from "../src/packages/libs/tokens/tokens.json"
+import { cache, root, run } from "./project.ts"
+
+class BadGrid extends Schema.TaggedError<BadGrid>()("BadGrid", { problems: Schema.Array(Schema.String) }) {
+  override get message() {
+    return `The grid is broken:\n${this.problems.join("\n")}`
+  }
+}
+
+/** Runs in the page. `unit` is the grid in points, or 0 where larger text moves things off it. */
+function audit(unit: number, finger: number) {
+  const problems = new Set<string>()
+  // While something is open over the page, only that can be used.
+  const open = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].at(-1)
+  const all = [...(open ?? document.body).querySelectorAll<HTMLElement | SVGElement>("*")].filter((element) => {
+    const { width, height } = element.getBoundingClientRect()
+    return width > 1 && height > 1 && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  })
+  const name = (element: Element) =>
+    `<${element.tagName.toLowerCase()}> “${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, 40)}”`
+  const parents = (element: Element) => {
+    const found = []
+    for (let at = element.parentElement; at; at = at.parentElement) found.push(at)
+    return found
+  }
+  /** What floats above the page has a grid of its own. */
+  const layer = (element: Element) =>
+    [element, ...parents(element)].find((at) => at === open || /fixed|sticky/.test(getComputedStyle(at).position)) ??
+      document.body
+  const scrolls = (element: Element) =>
+    parents(element).some((at) => at !== document.body && getComputedStyle(at).overflowX !== "visible")
+  /** Scrolled out of sight, like the button behind a row that is pulled to the left. */
+  const aside = (element: Element) => {
+    const box = element.getBoundingClientRect()
+    return parents(element).some((at) => {
+      const window = at.getBoundingClientRect()
+      return at !== document.body && getComputedStyle(at).overflowX !== "visible" &&
+        (box.left > window.right - 1 || box.right < window.left + 1)
+    })
+  }
+  const overlap = (one: DOMRect, other: DOMRect) =>
+    Math.min(
+      Math.min(one.right, other.right) - Math.max(one.left, other.left),
+      Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top)
+    )
+
+  for (const element of all) {
+    const { left, right } = element.getBoundingClientRect()
+    if ((left < -0.5 || right > innerWidth + 0.5) && !scrolls(element)) {
+      problems.add(`${name(element)} goes over the edge of the screen`)
+    }
+    const { overflowX, textOverflow } = getComputedStyle(element)
+    const cut = /hidden|clip/.test(overflowX) && textOverflow !== "ellipsis"
+    if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
+  }
+
+  const controls = "a[href], button, input, select, textarea, [role=button], [role=switch], [role=radio], [role=menuitem]"
+  const targets = [...new Set(all.filter((at) => at.matches(controls)).map((at) => at.closest("label") ?? at))]
+    .filter((at) => !aside(at))
+  targets.forEach((one, at) => {
+    const box = one.getBoundingClientRect()
+    if (Math.min(box.width, box.height) < finger - 0.5) problems.add(`${name(one)} is too small for a finger`)
+    for (const other of targets.slice(at + 1)) {
+      if (layer(one) !== layer(other) || one.contains(other) || other.contains(one)) continue
+      if (overlap(box, other.getBoundingClientRect()) > 1) problems.add(`${name(one)} and ${name(other)} overlap`)
+    }
+  })
+
+  // Only the window in front has a focus, so its styles are given to an attribute.
+  const focused = document.createElement("style")
+  focused.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+    .map((rule) => rule.cssText.replaceAll(":focus-visible", "[data-focused]")).join("\n")
+  document.head.append(focused)
+  for (const element of targets) {
+    element.setAttribute("data-focused", "")
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element)
+    const ring = outlineStyle === "none" ? 0 : parseFloat(outlineWidth) + parseFloat(outlineOffset)
+    const box = element.getBoundingClientRect()
+    const cut = parents(element).some((at) => {
+      const window = at.getBoundingClientRect()
+      return at !== document.body && at !== document.documentElement && getComputedStyle(at).overflowX !== "visible" &&
+        (box.left - ring < window.left - 0.5 || box.right + ring > window.right + 0.5 ||
+          box.top - ring < window.top - 0.5 || box.bottom + ring > window.bottom + 0.5)
+    })
+    if (ring > 0 && cut) problems.add(`the line around ${name(element)} is cut off when the keyboard is on it`)
+    element.removeAttribute("data-focused")
+  }
+  focused.remove()
+
+  const texts = all.flatMap((element) =>
+    [...element.childNodes].filter((node) => node instanceof Text && node.data.trim() !== "").flatMap((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return [...range.getClientRects()].map((box) => ({ element, box }))
+    })
+  )
+  texts.forEach((one, at) => {
+    for (const other of texts.slice(at + 1)) {
+      // The boxes of two lines can touch without the letters doing so.
+      if (one.element === other.element || layer(one.element) !== layer(other.element)) continue
+      if (overlap(one.box, other.box) > 5) problems.add(`${name(one.element)} is on top of ${name(other.element)}`)
+    }
+  })
+
+  if (unit > 0) {
+    /** Its place comes from its own width or value, not from the grid. */
+    const free = (element: Element, solid: boolean) => {
+      const parts = "[role=radiogroup], [role=switch], [role=group], [role=slider], [role=progressbar]"
+      if (parents(element).some((at) => at.matches(parts)) || element.matches("[role=slider]")) return true
+      if (!solid && getComputedStyle(element).textAlign === "center") return true
+      const line = [element, ...parents(element)]
+      return line.slice(solid ? 1 : 0, line.indexOf(layer(element) as HTMLElement) + 1).some((at) => {
+        const style = getComputedStyle(at)
+        const row = /flex/.test(style.display) && !/column/.test(style.flexDirection)
+        const column = /flex/.test(style.display) && !row
+        return (/grid/.test(style.display) && /center/.test(style.justifyItems)) ||
+          (row && /center/.test(style.justifyContent)) || (column && /center/.test(style.alignItems))
+      })
+    }
+    const check = (element: Element, box: DOMRect, solid: boolean) => {
+      if (free(element, solid)) return
+      const place = layer(element) === document.body
+        ? new DOMRect(0, 0, innerWidth, 0)
+        : layer(element).getBoundingClientRect()
+      if (aside(element)) return
+      const middle = place.left + place.width / 2
+      // A small one in the middle, like the grip of a sheet.
+      if (box.width < place.width / 2 && Math.abs(box.left + box.width / 2 - middle) < 1) return
+      const ends = getComputedStyle(element).textAlign === "end"
+      const sides = [
+        ...(box.left < middle && !ends ? [["left", box.left - place.left] as const] : []),
+        ...(box.right > middle && (solid || ends || box.left > middle) ? [["right", place.right - box.right] as const] : [])
+      ]
+      for (const [side, distance] of sides) {
+        const off = Math.abs(distance - Math.round(distance / unit) * unit)
+        if (off > 0.6) problems.add(`${name(element)} is ${distance.toFixed(1)} from the ${side}, off the grid of ${unit}`)
+      }
+    }
+    for (const { element, box } of texts) check(element, box, false)
+    for (const element of all) {
+      const { backgroundColor } = getComputedStyle(element)
+      const solid = element.tagName === "svg" || !/^(transparent|rgba\(.*, 0\))$/.test(backgroundColor)
+      if (solid) check(element, element.getBoundingClientRect(), true)
+    }
+  }
+  return [...problems]
+}
+
+/** Apple's smallest size for a control. Its own switches and steppers are lower than 44 points. */
+const FINGER = 28
+
+/** iPhones from the smallest to the largest, and the common one with large text. */
+const PHONES = [
+  { width: 320, text: 17 },
+  { width: 402, text: 17 },
+  { width: 440, text: 17 },
+  { width: 402, text: 23 }
+]
+
+const press = (title: string) =>
+  `[...document.querySelectorAll("button, [role=button]")].find((at) => (at.getAttribute("aria-label") ?? at.textContent).trim() === ${
+    JSON.stringify(title)
+  })`
+
+const settled = `Promise.all(document.getAnimations()
+  .filter((at) => at.effect.getComputedTiming().iterations !== Infinity)
+  .map((at) => at.finished.catch(() => {})))`
+
+const chromium = process.env.PAPERSIDE_CHROMIUM
+
+const openView = (width: number) =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      new Bun.WebView({
+        width,
+        height: 874,
+        // WebKit, as on the iPhone, is only on a Mac. The flake brings Chromium for Linux.
+        backend: chromium === undefined ? "webkit" : { type: "chrome", path: chromium, argv: ["--no-sandbox"] }
+      })
+    ),
+    (view) => Effect.sync(() => view.close())
+  )
+
+const examine = Effect.fn("examine")(function*(view: Bun.WebView, url: string, button?: string, text = 17) {
+  return yield* Effect.tryPromise(async () => {
+    await view.navigate("about:blank")
+    await view.navigate(url)
+    if (text !== 17) await view.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
+    // The app asks the server for what it shows.
+    const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`
+    for (let i = 0; i < 100 && !(await view.evaluate(ready)); i++) await Bun.sleep(20)
+    if (button !== undefined) {
+      await view.evaluate(`void ${press(button)}.click()`)
+      await Bun.sleep(100)
+    }
+    await view.evaluate(settled)
+    return await view.evaluate<Array<string>>(`(${audit})(${text === 17 ? tokens.spacing.xs : 0}, ${FINGER})`)
+  })
+})
+
+const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style><body style="margin:0;font:17px/22px system-ui">
+  <p style="margin:0 0 0 16px">In line</p><p style="margin:0 0 0 19px">Not in line</p>
+  <button style="position:absolute;left:16px;top:100px;width:20px;height:20px"></button>
+  <a href="%23" style="position:absolute;left:16px;top:200px;width:100px;height:44px">One</a>
+  <a href="%23" style="position:absolute;left:16px;top:220px;width:100px;height:44px">Two</a>
+  <div style="width:900px;height:9px;background:red"></div>
+  <div style="width:40px;overflow:hidden;white-space:nowrap">A text that does not fit</div>
+  <b style="position:absolute;left:16px;top:300px">Below</b><i style="position:absolute;left:16px;top:302px">Above</i>
+  <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>`
+const faults = ["off the grid", "too small", "overlap", "over the edge", "cut off", "on top of", "the line around"]
+
+/** A card with names that are hard to fit. */
+const makeCard = Effect.gen(function*() {
+  const files = yield* FileSystem.FileSystem
+  const card = `${cache}/grid/card`
+  const long = "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner"
+  yield* files.makeDirectory(`${card}/Fiction/${long}`, { recursive: true })
+  for (const name of ["Dune.epub", `${long}.epub`, `${"Word".repeat(30)}.epub`]) {
+    yield* files.writeFileString(`${card}/Fiction/${name}`, "book")
+  }
+  return { card, long }
+})
+
+const port = 8140
+
+export const testGrid = Effect.gen(function*() {
+  const { card, long } = yield* makeCard
+  const gallery = `${cache}/grid/gallery`
+  const example = ["-p", "paperside-webserver", "--example", "app"]
+  yield* Effect.all([
+    run("bunx", ["vite", "build", "--outDir", gallery, "--emptyOutDir", "--logLevel", "warn"], {
+      cwd: `${root}/src/packages/libs/ui`
+    }),
+    run("cargo", ["build", "--quiet", ...example])
+  ], { concurrency: 2 })
+  yield* run("cargo", ["run", "--quiet", ...example, "--", card, `${port}`]).pipe(Effect.forkScoped)
+  const components = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        port: 0,
+        fetch: async (request) => {
+          const file = Bun.file(gallery + new URL(request.url).pathname)
+          return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 })
+        }
+      })
+    ),
+    (server) => Effect.promise(() => server.stop(true))
+  )
+  const app = `http://localhost:${port}`
+  yield* Effect.tryPromise(() => fetch(`${app}/api/status`)).pipe(
+    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 })
+  )
+
+  const page = `${components.url}index.html`
+  const screens: ReadonlyArray<readonly [name: string, url: string, button?: string]> = [
+    ["Components", page],
+    ["Menu", page, "Add"],
+    ["Action sheet", page, "Action sheet"],
+    ["Form sheet", page, "Form sheet"],
+    ["Alert", page, "Alert"],
+    ["Books", `${app}/#/books`],
+    ["Folder", `${app}/#/books/Fiction`],
+    ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
+    ["Settings", `${app}/#/settings`],
+    ["Wi-Fi", `${app}/#/settings/wifi`],
+    ["Book Catalogs", `${app}/#/settings/catalogs`],
+    ["Reader settings", `${app}/#/settings/reader/Reader`],
+    ["Display settings", `${app}/#/settings/reader/Display`]
+  ]
+  /** Each problem once, with the phones that have it. */
+  const problems = new Map<string, Array<string>>()
+  const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
+    Effect.gen(function*() {
+      const view = yield* openView(width)
+      for (const [name, url, button] of screens) {
+        for (const problem of yield* examine(view, url, button, text)) {
+          const phones = problems.getOrInsert(`  ${name}: ${problem}`, [])
+          phones.push(text === 17 ? `${width}` : `${width} with large text`)
+        }
+      }
+    }).pipe(Effect.scoped)
+
+  // The check itself has to work: it must find every fault of a bad page.
+  const found = yield* examine(yield* openView(402), badPage)
+  const missed = faults.filter((fault) => !found.some((problem) => problem.includes(fault)))
+  if (missed.length > 0) return yield* new BadGrid({ problems: missed.map((fault) => `  Not found on a bad page: ${fault}`) })
+
+  yield* Effect.forEach(PHONES, onPhone, { concurrency: PHONES.length })
+  if (problems.size > 0) {
+    return yield* new BadGrid({ problems: [...problems].map(([problem, phones]) => `${problem} (${phones.join(", ")})`) })
+  }
+  yield* Effect.log(`Grid: ${screens.length} screens on ${PHONES.length} phones`)
+}).pipe(Effect.scoped)

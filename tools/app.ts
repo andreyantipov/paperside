@@ -1,5 +1,6 @@
 /** Builds the iPhone app into the files that the server carries. */
 import { Effect, FileSystem } from "effect"
+import { testGrid } from "./grid.ts"
 import { cache, root, run } from "./project.ts"
 
 const pwa = `${root}/src/packages/apps/pwa`
@@ -21,12 +22,8 @@ export const buildApp = Effect.gen(function*() {
   yield* Effect.log(`App: ${Math.ceil(total / 1024)} KB compressed`)
 })
 
-/** The app on this computer, updated as it is edited, with a folder in place of the reader's card. */
-export const runApp = Effect.gen(function*() {
-  yield* buildApp
-  const card = run("cargo", ["run", "--quiet", "-p", "paperside-webserver", "--example", "app", "--", `${cache}/card`])
-  yield* Effect.all([card, run("bun", ["run", "dev"], { cwd: pwa })], { concurrency: 2 })
-})
+/** The app on this computer, updated as it is edited. */
+export const runApp = run("bun", ["run", "dev"], { cwd: pwa })
 
 export const testOurs = Effect.gen(function*() {
   yield* run("tsc", ["--noEmit"])
@@ -36,4 +33,5 @@ export const testOurs = Effect.gen(function*() {
     { concurrency: 2 }
   )
   yield* run("cargo", ["test", "--quiet"])
+  yield* testGrid
 })

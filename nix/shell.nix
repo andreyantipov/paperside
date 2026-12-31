@@ -6,6 +6,7 @@
   buildFHSEnv,
   writeShellScript,
   bun,
+  chromium,
   cmake,
   eink-qemu,
   expat,
@@ -56,6 +57,7 @@ mkShell {
   }
   // lib.optionalAttrs stdenv.hostPlatform.isLinux {
     PAPERSIDE_SANDBOX = lib.getExe sandbox;
+    PAPERSIDE_CHROMIUM = lib.getExe chromium;
   };
   shellHook = ''
     export PATH="$PWD/node_modules/.bin:$PATH"
