@@ -18,6 +18,7 @@ unsafe extern "C" {
     fn ps_set_last_book(path: *const u8, length: usize);
     fn ps_sleep_image_changed(path: *const u8, length: usize);
     fn ps_library_changed();
+    fn ps_replace_place(pages: *const Text, part: *const Text, file: *const Text) -> bool;
 }
 
 type Find = unsafe extern "C" fn(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
@@ -69,5 +70,8 @@ impl BookFiles for Device {
     }
     fn library_changed(&mut self) {
         unsafe { ps_library_changed() }
+    }
+    fn replace_place(&mut self, pages: &str, part: &str, file: &str) -> bool {
+        unsafe { ps_replace_place(&pages.into(), &part.into(), &file.into()) }
     }
 }

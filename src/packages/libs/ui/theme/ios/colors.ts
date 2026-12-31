@@ -32,9 +32,12 @@ export const colors = {
     gray: mode("#8e8e93", "#8e8e93")
   },
   glass: {
-    regular: mode("rgb(255 255 255 / 68%)", "rgb(44 44 46 / 62%)"),
+    regular: mode("rgb(255 255 255 / 60%)", "rgb(50 50 54 / 52%)"),
     /** Under words that have to be read, like those of an alert. */
     thick: mode("rgb(250 250 252 / 92%)", "rgb(40 40 42 / 92%)"),
-    edge: mode("rgb(255 255 255 / 90%)", "rgb(255 255 255 / 16%)")
+    edge: mode("rgb(255 255 255 / 70%)", "rgb(255 255 255 / 10%)"),
+    light: mode("rgb(255 255 255 / 100%)", "rgb(255 255 255 / 50%)"),
+    /** What lies in the glass is darker than the glass. */
+    lens: mode("rgb(0 0 0 / 8%)", "rgb(0 0 0 / 38%)")
   }
 }

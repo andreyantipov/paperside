@@ -4,7 +4,7 @@ export const groupStyle = sva({
   slots: ["root", "title", "rows", "note"],
   base: {
     root: { marginInline: "l", marginBottom: "xxl" },
-    title: { textStyle: "headline", color: "label.secondary", paddingInline: "l", paddingBottom: "s" },
+    title: { textStyle: "headline", color: "label.secondary", paddingBottom: "s" },
     rows: {
       borderRadius: "group",
       background: "background.card",
@@ -13,7 +13,7 @@ export const groupStyle = sva({
       // A line between two rows starts where the text does.
       "& > :not(:first-child) [data-body]": { borderTop: "line" }
     },
-    note: { textStyle: "footnote", color: "label.secondary", paddingInline: "l", paddingTop: "s" }
+    note: { textStyle: "footnote", color: "label.secondary", paddingTop: "s" }
   }
 })
 
@@ -60,7 +60,18 @@ export const rowStyle = sva({
 
 export const detailStyle = sva({
   slots: ["root"],
-  base: { root: { color: "label.secondary", whiteSpace: "nowrap" } }
+  base: {
+    root: {
+      // It gives way before the title does.
+      flexShrink: "999",
+      minWidth: "0",
+      color: "label.secondary",
+      textAlign: "end",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap"
+    }
+  }
 })
 
 export const removableStyle = sva({

@@ -11,6 +11,9 @@ fn main() {
     fs::create_dir_all(&folder).expect("the folder cannot be created");
     let mut host = support::Folder::new(folder.clone().into());
     let mut server = paperside_webserver::Server::bind(&format!("127.0.0.1:{port}")).expect("the port is taken");
+    let secure_port = server.port().unwrap() + 1000;
+    server.bind_secure(&format!("127.0.0.1:{secure_port}")).expect("the port for HTTPS is taken");
+    host.secure_address = Some(format!("https://localhost:{secure_port}"));
     println!("App: http://localhost:{port}  Card: {folder}");
     loop {
         if !server.poll(&mut host) {

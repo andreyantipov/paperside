@@ -8,16 +8,22 @@ mod assets;
 mod documents;
 mod files;
 mod http;
+mod library;
 mod path;
 mod place;
+mod session;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+pub use session::{Session, State};
+
 /// Browsers open spare connections and leave them silent, so requests wait here until they talk.
 const MAX_WAITING: usize = 6;
 const SILENCE: Duration = Duration::from_secs(10);
+/// After this, one that is silent makes room for another. Before, its request may still be on its way.
+const GRACE: Duration = Duration::from_millis(500);
 
 /// A setting of the reader, in the words of its own screens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,18 +84,38 @@ pub struct Entry {
     pub hidden: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Held,
+    /// Held as well, but the book is open, or one in this folder is. Only its place can change.
+    Open,
+    /// The reader has something else to do. Nothing is held.
+    Busy,
+}
+
 /// What the server needs from the device. Paths are absolute and already clean.
 pub trait Host: BookFiles {
     /// Called often during long work. `false` stops the current transfer.
     fn tick(&mut self) -> bool;
-    /// The device's address while it runs its own hotspot.
-    fn hotspot_address(&self) -> Option<String>;
+    /// Keeps the reader from its books and settings until `release`, for a change to `path` or to none of them.
+    fn hold(&mut self, path: Option<&str>) -> Hold;
+    fn release(&mut self);
+    /// Where the server is reached with HTTPS, such as `https://paperside.local`.
+    fn secure_address(&mut self) -> Option<String>;
+    /// The certificate that a phone has to trust before that, in DER.
+    fn certificate(&mut self) -> Option<Vec<u8>>;
+    /// Starts to encrypt a connection, which does not block.
+    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>>;
 
     fn version(&mut self) -> String;
+    /// Checks the firmware in this file and starts it soon after the answer, or tells what is wrong with it.
+    fn install(&mut self, firmware: &str) -> Result<(), String>;
     /// In percent.
     fn battery(&mut self) -> u8;
     /// The Wi-Fi network that the reader is in.
     fn network(&mut self) -> String;
+    /// The book that is read on it, or was last. Asked at any time, so not from what the reader works with.
+    fn reading(&mut self) -> String;
 
     /// Goes through the settings that the app may show; what `each` returns becomes the value.
     fn settings(&mut self, each: &mut dyn FnMut(Setting) -> Option<NewValue>);
@@ -118,7 +144,8 @@ pub trait Host: BookFiles {
     /// One file is open at a time.
     fn open(&mut self, path: &str) -> bool;
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize>;
-    fn create(&mut self, path: &str) -> bool;
+    /// Opens a file to write at its end, and makes a new one if `new` is set.
+    fn create(&mut self, path: &str, new: bool) -> bool;
     fn write(&mut self, bytes: &[u8]) -> bool;
     /// `false` if the last bytes could not be written.
     fn close(&mut self) -> bool;
@@ -145,49 +172,108 @@ pub trait BookFiles {
     fn sleep_image_changed(&mut self, path: &str);
     /// The list of all books has to be made again.
     fn library_changed(&mut self);
+    /// Puts `part` in the place of `file`, which says where the reading stopped, and drops the pages that were laid
+    /// out for it. An open book first has to be closed, and is opened again there.
+    fn replace_place(&mut self, pages: &str, part: &str, file: &str) -> bool;
 }
 
 pub struct Server {
     listener: TcpListener,
-    waiting: Vec<(TcpStream, Instant)>,
+    secure_listener: Option<TcpListener>,
+    waiting: Vec<Client>,
+}
+
+struct Client {
+    session: Box<dyn Session>,
+    state: State,
+    /// When it came into this state.
+    since: Instant,
+}
+
+impl Client {
+    /// One that still agrees on the encryption has a request to make, so it keeps its place. It may also have come
+    /// while the server was busy with another.
+    fn can_leave(&mut self) -> bool {
+        self.state == State::Silent
+            && self.since.elapsed() > GRACE
+            && !matches!(self.session.state(), Ok(State::Talking))
+    }
+}
+
+fn listen(address: &str) -> io::Result<TcpListener> {
+    let listener = TcpListener::bind(address)?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
 }
 
 impl Server {
     pub fn bind(address: &str) -> io::Result<Self> {
-        let listener = TcpListener::bind(address)?;
-        listener.set_nonblocking(true)?;
-        Ok(Self { listener, waiting: Vec::new() })
+        Ok(Self { listener: listen(address)?, secure_listener: None, waiting: Vec::new() })
+    }
+
+    /// Also answers with HTTPS, at another address.
+    pub fn bind_secure(&mut self, address: &str) -> io::Result<()> {
+        self.secure_listener = Some(listen(address)?);
+        Ok(())
     }
 
     pub fn port(&self) -> io::Result<u16> {
         Ok(self.listener.local_addr()?.port())
     }
 
+    pub fn secure_port(&self) -> io::Result<u16> {
+        let listener = self.secure_listener.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+        Ok(listener.local_addr()?.port())
+    }
+
     /// Answers at most one request and returns whether there was one. Never waits for a client.
     pub fn poll(&mut self, host: &mut dyn Host) -> bool {
-        while let Ok((stream, _)) = self.listener.accept() {
-            if stream.set_nonblocking(true).is_err() {
-                continue;
-            }
-            if self.waiting.len() == MAX_WAITING {
-                self.waiting.remove(0);
-            }
-            self.waiting.push((stream, Instant::now()));
-        }
+        self.accept(host);
         let mut at = 0;
         while at < self.waiting.len() {
-            let (stream, since) = &self.waiting[at];
-            match stream.peek(&mut [0]) {
-                Ok(1..) => {
-                    let (stream, _) = self.waiting.remove(at);
+            let client = &mut self.waiting[at];
+            match client.session.state() {
+                Ok(State::Talking) => {
+                    let client = self.waiting.remove(at);
                     // A broken connection ends only its own request.
-                    let _ = api::serve(stream, host);
+                    if let Ok(Some(session)) = api::serve(client.session, host) {
+                        self.waiting.push(Client { session, state: State::Silent, since: Instant::now() });
+                    }
                     return true;
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock && since.elapsed() < SILENCE => at += 1,
+                Ok(state) if client.since.elapsed() < SILENCE => {
+                    if client.state != state {
+                        (client.state, client.since) = (state, Instant::now());
+                    }
+                    at += 1;
+                }
                 _ => drop(self.waiting.remove(at)),
             }
         }
         false
+    }
+
+    fn accept(&mut self, host: &mut dyn Host) {
+        loop {
+            let leaves = self.waiting.iter_mut().position(Client::can_leave);
+            if self.waiting.len() == MAX_WAITING && leaves.is_none() {
+                return;
+            }
+            let session = if let Ok((stream, _)) = self.listener.accept() {
+                stream.set_nonblocking(true).is_ok().then(|| Box::new(stream) as Box<dyn Session>)
+            } else if let Some(Ok((stream, _))) = self.secure_listener.as_ref().map(TcpListener::accept) {
+                stream.set_nonblocking(true).is_ok().then(|| host.encrypt(stream)).flatten()
+            } else {
+                return;
+            };
+            let Some(session) = session else { continue };
+            if self.waiting.len() == MAX_WAITING
+                && let Some(leaves) = leaves
+            {
+                self.waiting.remove(leaves);
+            }
+            let state = if session.is_encrypted() { State::Greeting } else { State::Silent };
+            self.waiting.push(Client { session, state, since: Instant::now() });
+        }
     }
 }

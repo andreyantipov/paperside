@@ -1,16 +1,12 @@
 #pragma once
 
-#include <optional>
-
-#include "activities/Activity.h"
-#include "components/HomeCoverCache.h"
-#include "components/UiAppHost.h"
+#include "paperside/components/Screen.h"
 #include "util/ButtonNavigator.h"
 
 namespace paperside {
 
-// Lends CrossPoint's input, storage and FreeInkUI to the home screen, which is ../../src/home.rs.
-class HomeActivity final : public Activity, private UiAppHost {
+// The home screen, which is ../../src/home.rs.
+class HomeActivity final : public Screen {
  public:
   HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool cleanFirstRefresh);
 
@@ -19,17 +15,14 @@ class HomeActivity final : public Activity, private UiAppHost {
   void loop() override;
   void render(RenderLock&&) override;
   bool isHomeActivity() const override { return true; }
-
-  // For the functions that the home screen calls. `screen` is set only while it draws.
-  HomeCoverCache covers;
-  UiScreen* screen = nullptr;
-  GfxRenderer& target() { return renderer; }
+  HomeCoverCache* covers() override { return &images; }
 
  private:
+  void draw(const PsRect& area) override;
   void send(uint8_t kind, size_t value = 0);
 
   void* home = nullptr;
-  std::optional<size_t> touched;
+  HomeCoverCache images;
   bool cleanRefresh;
   ButtonNavigator buttons;
 };

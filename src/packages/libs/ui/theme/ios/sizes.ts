@@ -29,6 +29,7 @@ export const sizes = {
   bar: { value: "calc(env(safe-area-inset-top) + 52px)" },
   fade: { value: "{spacing.s}" },
   tab: { value: "104px" },
+  dot: { value: "{spacing.s}" },
   menu: { value: "248px" },
   alert: { value: "min(320px, calc(100vw - 48px))" },
   choice: { value: "58%" },
@@ -48,10 +49,17 @@ export const sizes = {
   }
 }
 
-export const radii = { ...px(tokens.radii), full: { value: "999px" } }
+/** As most books are printed. */
+export const aspectRatios = { cover: { value: "2 / 3" } }
+
+export const radii = { ...px(tokens.radii), cover: { value: "{spacing.xs}" }, full: { value: "999px" } }
 
 export const gridTemplateColumns = named("gridTemplateColumns", {
-  /** A button, a title and a button. */
-  bar: "{sizes.touch} minmax(0, 1fr) {sizes.touch}",
-  halves: "1fr 1fr"
+  /** Buttons, a title in the middle and buttons. */
+  bar: "minmax({sizes.touch}, 1fr) minmax(0, auto) minmax({sizes.touch}, 1fr)",
+  /** One button, a title and one button. */
+  smallBar: "{sizes.touch} minmax(0, 1fr) {sizes.touch}",
+  halves: "1fr 1fr",
+  /** Two on every iPhone, and more on an iPad. */
+  covers: "repeat(auto-fill, minmax(128px, 1fr))"
 })

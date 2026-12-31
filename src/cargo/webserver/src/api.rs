@@ -1,13 +1,13 @@
 //! What each address does.
 
 use std::io;
-use std::net::{Ipv4Addr, TcpStream};
+use std::net::Ipv4Addr;
 
 use crate::assets::ASSETS;
 use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
 use crate::place::{self, Place};
-use crate::{Host, files, path};
+use crate::{Hold, Host, Session, files, library, path};
 
 const JSON: &str = "application/json";
 const MAX_JSON: u64 = 16 * 1024;
@@ -19,34 +19,54 @@ const BAD: &str = "400 Bad Request";
 const FORBIDDEN: &str = "403 Forbidden";
 const MISSING: &str = "404 Not Found";
 const CONFLICT: &str = "409 Conflict";
+/// The app tries these two again by itself.
+const OPEN: &str = "423 Locked";
+const BUSY: &str = "503 Service Unavailable";
 const FAILED: &str = "500 Internal Server Error";
+/// Uploads stay here until they are complete, so what a lost connection leaves is not among the books.
+const PARTS: &str = "/.paperside";
 
 fn fail<T>(status: &'static str, message: &str) -> Result<T, Failure> {
     Err((status, message.into()))
 }
 
-pub fn serve(stream: TcpStream, host: &mut dyn Host) -> io::Result<()> {
-    let mut connection = Connection::new(stream)?;
+/// Does what must not meet the reader in the middle of its own work. The file at `path` is not open meanwhile.
+fn held<T>(
+    path: Option<&str>,
+    host: &mut dyn Host,
+    work: impl FnOnce(&mut dyn Host) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let result = match host.hold(path) {
+        Hold::Busy => return fail(BUSY, "Picco is busy"),
+        Hold::Open => fail(OPEN, "This book is open on Picco"),
+        Hold::Held => work(host),
+    };
+    host.release();
+    result
+}
+
+/// Answers one request, and returns the connection if there can be another.
+pub fn serve(session: Box<dyn Session>, host: &mut dyn Host) -> io::Result<Option<Box<dyn Session>>> {
+    let mut connection = Connection::new(session)?;
     match connection.read_request(host)? {
         None => reply_error(&mut connection, BAD, "Bad request", host)?,
         Some(request) => answer(&request, &mut connection, host)?,
     }
-    connection.finish(host);
-    Ok(())
+    connection.finish(host)
 }
 
 fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
     if !is_own_name(&request.host) {
-        // On the hotspot every name leads here; a phone checks one to decide whether to open a page.
-        return match host.hotspot_address() {
-            Some(address) if request.method == "GET" => {
-                connection.head("302 Found", &format!("Location: http://{address}/\r\nContent-Length: 0\r\n"), host)
-            }
-            _ => reply_error(connection, "421 Misdirected Request", "Open the address shown on the reader", host),
-        };
+        // An iPhone asks this in every network, and by itself comes back only to those that answer.
+        if request.host == "captive.apple.com" && request.path == "/hotspot-detect.html" {
+            let page = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>";
+            return connection.reply("200 OK", "text/html", page.as_bytes(), host);
+        }
+        return reply_error(connection, "421 Misdirected Request", "Open the address shown on the reader", host);
     }
     let reads = request.method == "GET";
-    if !reads && request.origin.as_ref().is_some_and(|origin| *origin != format!("http://{}", request.host)) {
+    let own = format!("{}://{}", connection.scheme(), request.host);
+    if !reads && request.origin.as_ref().is_some_and(|origin| *origin != own) {
         return reply_error(connection, FORBIDDEN, "Another site cannot change this reader", host);
     }
 
@@ -54,9 +74,23 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         ("GET", "/api/files") => return list(request, connection, host),
         ("GET", "/api/file") => return download(request, connection, host),
         ("GET", "/api/place") => return read_place(request, connection, host),
+        ("GET", "/api/library") => match library::card(host) {
+            Some(card) => return library::send(&card, connection, host),
+            None => fail(FAILED, "The card could not be read"),
+        },
+        ("GET", "/api/part") => return read_part(request, connection, host),
+        ("GET", "/paperside.cer") => match host.certificate() {
+            // With this type Safari offers to install it.
+            Some(certificate) => {
+                return connection.reply("200 OK", "application/x-x509-ca-cert", &certificate, host);
+            }
+            None => fail(MISSING, "This reader has no certificate"),
+        },
         ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),
+        ("PUT", "/api/part") => receive_part(request, connection, host).map(drop),
+        ("POST", "/api/update") => update(request, host),
         ("POST", "/api/folder") => create_folder(request, host),
         ("POST", "/api/move") => rename(request, host),
         (method, address) => {
@@ -115,8 +149,14 @@ fn reply_error(connection: &mut Connection, status: &str, message: &str, host: &
 }
 
 fn read_document(document: Document, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-    let json = documents::read(document, host).to_string();
-    connection.reply("200 OK", JSON, json.as_bytes(), host)
+    let json = match document {
+        Document::Status => Ok(documents::read(document, host)),
+        _ => held(None, host, |host| Ok(documents::read(document, host))),
+    };
+    match json {
+        Ok(json) => connection.reply("200 OK", JSON, json.to_string().as_bytes(), host),
+        Err((status, message)) => reply_error(connection, status, &message, host),
+    }
 }
 
 fn change(
@@ -126,12 +166,14 @@ fn change(
     host: &mut dyn Host,
 ) -> Result<(), Failure> {
     let json = read_json(request, connection, host)?;
-    let result = if request.method == "DELETE" {
-        documents::delete(document, &json, host)
-    } else {
-        documents::update(document, &json, host)
-    };
-    result.map_err(|message| (BAD, message))
+    held(None, host, |host| {
+        let result = if request.method == "DELETE" {
+            documents::delete(document, &json, host)
+        } else {
+            documents::update(document, &json, host)
+        };
+        result.map_err(|message| (BAD, message))
+    })
 }
 
 fn read_json(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<Vec<u8>, Failure> {
@@ -186,7 +228,12 @@ fn change_place(request: &Request, connection: &mut Connection, host: &mut dyn H
     let Some(place) = Place::from_json(&read_json(request, connection, host)?) else {
         return fail(BAD, "Bad request");
     };
-    if place::write(&path, place, host) { Ok(()) } else { fail(FAILED, "The place could not be saved") }
+    if host.hold(Some(&path)) == Hold::Busy {
+        return fail(BUSY, "Picco is busy");
+    }
+    let written = place::write(&path, place, host);
+    host.release();
+    if written { Ok(()) } else { fail(FAILED, "The place could not be saved") }
 }
 
 fn list(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
@@ -264,40 +311,91 @@ fn send_file(name: &str, size: u64, connection: &mut Connection, host: &mut dyn 
 
 fn upload(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<(), Failure> {
     let path = allowed_item(request, "path", host)?;
-    let Some(size) = request.length.filter(|_| !request.chunked) else {
-        return fail("411 Length Required", "The size of the file is unknown");
-    };
     match host.find(&path) {
         Some(entry) if entry.folder => return fail(CONFLICT, "A folder has this name"),
         Some(_) if request.query("replace") != Some("1") => return fail(CONFLICT, "This file is already there"),
         _ => {}
     }
-    // A lost connection must never leave half a book, or damage the one it replaces.
-    let part = format!("{path}.part");
-    if path::clean(&part).is_none() {
-        return fail(BAD, "This name is too long");
+    let part = receive_part(request, connection, host)?;
+    held(Some(&path), host, |host| {
+        if files::finish_upload(&part, &path, host) { Ok(()) } else { fail(FAILED, "The file could not be saved") }
+    })
+}
+
+/// A lost connection must never leave half a book, or damage the one it replaces. What has arrived stays, and the
+/// next try goes on from there.
+fn receive_part(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<String, Failure> {
+    let Some(size) = request.length.filter(|_| !request.chunked) else {
+        return fail("411 Length Required", "The size of the file is unknown");
+    };
+    let part = part(request)?;
+    let from = request.query("from").map_or(Some(0), |from| from.parse().ok());
+    if from != Some(if from == Some(0) { 0 } else { size_of(&part, host) }) {
+        return fail("416 Range Not Satisfiable", "The upload goes on from another place");
     }
-    if !host.create(&part) {
+    let new = from == Some(0);
+    if new && !remove_parts(host) {
+        return fail(FAILED, "The card could not be written");
+    }
+    if !host.create(&part, new) {
         return fail(FAILED, "The card could not be written");
     }
     let received = receive_file(size, connection, host);
-    let closed = host.close();
-    let result = match received {
-        Ok(()) if !closed => fail(FAILED, "The card could not be written"),
-        Ok(()) if files::finish_upload(&part, &path, host) => return Ok(()),
-        Ok(()) => fail(FAILED, "The file could not be saved"),
-        Err(failure) => Err(failure),
-    };
-    // If the old file is already gone, the part is the only copy.
-    if received_only_copy(&result, &path, host) {
-        return fail(FAILED, "The file is saved with .part at the end of its name");
+    if !host.close() {
+        return fail(FAILED, "The card could not be written");
     }
-    files::remove(&part, host);
-    result
+    received.map(|()| part)
 }
 
-fn received_only_copy(result: &Result<(), Failure>, path: &str, host: &mut dyn Host) -> bool {
-    matches!(result, Err((_, message)) if message == "The file could not be saved") && host.find(path).is_none()
+/// Installs the firmware that came before this as a part. Picco starts again with it by itself.
+fn update(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
+    let part = part(request)?;
+    if size_of(&part, host) == 0 {
+        return fail(MISSING, "The update is gone");
+    }
+    held(None, host, |host| {
+        let installed = host.install(&part).map_err(|message| (BAD, message));
+        // A broken one must not come up again.
+        host.remove_file(&part);
+        installed
+    })
+}
+
+/// The app names an upload after what is in the file, so that nothing is ever added to another one.
+fn part(request: &Request) -> Result<String, Failure> {
+    let id = request.query("id").unwrap_or("0");
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return fail(BAD, "Bad request");
+    }
+    Ok(format!("{PARTS}/{id}.part"))
+}
+
+fn size_of(path: &str, host: &mut dyn Host) -> u64 {
+    host.find(path).map_or(0, |entry| entry.size)
+}
+
+fn read_part(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
+    match part(request) {
+        Ok(part) => {
+            let json = format!("{{\"size\":{}}}", size_of(&part, host));
+            connection.reply("200 OK", JSON, json.as_bytes(), host)
+        }
+        Err((status, message)) => reply_error(connection, status, &message, host),
+    }
+}
+
+/// Uploads go one after another, so a new one means that nobody goes on with the last.
+fn remove_parts(host: &mut dyn Host) -> bool {
+    let mut old = Vec::new();
+    if !host.list(PARTS, &mut |entry| {
+        if entry.name.ends_with(".part") {
+            old.push(format!("{PARTS}/{}", entry.name));
+        }
+        true
+    }) {
+        return host.create_folder(PARTS);
+    }
+    old.iter().all(|part| host.remove_file(part))
 }
 
 fn receive_file(size: u64, connection: &mut Connection, host: &mut dyn Host) -> Result<(), Failure> {
@@ -315,7 +413,7 @@ fn receive_file(size: u64, connection: &mut Connection, host: &mut dyn Host) -> 
 
 fn remove(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
     let path = allowed_item(request, "path", host)?;
-    match host.find(&path) {
+    held(Some(&path), host, |host| match host.find(&path) {
         None => fail(MISSING, "This file is gone"),
         Some(entry) if entry.folder && request.query("all") != Some("1") && !is_empty(&path, host) => {
             fail(CONFLICT, "This folder is not empty")
@@ -323,7 +421,7 @@ fn remove(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
         Some(_) if files::remove(&path, host) => Ok(()),
         Some(entry) if entry.folder => fail(FAILED, "The folder could not be deleted completely"),
         Some(_) => fail(FAILED, "The file could not be deleted"),
-    }
+    })
 }
 
 fn is_empty(folder: &str, host: &mut dyn Host) -> bool {
@@ -354,5 +452,7 @@ fn rename(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
     if host.find(&to).is_some() {
         return fail(CONFLICT, "This name is taken");
     }
-    if files::rename(&from, &to, host) { Ok(()) } else { fail(FAILED, "It could not be renamed") }
+    held(Some(&from), host, |host| {
+        if files::rename(&from, &to, host) { Ok(()) } else { fail(FAILED, "It could not be renamed") }
+    })
 }

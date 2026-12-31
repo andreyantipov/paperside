@@ -1,7 +1,9 @@
 /** The app as an iPhone sees it: the server of the reader on this computer, and a browser. */
+/// <reference lib="dom" />
+import assert from "node:assert/strict"
 import { Effect, Schedule } from "effect"
 import { strToU8, zipSync } from "fflate"
-import { webkit } from "playwright-core"
+import { webkit, type Page } from "playwright-core"
 import { cache, run } from "./project.ts"
 
 /** The engine of the iPhone. The flake brings it, for a Mac and for Linux. */
@@ -21,15 +23,31 @@ export const runServer = Effect.fn("runServer")(function* (card: string, port: n
   )
 })
 
+/** The app forbids to run text, which `waitForFunction` does. */
+export const until = async (what: string, check: () => Promise<boolean>, seconds = 10) => {
+  for (let i = 0; i < seconds * 20; i++) {
+    if (await check().catch(() => false)) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  assert.fail(`It never happened: ${what}`)
+}
+export const shows = (page: Page, text: string) =>
+  until(`the app shows “${text}”`, async () => (await page.locator("body").innerText()).includes(text))
+/** From inside the page: WebKit loses the mouse on a Mac whose screen is off. */
+export const press = (page: Page, text: string) =>
+  page
+    .getByText(text, { exact: true })
+    .first()
+    .evaluate((element: HTMLElement) => element.click())
 /** The smallest book that opens, with these chapters. */
-export const epub = (chapters: ReadonlyArray<string>) => {
+export const epub = (chapters: ReadonlyArray<string>, title = "A book") => {
   const html = (body: string) =>
     `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
   const files = {
     "META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
       <rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
     "book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
-      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A book</dc:title></metadata><manifest>
+      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title></metadata><manifest>
       <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
       <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
       </manifest><spine><itemref idref="text"/></spine></package>`,
@@ -43,4 +61,29 @@ export const epub = (chapters: ReadonlyArray<string>) => {
     )
   }
   return zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])))
+}
+
+/** How many books the app keeps in this browser. */
+export const booksOn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open("paperside")
+        opening.addEventListener("error", () => reject(opening.error))
+        opening.addEventListener("success", () => {
+          const database = opening.result
+          const count = database.transaction("books").objectStore("books").count()
+          count.addEventListener("success", () => {
+            database.close()
+            resolve(count.result)
+          })
+        })
+      })
+  )
+
+/** Chooses this for a book, and says yes if the app asks. */
+export const choose = async (page: Page, book: string, action: string) => {
+  await page.getByLabel(`More about ${book}`).evaluate((element: HTMLElement) => element.click())
+  await shows(page, action)
+  await press(page, action)
 }

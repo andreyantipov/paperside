@@ -1,6 +1,9 @@
-/** Whether Picco is near. Every question to it finds out; until one fails it is taken to be. */
+/** Whether Picco is near. Every question to it finds out. */
 import { createSignal } from "solid-js"
 
-const [away, setAway] = createSignal(false)
-export { away }
-export const meet = (answers: boolean) => void setAway(!answers)
+const [answers, setAnswers] = createSignal<boolean>()
+/** Until a question fails, it is taken to be there. */
+export const away = () => answers() === false
+/** It has answered. */
+export const near = () => answers() === true
+export const meet = (isThere: boolean) => void setAnswers(isThere)

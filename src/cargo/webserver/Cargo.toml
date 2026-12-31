@@ -7,3 +7,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }

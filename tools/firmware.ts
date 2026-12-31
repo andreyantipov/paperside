@@ -102,7 +102,14 @@ export const buildRelease = Effect.gen(function* () {
   yield* files.remove(out, { recursive: true, force: true })
   yield* files.makeDirectory(out, { recursive: true })
   const packages = `${cache}/platformio/packages`
-  yield* files.copyFile(`${output(build)}/firmware.bin`, `${out}/paperside-${project.version}-picco.bin`)
+  const file = `paperside-${project.version}-picco.bin`
+  yield* files.copyFile(`${output(build)}/firmware.bin`, `${out}/${file}`)
+  // The app on the iPhone reads this to learn of the release.
+  const { size } = yield* files.stat(`${out}/${file}`)
+  yield* files.writeFileString(
+    `${out}/latest.json`,
+    JSON.stringify({ version: project.version, file, size: Number(size) })
+  )
   // Only the first installation needs these two: the layout of the flash, and which half of it starts.
   yield* files.copyFile(`${output(build)}/partitions.bin`, `${out}/partitions.bin`)
   yield* files.copyFile(

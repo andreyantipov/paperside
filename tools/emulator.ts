@@ -2,7 +2,7 @@
  * Runs the built firmware in QEMU and shows its screen in the browser.
  *
  * The server in the firmware answers at `api`, so the app works with this Picco as with a real one:
- * the books it lists are on the card, and it is gone once Picco leaves the iPhone screen.
+ * the books it lists are on the card. Its server starts by itself.
  */
 import { createServer } from "node:http"
 import { NodeHttpServer } from "@effect/platform-node"
@@ -18,9 +18,6 @@ const api = 8138
 
 const qemu = (command: string, ...steps: ReadonlyArray<string>) =>
   read("eink-qemu", [command, "--session", out, ...steps])
-
-/** What the home screen and the list of networks need to get the server running: iPhone, Join a Network. */
-const openServer = ["touch:295,730", "wait-screen:10", "touch:240,145", "wait-log:Server started"]
 
 const startPicco = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
@@ -48,8 +45,7 @@ const startPicco = Effect.gen(function* () {
     "--input-quiet",
     "0",
     "ready",
-    `hmp:hostfwd_add tcp:127.0.0.1:${api}-:80`,
-    ...openServer
+    `hmp:hostfwd_add tcp:127.0.0.1:${api}-:80`
   ])
 })
 

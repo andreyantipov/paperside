@@ -4,11 +4,17 @@
 //! they are passed to.
 
 mod book_files;
+mod canvas;
+mod encryption;
 mod home;
+mod phone;
 mod webserver;
 
 use std::ffi::c_void;
 use std::slice;
+
+/// The `Screen` in the bridge that is being shown.
+struct Device(*mut c_void);
 
 /// A piece of text that both sides can keep in a list. No text is a null pointer or a length of 0.
 #[repr(C)]
@@ -51,13 +57,18 @@ extern "C" fn out(context: *mut c_void, text: *const u8, length: usize) -> bool 
     unsafe { (*context.cast::<&mut dyn FnMut(&[u8]) -> bool>())(bytes(text, length)) }
 }
 
-/// Collects what the C side writes as text.
-fn text(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, String) {
+/// Collects what the C side writes.
+fn collect(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, Vec<u8>) {
     let mut bytes = Vec::new();
     let mut collect: &mut dyn FnMut(&[u8]) -> bool = &mut |part| {
         bytes.extend_from_slice(part);
         true
     };
     let ok = call(out, (&raw mut collect).cast());
+    (ok, bytes)
+}
+
+fn text(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, String) {
+    let (ok, bytes) = collect(call);
     (ok, String::from_utf8_lossy(&bytes).into_owned())
 }

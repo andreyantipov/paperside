@@ -15,6 +15,9 @@ declare module "foliate-js/epub.js" {
     readonly linear: string | null
     resolveHref(href: string): string
   }
+  /** One text, or one for each language. */
+  export type Text = string | Readonly<Record<string, string>>
+  export type Contributor = string | { readonly name?: Text | null }
   export class EPUB {
     constructor(files: {
       loadText(name: string): Promise<string | null>
@@ -22,11 +25,16 @@ declare module "foliate-js/epub.js" {
       getSize(name: string): number
       sha1(text: string): Promise<Uint8Array>
     })
+    readonly metadata: {
+      readonly title?: Text | null
+      readonly author?: Contributor | ReadonlyArray<Contributor> | null
+    }
     readonly dir: "ltr" | "rtl" | undefined
     readonly sections: ReadonlyArray<Section>
     readonly toc: ReadonlyArray<TocItem> | null | undefined
     readonly transformTarget: EventTarget
     init(): Promise<this>
+    getCover(): Promise<Blob | null>
     resolveHref(href: string): Target | null
     splitTOCHref(href: string): ReadonlyArray<string>
     getTOCFragment(document: Document, id: string): Element | null

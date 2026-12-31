@@ -11,18 +11,17 @@ import {
   type Field,
   type Values
 } from "@paperside/ui"
-import { createMemo, For, refresh, Show } from "solid-js"
+import { For, Show } from "solid-js"
+import { FromPicco } from "./FromPicco.tsx"
 
 export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   title: string
   empty: string
-  load: () => Promise<ReadonlyArray<A>>
+  entries: ReadonlyArray<A>
   row: (entry: A) => { title: string; note?: string }
   onRemove: (entry: A) => Promise<unknown>
   form: { title: string; fields: F; onSubmit: (values: Values<F>) => Promise<unknown> }
 }) {
-  const entries = createMemo(() => props.load())
-  const reload = () => refresh(entries)
   const adding = createSheet()
   return (
     <Page
@@ -34,18 +33,20 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
         </Button>
       }
     >
-      <Show when={entries().length > 0} fallback={<Notice title="Nothing Added" text={props.empty} />}>
-        <Group note="Swipe left to delete.">
-          <For each={entries()}>
-            {(entry) => <RemovableRow {...props.row(entry)} onRemove={() => props.onRemove(entry).then(reload)} />}
-          </For>
-        </Group>
-      </Show>
+      <FromPicco>
+        <Show when={props.entries.length > 0} fallback={<Notice title="Nothing Added" text={props.empty} />}>
+          <Group note="Swipe left to delete.">
+            <For each={props.entries}>
+              {(entry) => <RemovableRow {...props.row(entry)} onRemove={() => props.onRemove(entry)} />}
+            </For>
+          </Group>
+        </Show>
+      </FromPicco>
       <FormSheet
         controller={adding}
         title={props.form.title}
         fields={() => props.form.fields}
-        onSubmit={(values) => props.form.onSubmit(values).then(reload)}
+        onSubmit={(values) => props.form.onSubmit(values)}
       />
     </Page>
   )

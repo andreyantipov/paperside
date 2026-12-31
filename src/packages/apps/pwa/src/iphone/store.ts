@@ -1,4 +1,4 @@
-/** What the app keeps on the iPhone, so that it is of use without Picco: books, and the place in each. */
+/** What the app keeps on the iPhone, so that it is of use without Picco: books, their covers, and the place in each. */
 
 export type KeptBook = {
   readonly path: string
@@ -20,7 +20,20 @@ export type KeptPlace = {
   readonly shared: string
 }
 
-type Stores = { books: KeptBook; places: KeptPlace }
+/** What a book says about itself. It is kept longer than the book, for the list of what is on Picco. */
+export type KeptCover = {
+  readonly path: string
+  /** Of the file, to notice another book under the same name. */
+  readonly size: number
+  readonly title: string
+  readonly author: string
+  /** Its bytes: a picture that Safari keeps as a file can be missing when it is shown. */
+  readonly picture: ArrayBuffer | null
+  /** How long each chapter is. */
+  readonly chapters: ReadonlyArray<number>
+}
+
+type Stores = { books: KeptBook; places: KeptPlace; covers: KeptCover }
 
 const answer = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -28,15 +41,23 @@ const answer = <T>(request: IDBRequest<T>) =>
     request.addEventListener("error", () => reject(request.error))
   })
 
+const names = ["books", "places", "covers"] as const
+
 let opened: Promise<IDBDatabase> | undefined
 const database = () => {
   opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("paperside", 1)
+    const request = indexedDB.open("paperside", 3)
     request.addEventListener("upgradeneeded", () => {
-      request.result.createObjectStore("books", { keyPath: "path" })
-      request.result.createObjectStore("places", { keyPath: "path" })
+      const { result } = request
+      // Older ones were kept as files. They are drawn again from the books.
+      if (result.objectStoreNames.contains("covers")) result.deleteObjectStore("covers")
+      for (const name of names) {
+        if (!result.objectStoreNames.contains(name)) result.createObjectStore(name, { keyPath: "path" })
+      }
     })
     request.addEventListener("success", () => {
+      // Otherwise a newer app in another window could not start.
+      request.result.addEventListener("versionchange", () => request.result.close())
       resolve(request.result)
     })
     request.addEventListener("error", () => {
@@ -47,7 +68,6 @@ const database = () => {
   return opened
 }
 
-const names = ["books", "places"] as const
 const begin = async (mode: IDBTransactionMode) => {
   try {
     return (await database()).transaction(names, mode)
@@ -79,20 +99,32 @@ const all =
   async (): Promise<ReadonlyArray<Stores[Name]>> =>
     answer((await begin("readonly")).objectStore(name).getAll())
 
+/** Safari does not save a file again that it has read from here. */
+const copyOf = async (file: Blob) => new Blob([await file.arrayBuffer()], { type: file.type })
+
 /** The thing itself, and what is in it if it is a folder. */
 const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`)
 
 /** Picco has renamed a file or a folder. */
-const move = (from: string, to: string) =>
-  change(async (store) => {
+const move = async (from: string, to: string) => {
+  const mine = <T extends { readonly path: string }>(items: ReadonlyArray<T>) =>
+    items.filter((item) => within(item.path, from))
+  const found = {
+    books: await Promise.all(
+      mine(await all("books")()).map(async (book) => ({ ...book, file: await copyOf(book.file) }))
+    ),
+    places: mine(await all("places")()),
+    covers: mine(await all("covers")())
+  }
+  await change((store) => {
     for (const name of names) {
-      for (const item of await answer<Array<KeptBook | KeptPlace>>(store(name).getAll())) {
-        if (!within(item.path, from)) continue
+      for (const item of found[name]) {
         store(name).delete(item.path)
         store(name).put({ ...item, path: `${to}${item.path.slice(from.length)}` })
       }
     }
   })
+}
 
 const remove = (path: string) =>
   change(async (store) => {
@@ -103,12 +135,22 @@ const remove = (path: string) =>
     }
   })
 
+const keepBook = (book: KeptBook) => change((store) => void store("books").put(book))
+
+const markBook = async (path: string, waiting: boolean) => {
+  const book = await reader("books")(path)
+  if (book) await keepBook({ path, file: await copyOf(book.file), waiting })
+}
+
 export const iphone = {
   book: reader("books"),
   books: all("books"),
-  keepBook: (book: KeptBook) => change((store) => void store("books").put(book)),
+  keepBook,
+  markBook,
   /** The place in it stays: the book can come back from Picco. */
   dropBook: (path: string) => change((store) => void store("books").delete(path)),
+  covers: all("covers"),
+  keepCover: (cover: KeptCover) => change((store) => void store("covers").put(cover)),
   place: reader("places"),
   places: all("places"),
   keepPlace: (place: KeptPlace) => change((store) => void store("places").put(place)),

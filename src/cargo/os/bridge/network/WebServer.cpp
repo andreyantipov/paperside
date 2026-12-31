@@ -11,16 +11,16 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "Encryption.h"
+#include "Link.h"
 #include "HalPowerManager.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
 #include "WifiCredentialStore.h"
-#include "activities/RenderLock.h"
 #include "network/ProtectedPaths.h"
 #include "paperside/util/RustText.h"
 #include "util/DictionaryRegistry.h"
-#include "util/TaskWatchdog.h"
 
 using paperside::bytes;
 using paperside::text;
@@ -57,11 +57,10 @@ namespace {
 
 enum Kind : uint8_t { TOGGLE, CHOICE, NUMBER, TEXT };
 
-std::function<bool()> cancelCheck;
 // The file that the server reads or writes; it opens one at a time.
 HalFile file;
-
-bool isHotspot() { return (WiFi.getMode() & WIFI_MODE_AP) != 0; }
+size_t written = 0;
+constexpr size_t SAVE_EVERY = 1024 * 1024;
 
 char* textValue(const SettingInfo& setting) {
   return reinterpret_cast<char*>(&SETTINGS) + setting.stringOffset;
@@ -137,24 +136,39 @@ bool visit(HalFile& entry, const PsEach each, void* context) {
 extern "C" {
 
 bool ps_tick() {
-  resetTaskWatchdogIfSubscribed();
-  static uint32_t lastCheck = 0;
-  const uint32_t now = millis();
-  if (now - lastCheck < 50) return true;
-  lastCheck = now;
-  return !cancelCheck || !cancelCheck();
+  // Lets the core rest while the other side is silent.
+  delay(1);
+  return !paperside::link.isStopping();
 }
 
-bool ps_hotspot_address(const PsOut out, void* context) {
-  return isHotspot() && paperside::send(out, context, WiFi.softAPIP().toString().c_str());
+uint8_t ps_hold(const uint8_t* path, const size_t length) {
+  const std::string name = text(path, length);
+  return static_cast<uint8_t>(paperside::link.hold(length == 0 ? nullptr : &name));
 }
+
+void ps_release() { paperside::link.release(); }
+
+bool ps_replace_place(const PsText* pages, const PsText* part, const PsText* file) {
+  const auto read = [](const PsText* value) { return text(value->bytes, value->length); };
+  return paperside::link.replacePlace(read(pages), read(part), read(file));
+}
+
+bool ps_install(const uint8_t* path, const size_t length, const PsOut out, void* context) {
+  const char* problem = paperside::link.install(text(path, length));
+  if (problem) paperside::send(out, context, problem);
+  return problem == nullptr;
+}
+
+void ps_reading(const PsOut out, void* context) { paperside::send(out, context, paperside::link.reading()); }
 
 void ps_version(const PsOut out, void* context) { paperside::send(out, context, CROSSPOINT_VERSION); }
 
 uint8_t ps_battery() { return static_cast<uint8_t>(powerManager.getBatteryPercentage()); }
 
 void ps_network(const PsOut out, void* context) {
-  paperside::send(out, context, (isHotspot() ? WiFi.softAPSSID() : WiFi.SSID()).c_str());
+  // The one that both are in, if Picco has joined any.
+  const bool joined = WiFi.status() == WL_CONNECTED;
+  paperside::send(out, context, joined ? std::string(WiFi.SSID().c_str()) : paperside::Link::networkName());
 }
 
 void ps_settings(const PsEachSetting each, void* context) {
@@ -163,8 +177,7 @@ void ps_settings(const PsEachSetting each, void* context) {
   forEachSetting(
       &sdFontSystem.registry(), &dictionaries, [](const char* key) { return key != nullptr; },
       [&](const SettingInfo& setting) {
-        resetTaskWatchdogIfSubscribed();
-        if (isShown(setting)) describe(setting, each, context);
+              if (isShown(setting)) describe(setting, each, context);
       });
 }
 
@@ -185,7 +198,10 @@ void ps_set_setting(const void* handle, const int32_t number, const uint8_t* val
   }
 }
 
-void ps_save_settings() { SETTINGS.saveToFile(); }
+void ps_save_settings() {
+  SETTINGS.saveToFile();
+  paperside::link.settingsChanged();
+}
 
 void ps_networks(const PsEachNetwork each, void* context) {
   for (const auto& network : WIFI_STORE.getCredentialSummaries()) {
@@ -236,8 +252,7 @@ bool ps_list(const uint8_t* path, const size_t length, const PsEach each, void* 
   HalFile folder = Storage.open(text(path, length).c_str());
   if (!folder || !folder.isDirectory()) return false;
   for (HalFile entry = folder.openNextFile(); entry; entry = folder.openNextFile()) {
-    resetTaskWatchdogIfSubscribed();
-    if (!visit(entry, each, context)) break;
+      if (!visit(entry, each, context)) break;
   }
   return true;
 }
@@ -245,28 +260,40 @@ bool ps_list(const uint8_t* path, const size_t length, const PsEach each, void* 
 bool ps_create_folder(const uint8_t* path, const size_t length) { return Storage.mkdir(text(path, length).c_str()); }
 
 bool ps_rename(const uint8_t* from, const size_t fromLength, const uint8_t* to, const size_t toLength) {
-  resetTaskWatchdogIfSubscribed();
   return Storage.rename(text(from, fromLength).c_str(), text(to, toLength).c_str());
 }
 
 bool ps_remove_folder(const uint8_t* path, const size_t length) { return Storage.rmdir(text(path, length).c_str()); }
 
 bool ps_replace_file(const uint8_t* part, const size_t partLength, const uint8_t* path, const size_t length) {
-  resetTaskWatchdogIfSubscribed();
   return Storage.replaceFile(text(part, partLength).c_str(), text(path, length).c_str());
 }
 
-bool ps_open(const uint8_t* path, const size_t length, const bool create) {
+bool ps_open(const uint8_t* path, const size_t length, const uint8_t mode) {
   const std::string name = text(path, length);
-  if (create) return Storage.openFileForWrite("WEB", name, file);
-  return Storage.openFileForRead("WEB", name, file);
+  paperside::link.noteTransfer();
+  if (mode == 0) return Storage.openFileForRead("WEB", name, file);
+  written = 0;
+  if (mode == 2) return Storage.openFileForWrite("WEB", name, file);
+  file = Storage.open(name.c_str(), O_WRONLY | O_APPEND);
+  return static_cast<bool>(file);
 }
 
-int32_t ps_read(uint8_t* buffer, const size_t length) { return file.read(buffer, length); }
+int32_t ps_read(uint8_t* buffer, const size_t length) {
+  paperside::link.noteTransfer();
+  return file.read(buffer, length);
+}
 
 bool ps_write(const uint8_t* bytes, const size_t length) {
-  resetTaskWatchdogIfSubscribed();
-  return file.write(bytes, length) == length;
+  paperside::link.noteTransfer();
+  if (file.write(bytes, length) != length) return false;
+  // What is only in the memory is lost if the battery is empty.
+  written += length;
+  if (written >= SAVE_EVERY) {
+    file.flush();
+    written = 0;
+  }
+  return true;
 }
 
 bool ps_close() { return file.close(); }
@@ -275,33 +302,19 @@ bool ps_close() { return file.close(); }
 
 namespace paperside {
 
-void WebServer::begin(GfxRenderer& renderer) {
-  if (server) return;
-  {
-    RenderLock lock;
-    // A transfer can replace a file that a loaded font reads.
-    sdFontSystem.releaseForStorage(renderer);
-  }
-  // Without this the first request after a pause takes seconds.
-  WiFi.setSleep(false);
-  WiFi.setAutoReconnect(true);
+WebServer::~WebServer() {
+  if (!server) return;
+  ps_server_stop(server);
+  releaseEncryption();
+}
+
+bool WebServer::begin() {
   server = ps_server_start();
-  if (server) {
-    LOG_INF("WEB", "Server started");
-  } else {
-    LOG_ERR("WEB", "Port 80 is not free");
-  }
+  if (!server) LOG_ERR("WEB", "Port 80 or 443 is not free");
+  if (server) LOG_INF("WEB", "Server started");
+  return server != nullptr;
 }
 
-void WebServer::stop() {
-  if (server) ps_server_stop(std::exchange(server, nullptr));
-  cancelCheck = nullptr;
-}
-
-void WebServer::handleClient() {
-  if (server) ps_server_poll(server);
-}
-
-void WebServer::setUploadCancelCheck(std::function<bool()> check) { cancelCheck = std::move(check); }
+bool WebServer::handleClient() { return ps_server_poll(server); }
 
 }  // namespace paperside

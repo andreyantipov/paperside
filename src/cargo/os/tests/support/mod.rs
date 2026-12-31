@@ -11,6 +11,7 @@ pub const SCREEN: Rect = Rect::new(0, 30, 480, 770);
 pub struct Page {
     pub texts: Vec<String>,
     pub covers: Vec<String>,
+    pub codes: Vec<String>,
     pub touch: Vec<(Rect, usize)>,
     words: Vec<Rect>,
     /// Their edges are not in line with anything.
@@ -40,6 +41,10 @@ impl Canvas for Page {
         self.covers.push(path.into());
         self.lines.push(area);
         true
+    }
+    fn code(&mut self, area: Rect, text: &str) {
+        self.codes.push(text.into());
+        self.centered.push(area);
     }
     fn touchable(&mut self, area: Rect, value: usize) {
         self.touch.push((area, value));

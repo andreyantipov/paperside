@@ -1,20 +1,20 @@
-import { picco, run } from "@pwa/picco/picco.ts"
+import { reader } from "@pwa/companion/settings.ts"
 import { EntriesPage } from "./EntriesPage.tsx"
 
 export const Networks = () => (
   <EntriesPage
     title="Wi-Fi"
     empty="Picco joins the networks that you add here."
-    load={() => run(picco.networks)}
-    row={(network) => ({ title: network.ssid })}
-    onRemove={(network) => run(picco.removeNetwork(network.index))}
+    entries={reader.networks()}
+    row={({ ssid }) => ({ title: ssid })}
+    onRemove={(network) => reader.removeNetwork(network.ssid)}
     form={{
       title: "Add Network",
       fields: [
         { name: "ssid", label: "Name", required: true },
         { name: "password", label: "Password", type: "password" }
       ],
-      onSubmit: (network) => run(picco.addNetwork(network))
+      onSubmit: (network) => reader.addNetwork(network)
     }}
   />
 )

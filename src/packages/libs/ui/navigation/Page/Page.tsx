@@ -1,28 +1,32 @@
 import type { JSX } from "@solidjs/web"
-import { createSignal, Errored, Loading, onSettled, Show, type ParentComponent } from "solid-js"
+import { createSignal, onSettled, Show, type ParentComponent } from "solid-js"
 import { Button } from "@ui/actions/Button/Button.tsx"
 import { BackIcon } from "@ui/layout/Icon/Icon.tsx"
-import { Notice } from "@ui/layout/Notice/Notice.tsx"
-import { Spinner } from "@ui/status/Spinner/Spinner.tsx"
-import { messageOf } from "@ui/status/Problem/Problem.tsx"
+import { Answer } from "@ui/status/Answer/Answer.tsx"
 import { pageStyle } from "./Page.style.ts"
 
-/** A page with a large title, which moves into the bar as the page scrolls. */
-export const Page: ParentComponent<{ title: string; back?: string | undefined; action?: JSX.Element }> = (props) => {
-  let title!: HTMLHeadingElement
+/** A page with a large title, which becomes a small one in the bar as the page scrolls. */
+export const Page: ParentComponent<{
+  title: string
+  /** One line under the title. A page that has one keeps its place while it is empty. */
+  note?: string | undefined
+  back?: string | undefined
+  action?: JSX.Element
+  /** Another page lies over it. */
+  covered?: boolean
+}> = (props) => {
   const [scrolled, setScrolled] = createSignal(false)
-  const styles = () => pageStyle({ scrolled: scrolled() })
+  const styles = () => pageStyle({ scrolled: scrolled(), first: !props.back })
   onSettled(() => {
-    const watch = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting), {
-      rootMargin: "-70px 0px 0px"
-    })
-    watch.observe(title)
-    return () => watch.disconnect()
+    const look = () => setScrolled(scrollY > (props.back ? 40 : 8))
+    addEventListener("scroll", look, { passive: true })
+    return () => removeEventListener("scroll", look)
   })
+  const Title = () => <h1 class={styles().title}>{props.title}</h1>
   return (
-    <main class={styles().root}>
+    <main class={styles().root} inert={props.covered ?? false}>
       <header class={styles().bar}>
-        <Show when={props.back}>
+        <Show when={props.back} fallback={<Title />}>
           {(back) => (
             <Button kind="round" label="Back" href={back()}>
               <BackIcon />
@@ -34,21 +38,16 @@ export const Page: ParentComponent<{ title: string; back?: string | undefined; a
         </span>
         <span class={styles().action}>{props.action}</span>
       </header>
-      <h1 ref={title} class={styles().title}>
-        {props.title}
-      </h1>
+      <Show when={props.back}>
+        <Title />
+      </Show>
+      <Show when={props.note !== undefined}>
+        <p class={styles().note} aria-live="polite">
+          {props.note}
+        </p>
+      </Show>
       <div class={styles().content}>
-        <Errored
-          fallback={(error, reset) => (
-            <Notice title="Picco is out of reach" text={messageOf(error())}>
-              <Button onPress={reset}>Try Again</Button>
-            </Notice>
-          )}
-        >
-          <Loading fallback={<Spinner />} on={props.title}>
-            {props.children}
-          </Loading>
-        </Errored>
+        <Answer on={props.title}>{props.children}</Answer>
       </div>
     </main>
   )

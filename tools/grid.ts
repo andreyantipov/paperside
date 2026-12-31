@@ -23,6 +23,8 @@ function audit(unit: number, finger: number) {
   const open = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].at(-1)
   const all = [...(open ?? document.body).querySelectorAll<HTMLElement | SVGElement>("*")].filter((element) => {
     const { width, height } = element.getBoundingClientRect()
+    // What lies under an open book cannot be used either.
+    if (element.closest("[inert]")) return false
     return width > 1 && height > 1 && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   })
   const name = (element: Element) =>
@@ -68,6 +70,34 @@ function audit(unit: number, finger: number) {
     const { overflowX, textOverflow } = getComputedStyle(element)
     const cut = /hidden|clip/.test(overflowX) && textOverflow !== "ellipsis"
     if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
+  }
+
+  // A word may go on in the next line only if it needs most of the row, not if something beside it takes the room.
+  for (const element of all) {
+    const row = parents(element).find((at) => /flex|grid/.test(getComputedStyle(at).display))
+    if (!row || /column/.test(getComputedStyle(row).flexDirection)) continue
+    for (const node of element.childNodes) {
+      if (!(node instanceof Text)) continue
+      for (const { 0: word, index } of node.data.matchAll(/(?<!\S)\p{L}+(?!\S)/gu)) {
+        const range = document.createRange()
+        range.setStart(node, index)
+        range.setEnd(node, index + word.length)
+        const pieces = [...range.getClientRects()]
+        const lines = new Set(pieces.map(({ top }) => Math.round(top)))
+        const width = pieces.reduce((sum, piece) => sum + piece.width, 0)
+        if (lines.size > 1 && width < row.clientWidth / 2)
+          problems.add(`the word “${word}” is broken in ${name(element)}`)
+      }
+    }
+  }
+
+  // A picture at the start of a row needs air above and below, like the text beside it.
+  for (const picture of all.filter((at) => at.matches("[data-in-row]"))) {
+    const row = parents(picture).find((at) => at.matches("a, button"))
+    if (!row) continue
+    const [inner, outer] = [picture.getBoundingClientRect(), row.getBoundingClientRect()]
+    const air = Math.min(inner.top - outer.top, outer.bottom - inner.bottom)
+    if (air < 4) problems.add(`the picture of ${name(row)} touches the edge of its row`)
   }
 
   const controls =
@@ -119,7 +149,15 @@ function audit(unit: number, finger: number) {
       .flatMap((node) => {
         const range = document.createRange()
         range.selectNodeContents(node)
-        return [...range.getClientRects()].map((box) => ({ element, box }))
+        // What comes after the "…" is still there, but nobody sees it.
+        const { right, bottom } = element.getBoundingClientRect()
+        const cut = getComputedStyle(element).overflowY !== "visible"
+        return [...range.getClientRects()]
+          .filter((box) => !cut || box.top < bottom - 1)
+          .map((box) => ({
+            element,
+            box: cut ? new DOMRect(box.left, box.top, Math.min(box.right, right) - box.left, box.height) : box
+          }))
       })
   )
   texts.forEach((one, at) => {
@@ -227,8 +265,21 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="width:900px;height:9px;background:red"></div>
   <div style="width:40px;overflow:hidden;white-space:nowrap">A text that does not fit</div>
   <b style="position:absolute;left:16px;top:300px">Below</b><i style="position:absolute;left:16px;top:302px">Above</i>
-  <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>`
-const faults = ["off the grid", "too small", "overlap", "over the edge", "cut off", "on top of", "the line around"]
+  <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
+  <div style="position:absolute;left:16px;top:600px;width:300px;display:flex">
+    <div style="width:40px;overflow-wrap:anywhere">Installed</div></div>
+  <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
+const faults = [
+  "off the grid",
+  "too small",
+  "overlap",
+  "over the edge",
+  "cut off",
+  "on top of",
+  "the line around",
+  "edge of its row",
+  "is broken"
+]
 
 /** A card with names that are hard to fit. */
 const makeCard = Effect.gen(function* () {
@@ -278,13 +329,17 @@ export const testGrid = Effect.gen(function* () {
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
     ["Alert", page, "Alert"],
+    ["Installation", `${app}/#/install`],
+    ["Secure connection", `${app}/#/install/secure`],
     ["Books", `${app}/#/books`],
+    ["View of the books", `${app}/#/books`, "View Options"],
     ["Folder", `${app}/#/books/Fiction`],
     ["Empty folder", `${app}/#/books/Fiction/${encodeURIComponent(long)}`],
     ["Book", `${app}/#/books/Fiction/Read.epub?read`],
     ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
     ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],
     ["Settings", `${app}/#/settings`],
+    ["Software Update", `${app}/#/settings/update`],
     ["Wi-Fi", `${app}/#/settings/wifi`],
     ["Book Catalogs", `${app}/#/settings/catalogs`],
     ["Reader settings", `${app}/#/settings/reader/Reader`],

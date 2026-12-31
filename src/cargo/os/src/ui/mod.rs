@@ -1,5 +1,8 @@
 //! The components of Picco's screens, in the folders and under the names of `src/packages/libs/ui`.
 
+pub mod input {
+    pub mod button;
+}
 pub mod layout {
     pub mod cover;
     pub mod notice;
