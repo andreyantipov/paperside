@@ -1,0 +1,10 @@
+id: what-is-open-lives-in-ui-sdk
+language: Tsx
+severity: error
+message: "a sheet, an alert or a menu keeps by itself whether it is open; use its controller (`createSheet`, `createAlert`)"
+note: "ui-sdk has a state machine for it. A signal beside it is the same state twice, and the thing it was opened for goes along as the `payload`."
+files: ["src/packages/**/*.tsx"]
+rule:
+  any:
+    - pattern: const [open, $SET] = createSignal($$$A)
+    - { kind: jsx_attribute, regex: "^(open|onOpenChange)=" }

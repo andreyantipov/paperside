@@ -1,21 +1,52 @@
 /** Every component on one page: `bun run ui`. */
 import { render } from "@solidjs/web"
 import { createSignal } from "solid-js"
-import "../ui.css"
+import "@paperside/ui/ui.css"
 import {
-  ActionSheet, BookIcon, BooksIcon, Button, DeleteAlert, DeleteIcon, Detail, Disclosure, FormSheet, Group, Menu,
-  NewFolderIcon, Page, Picker, PlusIcon, Progress, RemovableRow, RenameIcon, Row, SearchField, SegmentedControl, Select,
-  SendIcon, SettingsIcon, Slider, Stepper, Switch, TabBar, TextField, Tile, WifiIcon
-} from "../index.ts"
+  ActionSheet,
+  BookIcon,
+  BooksIcon,
+  Button,
+  createAlert,
+  createSheet,
+  DeleteAlert,
+  DeleteIcon,
+  Detail,
+  Disclosure,
+  FormSheet,
+  Group,
+  Menu,
+  NewFolderIcon,
+  Page,
+  Picker,
+  PlusIcon,
+  Progress,
+  RemovableRow,
+  RenameIcon,
+  Row,
+  SearchField,
+  SegmentedControl,
+  Select,
+  SendIcon,
+  SettingsIcon,
+  Slider,
+  Stepper,
+  Switch,
+  TabBar,
+  TextField,
+  Tile,
+  WifiIcon
+} from "@paperside/ui"
 
 function Gallery() {
-  const [open, setOpen] = createSignal<"actions" | "form" | "alert">()
+  const actions = createSheet()
+  const form = createSheet()
+  const alert = createAlert()
   const [on, setOn] = createSignal(true)
   const [text, setText] = createSignal("")
   const [segment, setSegment] = createSignal("Books")
   const [font, setFont] = createSignal("Serif")
   const [size, setSize] = createSignal(1)
-  const close = () => setOpen(undefined)
   const nothing = () => {}
   return (
     <>
@@ -64,9 +95,9 @@ function Gallery() {
         </Group>
         <Picker title="Picker" options={["Serif", "Sans", "Mono"]} value={font()} onChange={setFont} />
         <Group title="Presentation">
-          <Row title="Action sheet" color="blue" onPress={() => setOpen("actions")} />
-          <Row title="Form sheet" color="blue" onPress={() => setOpen("form")} />
-          <Row title="Alert" color="red" onPress={() => setOpen("alert")} />
+          <Row title="Action sheet" color="blue" onPress={() => void actions.open()} />
+          <Row title="Form sheet" color="blue" onPress={() => void form.open()} />
+          <Row title="Alert" color="red" onPress={() => void alert.open()} />
         </Group>
         <Group title="Status and buttons">
           <Row title="Progress">
@@ -88,20 +119,26 @@ function Gallery() {
         isCurrent={(href) => href === "#books"}
       />
       <ActionSheet
-        title="Dune.epub"
-        open={open() === "actions"}
-        onClose={close}
-        actions={[{ title: "Rename", icon: RenameIcon, onPress: close }]}
-        destructive={{ title: "Delete", icon: DeleteIcon, onPress: close }}
+        controller={actions}
+        title={() => "Dune.epub"}
+        actions={() => [{ title: "Rename", icon: RenameIcon, onPress: nothing }]}
+        destructive={() => ({ title: "Delete", icon: DeleteIcon, onPress: nothing })}
       />
       <FormSheet
+        controller={form}
         title="Add Network"
-        fields={[{ name: "name", label: "Name", required: true }, { name: "password", label: "Password", type: "password" }]}
-        open={open() === "form"}
-        onClose={close}
+        fields={() => [
+          { name: "name", label: "Name", required: true },
+          { name: "password", label: "Password", type: "password" }
+        ]}
         onSubmit={async () => {}}
       />
-      <DeleteAlert title="Delete “Dune”?" text="It will be gone from Picco." open={open() === "alert"} onClose={close} onConfirm={async () => {}} />
+      <DeleteAlert
+        controller={alert}
+        title={() => "Delete “Dune”?"}
+        text={() => "It will be gone from Picco."}
+        onConfirm={async () => {}}
+      />
     </>
   )
 }

@@ -1,0 +1,6 @@
+id: the-bridge-knows-no-json
+valid:
+  - "#include <WiFi.h>\n"
+invalid:
+  - "#include <ArduinoJson.h>\n"
+  - "void f() { JsonDocument json; }"

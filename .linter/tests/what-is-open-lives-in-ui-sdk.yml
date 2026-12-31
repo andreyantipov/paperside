@@ -1,0 +1,6 @@
+id: what-is-open-lives-in-ui-sdk
+valid:
+  - "const rename = createSheet()"
+invalid:
+  - "const [open, setOpen] = createSignal(false)"
+  - "const a = <Sheet open={shown()} />"

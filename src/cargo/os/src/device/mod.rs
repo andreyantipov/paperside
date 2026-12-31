@@ -3,11 +3,33 @@
 //! Text is UTF-8 with a length and no terminator. Pointers are used only during the call that
 //! they are passed to.
 
-mod launcher;
+mod book_files;
+mod home;
 mod webserver;
 
 use std::ffi::c_void;
 use std::slice;
+
+/// A piece of text that both sides can keep in a list. No text is a null pointer or a length of 0.
+#[repr(C)]
+struct Text {
+    bytes: *const u8,
+    length: usize,
+}
+
+impl From<&str> for Text {
+    fn from(text: &str) -> Self {
+        Self { bytes: text.as_ptr(), length: text.len() }
+    }
+}
+
+impl Text {
+    /// # Safety
+    /// The text is still there.
+    unsafe fn read(&self) -> String {
+        unsafe { string(self.bytes, self.length) }
+    }
+}
 
 /// Receives a piece of text; `context` is what was passed along with this function.
 type Out = extern "C" fn(context: *mut c_void, bytes: *const u8, length: usize) -> bool;

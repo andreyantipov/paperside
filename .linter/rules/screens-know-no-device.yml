@@ -1,0 +1,11 @@
+id: screens-know-no-device
+language: Rust
+severity: error
+message: "only `lib.rs` names `device`; everything else goes through a trait"
+note: "A screen that knows a trait instead of the firmware runs in a test on a computer."
+files: ["src/cargo/os/src/**"]
+ignores: ["src/cargo/os/src/lib.rs", "src/cargo/os/src/device/**"]
+rule:
+  any:
+    - pattern: crate::device
+    - { kind: use_declaration, regex: "crate::(\\{[^}]*)?device\\b" }

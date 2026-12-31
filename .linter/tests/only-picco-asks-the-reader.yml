@@ -1,0 +1,7 @@
+id: only-picco-asks-the-reader
+valid:
+  - "const url = fileUrl(path)"
+invalid:
+  - "get(\"/api/status\")"
+  - "fetch(url)"
+  - "const url = `/api/file?${query}`"

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun run --cwd ../../libs/ui codegen && vite build",
+    "build": "pnpm --filter @paperside/ui codegen && vite build",
     "check": "tsc --noEmit",
-    "dev": "bun run --cwd ../../libs/ui codegen && vite"
+    "dev": "pnpm --filter @paperside/ui codegen && vite"
   },
   "dependencies": {
     "@paperside/ui": "workspace:*",

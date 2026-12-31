@@ -1,4 +1,4 @@
-//! What Paperside adds to the firmware: the launcher and, through its own crate, the web server.
+//! What Paperside adds to the firmware: the home screen and, through its own crate, the web server.
 //!
 //! The screens only know the traits here, so they run and are tested on a computer. `device`
 //! connects them to CrossPoint through the C++ in `bridge`.
@@ -6,6 +6,6 @@
 pub mod canvas;
 #[cfg(target_os = "espidf")]
 mod device;
-pub mod launcher;
+pub mod home;
 pub mod tokens;
 pub mod ui;

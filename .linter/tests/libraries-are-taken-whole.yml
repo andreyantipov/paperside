@@ -1,0 +1,6 @@
+id: libraries-are-taken-whole
+valid:
+  - "import { Button } from \"@paperside/ui\""
+invalid:
+  - "import { Button } from \"@ui/actions/Button/Button.tsx\""
+  - "import { Button } from \"@ui/index.ts\""

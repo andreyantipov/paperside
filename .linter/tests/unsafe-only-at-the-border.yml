@@ -1,0 +1,6 @@
+id: unsafe-only-at-the-border
+valid:
+  - "fn read(path: &str) -> bool { true }"
+invalid:
+  - "fn read() { unsafe { ps_read() } }"
+  - "unsafe extern \"C\" { fn ps_read(); }"

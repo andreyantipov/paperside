@@ -1,17 +1,22 @@
 /** Builds the firmware: CrossPoint from the flake, our patches and `src/cargo/os`. */
 import { Effect, FileSystem, Schedule } from "effect"
 import { buildApp } from "./app.ts"
+import { addNotices, revisions } from "./notices.ts"
 import { cache, read, root, run } from "./project.ts"
+import project from "#package" with { type: "json" }
 
 const work = `${cache}/firmware`
-const output = `${work}/.pio/build/picco`
-export const firmware = `${output}/firmware.bin`
+/** `picco` logs more and waits for a computer on USB. `picco-gh_release` is what people install. */
+type Build = "picco" | "picco-gh_release"
+const output = (build: Build) => `${work}/.pio/build/${build}`
+/** The folder also holds the layout of the flash, which the emulator needs too. */
+export const firmware = output("picco")
 
 const environment = (name: string) => process.env[name] ?? ""
 
 const target = "xtensa-esp32s3-espidf"
 /** Paperside's own code, as one library for the firmware to link. */
-const buildOs = Effect.gen(function*() {
+const buildOs = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const crate = ["-p", "paperside-os", "--lib", "--crate-type", "staticlib"]
   yield* run("cargo", ["rustc", "--release", ...crate, "--target", target, "-Zbuild-std=std,panic_abort"])
@@ -21,7 +26,7 @@ const buildOs = Effect.gen(function*() {
 })
 
 /** PlatformIO writes into its project, so it gets a writable copy. Unchanged files keep their time. */
-const copySource = Effect.gen(function*() {
+const copySource = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const source = yield* read("nix", ["build", `${root}#firmware-src`, "--no-link", "--print-out-paths"])
   const sync = ["-rl", "--checksum", "--delete", "--chmod=u+w"]
@@ -32,9 +37,11 @@ const copySource = Effect.gen(function*() {
 })
 
 /** The toolchain is made of ordinary Linux programs, so NixOS runs them in the flake's sandbox. */
-const python = (command: string, args: ReadonlyArray<string>) => {
+const python = (command: string, args: ReadonlyArray<string>, more: Record<string, string> = {}) => {
   const sandbox = environment("PAPERSIDE_SANDBOX")
   const env = {
+    ...more,
+    PAPERSIDE_VERSION: project.version,
     PLATFORMIO_CORE_DIR: `${cache}/platformio`,
     UV_PYTHON_DOWNLOADS: "never",
     PATH: `${cache}/venv/bin:${environment("PATH")}`
@@ -43,7 +50,7 @@ const python = (command: string, args: ReadonlyArray<string>) => {
 }
 const pio = (...args: ReadonlyArray<string>) => python(`${cache}/venv/bin/pio`, args)
 
-const installToolchain = Effect.gen(function*() {
+const installToolchain = Effect.fn("installToolchain")(function* (build: Build) {
   const files = yield* FileSystem.FileSystem
   const pins = yield* files.readFileString(`${root}/tools/platformio.txt`)
   const stamp = `${cache}/venv/.pins`
@@ -56,26 +63,63 @@ const installToolchain = Effect.gen(function*() {
   }
   // macOS can crash a process that forks after using the network, as PlatformIO does while it
   // downloads. A second try continues where the first one stopped.
-  yield* pio("pkg", "install", "-d", work, "-e", "picco").pipe(Effect.retry(Schedule.recurs(2)))
+  yield* pio("pkg", "install", "-d", work, "-e", build).pipe(Effect.retry(Schedule.recurs(2)))
 })
 
-export const buildFirmware = Effect.gen(function*() {
+const make = Effect.fn("make")(function* (build: Build) {
   yield* buildApp
-  yield* Effect.all([copySource.pipe(Effect.andThen(installToolchain)), buildOs], { concurrency: 2 })
-  yield* pio("run", "-d", work, "-e", "picco")
+  yield* Effect.all([copySource.pipe(Effect.andThen(installToolchain(build))), buildOs], { concurrency: 2 })
+  yield* pio("run", "-d", work, "-e", build)
 })
+export const buildFirmware = make("picco")
 
 /** Boots the firmware without a window and checks what it does. */
-export const bootFirmware = Effect.gen(function*() {
+const boot = Effect.fn("boot")(function* (build: Build) {
   const files = yield* FileSystem.FileSystem
   const out = `${root}/build/boot`
   yield* files.remove(out, { recursive: true, force: true })
   yield* files.makeDirectory(`${root}/build`, { recursive: true })
-  yield* run("eink-qemu", ["run", output, "--machine", "picco", "--out", out, "--script", `${root}/tools/boot.txt`])
+  yield* run("eink-qemu", [
+    "run",
+    output(build),
+    "--machine",
+    "picco",
+    "--out",
+    out,
+    "--script",
+    `${root}/tools/boot.txt`
+  ])
+})
+export const bootFirmware = boot("picco")
+
+/** The files of a release on GitHub, in `build/release`. Picco looks for its update by this name. */
+export const buildRelease = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem
+  const build = "picco-gh_release"
+  yield* make(build)
+  yield* boot(build)
+  const out = `${root}/build/release`
+  yield* files.remove(out, { recursive: true, force: true })
+  yield* files.makeDirectory(out, { recursive: true })
+  const packages = `${cache}/platformio/packages`
+  yield* files.copyFile(`${output(build)}/firmware.bin`, `${out}/paperside-${project.version}-picco.bin`)
+  // Only the first installation needs these two: the layout of the flash, and which half of it starts.
+  yield* files.copyFile(`${output(build)}/partitions.bin`, `${out}/partitions.bin`)
+  yield* files.copyFile(
+    `${packages}/framework-arduinoespressif32/tools/partitions/boot_app0.bin`,
+    `${out}/boot_app0.bin`
+  )
+  const notices = `${work}/scripts/build_release_license.py`
+  yield* python(
+    `${cache}/venv/bin/python`,
+    [notices, "--env", build, "--repository", "andreyantipov/paperside", "--output", `${out}/LICENSE`],
+    yield* revisions
+  )
+  yield* addNotices(`${out}/LICENSE`)
 })
 
 /** CrossPoint's own tests, on the patched source. */
-export const testCrossPoint = Effect.gen(function*() {
+export const testCrossPoint = Effect.gen(function* () {
   yield* copySource
   const env = {
     // One suite links plain "expat" and expects it in a system folder.

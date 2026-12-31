@@ -1,0 +1,12 @@
+id: libs-know-no-app
+language: Tsx
+severity: error
+message: "a library imports no app and no tool"
+note: "Apps are put together from the libraries. A library that knows an app cannot be used by another one."
+files: ["src/packages/libs/**"]
+rule:
+  kind: string
+  regex: "^['\"](@pwa/|@root/|@paperside/pwa)"
+  any:
+    - inside: { kind: import_statement }
+    - inside: { kind: export_statement }

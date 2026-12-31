@@ -3,7 +3,7 @@ import { unzipSync } from "fflate"
 import { EPUB, type TocItem } from "foliate-js/epub.js"
 import { SectionProgress, TOCProgress } from "foliate-js/progress.js"
 
-export interface Chapter {
+export type Chapter = {
   readonly title: string
   readonly href: string
 }

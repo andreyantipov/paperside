@@ -1,30 +1,51 @@
-//! A reader made of a folder on this computer, for the tests and for `bun run grid`.
+//! A reader made of a folder on this computer, for the tests and for `pnpm run grid`.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-use paperside_webserver::{Document, Entry, Host};
+use paperside_webserver::{BookFiles, Catalog, Entry, Host, Network, NewValue, Setting, Value};
 
 pub struct Folder {
     root: PathBuf,
     file: Option<File>,
     pub hotspot: Option<String>,
-    pub documents: [String; 4],
-    pub changes: Vec<(Document, String)>,
+    pub settings: Vec<Setting>,
+    pub networks: Vec<Network>,
+    pub catalogs: Vec<Catalog>,
+    pub recent: Vec<String>,
+    pub last_book: String,
 }
 
 impl Folder {
     pub fn new(root: PathBuf) -> Self {
-        let documents = [
-            r#"{"version":"dev","battery":82,"network":"Home"}"#,
-            r#"[{"key":"nightMode","name":"Night mode","category":"Display","type":"toggle","value":0},
-                {"key":"fontSize","name":"Font size","category":"Reader","type":"enum","value":1,"options":["Small","Medium","Large"]},
-                {"key":"margin","name":"Margin","category":"Reader","type":"value","value":10,"min":0,"max":40,"step":5}]"#,
-            r#"[{"index":0,"ssid":"Home","hasPassword":true}]"#,
-            r#"[{"index":0,"name":"Gutenberg","url":"https://m.gutenberg.org/ebooks.opds/","username":"","hasPassword":false}]"#,
-        ];
-        Self { root, file: None, hotspot: None, documents: documents.map(String::from), changes: Vec::new() }
+        let setting = |key: &str, name: &str, category: &str, value| Setting {
+            key: key.into(),
+            name: name.into(),
+            category: category.into(),
+            value,
+        };
+        let sizes = ["Small", "Medium", "Large"].map(String::from).into();
+        Self {
+            root,
+            file: None,
+            hotspot: None,
+            settings: vec![
+                setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
+                setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
+                setting("margin", "Margin", "Reader", Value::Number { value: 10, min: 0, max: 40, step: 5 }),
+                setting("owner", "Owner", "System", Value::Text { value: "Ann".into(), most: Some(8) }),
+            ],
+            networks: vec![Network { ssid: "Home".into(), has_password: true }],
+            catalogs: vec![Catalog {
+                name: "Gutenberg".into(),
+                url: "https://m.gutenberg.org/ebooks.opds/".into(),
+                username: String::new(),
+                password: String::new(),
+            }],
+            recent: Vec::new(),
+            last_book: String::new(),
+        }
     }
 
     fn at(&self, path: &str) -> PathBuf {
@@ -39,15 +60,53 @@ impl Host for Folder {
     fn hotspot_address(&self) -> Option<String> {
         self.hotspot.clone()
     }
-    fn read_document(&mut self, document: Document, out: &mut dyn FnMut(&[u8]) -> bool) -> bool {
-        out(self.documents[document as usize].as_bytes())
+    fn version(&mut self) -> String {
+        "dev".into()
     }
-    fn update_document(&mut self, document: Document, json: &[u8]) -> Result<(), String> {
-        self.changes.push((document, String::from_utf8_lossy(json).into()));
-        Ok(())
+    fn battery(&mut self) -> u8 {
+        82
     }
-    fn delete_from_document(&mut self, _: Document, _: &[u8]) -> Result<(), String> {
-        Err("There is no such entry".into())
+    fn network(&mut self) -> String {
+        "Home".into()
+    }
+    fn settings(&mut self, each: &mut dyn FnMut(Setting) -> Option<NewValue>) {
+        for setting in &mut self.settings {
+            match (each(setting.clone()), &mut setting.value) {
+                (Some(NewValue::Text(next)), Value::Text { value, .. }) => *value = next,
+                (
+                    Some(NewValue::Number(next)),
+                    Value::Toggle(value) | Value::Choice { value, .. } | Value::Number { value, .. },
+                ) => *value = next,
+                _ => {}
+            }
+        }
+    }
+    fn save_settings(&mut self) {}
+    fn networks(&mut self) -> Vec<Network> {
+        self.networks.clone()
+    }
+    fn add_network(&mut self, ssid: &str, password: &str) -> bool {
+        self.networks.push(Network { ssid: ssid.into(), has_password: !password.is_empty() });
+        true
+    }
+    fn remove_network(&mut self, index: usize) -> bool {
+        index < self.networks.len() && {
+            self.networks.remove(index);
+            true
+        }
+    }
+    fn catalogs(&mut self) -> Vec<Catalog> {
+        self.catalogs.clone()
+    }
+    fn add_catalog(&mut self, catalog: &Catalog) -> bool {
+        self.catalogs.push(catalog.clone());
+        true
+    }
+    fn remove_catalog(&mut self, index: usize) -> bool {
+        index < self.catalogs.len() && {
+            self.catalogs.remove(index);
+            true
+        }
     }
     fn is_protected(&mut self, path: &str) -> bool {
         path.split('/').any(|name| name.starts_with('.'))
@@ -55,14 +114,14 @@ impl Host for Folder {
     fn find(&mut self, path: &str) -> Option<Entry> {
         let data = fs::metadata(self.at(path)).ok()?;
         let name = path.rsplit('/').next()?.into();
-        Some(Entry { name, size: data.len(), folder: data.is_dir() })
+        Some(entry(name, &data))
     }
     fn list(&mut self, folder: &str, each: &mut dyn FnMut(Entry) -> bool) -> bool {
         let Ok(items) = fs::read_dir(self.at(folder)) else { return false };
         for item in items.flatten() {
             let Ok(data) = item.metadata() else { continue };
             let name = item.file_name().to_string_lossy().into_owned();
-            if !name.starts_with('.') && !each(Entry { name, size: data.len(), folder: data.is_dir() }) {
+            if !each(entry(name, &data)) {
                 break;
             }
         }
@@ -74,9 +133,11 @@ impl Host for Folder {
     fn rename(&mut self, from: &str, to: &str) -> bool {
         fs::rename(self.at(from), self.at(to)).is_ok()
     }
-    fn remove(&mut self, path: &str) -> bool {
-        let path = self.at(path);
-        if path.is_dir() { fs::remove_dir_all(path).is_ok() } else { fs::remove_file(path).is_ok() }
+    fn remove_folder(&mut self, path: &str) -> bool {
+        fs::remove_dir(self.at(path)).is_ok()
+    }
+    fn replace_file(&mut self, part: &str, path: &str) -> bool {
+        self.rename(part, path)
     }
     fn open(&mut self, path: &str) -> bool {
         self.file = File::open(self.at(path)).ok();
@@ -95,7 +156,53 @@ impl Host for Folder {
     fn close(&mut self) -> bool {
         self.file.take().is_some()
     }
-    fn finish_upload(&mut self, part: &str, path: &str) -> bool {
-        self.rename(part, path)
+}
+
+/// What is kept about a book is in the hidden folder, under its path with other separators.
+fn kept(kind: &str, path: &str) -> Option<String> {
+    path.ends_with(".epub").then(|| format!("/.crosspoint/{kind}{}", path.replace('/', "_")))
+}
+
+fn entry(name: String, data: &fs::Metadata) -> Entry {
+    Entry { hidden: name.starts_with('.'), name, size: data.len(), folder: data.is_dir() }
+}
+
+impl BookFiles for Folder {
+    fn is_book(&mut self, path: &str) -> bool {
+        path.ends_with(".epub")
     }
+    fn cache_of(&mut self, path: &str) -> Option<String> {
+        kept("cache", path)
+    }
+    fn new_cache_of(&mut self, path: &str) -> Option<String> {
+        kept("cache", path)
+    }
+    fn bookmarks_of(&mut self, path: &str) -> Option<String> {
+        kept("bookmarks", path)
+    }
+    fn rename_with_clippings(&mut self, from: &str, to: &str) -> bool {
+        self.rename(from, to)
+    }
+    fn remove_file(&mut self, path: &str) -> bool {
+        self.forget_cache(path);
+        fs::remove_file(self.at(path)).is_ok()
+    }
+    fn forget_cache(&mut self, path: &str) {
+        if let Some(cache) = kept("cache", path) {
+            let _ = fs::remove_dir_all(self.at(&cache));
+        }
+    }
+    fn recent_book_moved(&mut self, from: &str, to: &str, _: &str, _: &str) {
+        for book in self.recent.iter_mut().filter(|book| *book == from) {
+            *book = to.into();
+        }
+    }
+    fn last_book(&mut self) -> String {
+        self.last_book.clone()
+    }
+    fn set_last_book(&mut self, path: &str) {
+        self.last_book = path.into();
+    }
+    fn sleep_image_changed(&mut self, _: &str) {}
+    fn library_changed(&mut self) {}
 }

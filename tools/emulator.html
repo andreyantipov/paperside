@@ -4,12 +4,40 @@
   <meta name="viewport" content="width=device-width" />
   <title>BOOX Picco</title>
   <style>
-    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 16px; background: #1c1c1e; font: 15px system-ui; }
-    img { display: block; box-sizing: border-box; height: min(824px, 100dvh - 92px); aspect-ratio: 504 / 824;
-      border: 12px solid #d9d5cb; border-radius: 16px; background: #eee; touch-action: none; user-select: none; }
-    button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; color: #fff; background: #3a3a3c; font: inherit; }
-    button:active { background: #545456; }
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #1c1c1e;
+      font: 15px system-ui;
+    }
+    img {
+      display: block;
+      box-sizing: border-box;
+      height: min(824px, 100dvh - 92px);
+      aspect-ratio: 504 / 824;
+      border: 12px solid #d9d5cb;
+      border-radius: 16px;
+      background: #eee;
+      touch-action: none;
+      user-select: none;
+    }
+    button {
+      height: 44px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 22px;
+      color: #fff;
+      background: #3a3a3c;
+      font: inherit;
+    }
+    button:active {
+      background: #545456;
+    }
   </style>
   <img id="screen" alt="The screen of Picco" draggable="false" />
   <div>
@@ -27,7 +55,10 @@
       const box = screen.getBoundingClientRect()
       const at = (value, size, pixels) =>
         Math.max(0, Math.min(pixels - 1, Math.round(((value - screen.clientLeft) * pixels) / size)))
-      return [at(event.clientX - box.left, screen.clientWidth, 480), at(event.clientY - box.top, screen.clientHeight, 800)]
+      return [
+        at(event.clientX - box.left, screen.clientWidth, 480),
+        at(event.clientY - box.top, screen.clientHeight, 800)
+      ]
     }
     let from
     screen.onpointerdown = (event) => {
@@ -42,7 +73,9 @@
 
     let shown
     while (true) {
-      const latest = await fetch("/latest").then((reply) => reply.text()).catch(() => "")
+      const latest = await fetch("/latest")
+        .then((reply) => reply.text())
+        .catch(() => "")
       if (latest && latest !== shown) screen.src = shown = latest
       await new Promise((resolve) => setTimeout(resolve, 100))
     }

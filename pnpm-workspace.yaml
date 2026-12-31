@@ -1,0 +1,7 @@
+packages:
+  - src/packages/apps/*
+  - src/packages/libs/*
+
+# It comes built for a Mac and for Linux.
+allowBuilds:
+  "@parcel/watcher": false

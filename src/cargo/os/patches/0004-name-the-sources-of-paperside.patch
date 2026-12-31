@@ -1,0 +1,36 @@
+--- a/scripts/build_release_license.py
++++ b/scripts/build_release_license.py
+@@ -55,24 +55,20 @@
+ 
+ 
+ def build_license(environment: str, repository: str, packages_dir: Path) -> str:
+-    revision = git("rev-parse", "HEAD")
+-    sdk_revision = git("rev-parse", "HEAD:freeink-sdk")
+-    if git("-C", "freeink-sdk", "rev-parse", "HEAD") != sdk_revision:
+-        raise ValueError("The SDK checkout differs from the recorded source revision.")
++    revision = os.environ["PAPERSIDE_REVISION"]
++    crosspoint = os.environ["CROSSPOINT_REVISION"]
+     source_url = f"https://github.com/{repository}"
+     text = (
+-        "CrossPoint Reader firmware licenses\n\n"
+-        "Original CrossPoint code uses MIT, except where a file states other terms.\n"
++        "Paperside firmware licenses\n\n"
++        "Original Paperside and CrossPoint code uses MIT, except where a file states other terms.\n"
+         "Third-party code and assets keep their own licenses.\n"
+         "The combined firmware executable uses GPLv3 because it includes wolfSSL.\n\n"
+-        f"Firmware source revision: {revision}\n"
++        f"Firmware source and patches: {source_url}/tree/{revision}\n"
+         f"Notice collection environment: {environment}\n"
+-        f"Source archive: {source_url}/archive/{revision}.tar.gz\n"
+-        f"Source and patches: {source_url}/tree/{revision}\n"
+-        f"SDK source: https://github.com/Free-Ink/freeink-sdk/tree/{sdk_revision}\n"
+-        f"Build instructions: {source_url}/blob/{revision}/licenses/README.md\n\n"
+-        "GitHub's source archive omits SDK contents and downloaded libraries.\n"
+-        "Use the SDK revision and library source packages listed in this file.\n"
++        f"CrossPoint source: https://github.com/crosspoint-reader/crosspoint-reader/tree/{crosspoint}\n"
++        "FreeInk SDK source: the submodule freeink-sdk of that CrossPoint revision\n"
++        f"Build instructions: {source_url}/blob/{revision}/README.md\n\n"
++        "Use the library source packages listed in this file.\n"
+         "platformio.ini selects the platform, flags, and dependency patch scripts.\n"
+     )
+     text += section("CrossPoint MIT license", (PROJECT_DIR / "LICENSE").read_text())

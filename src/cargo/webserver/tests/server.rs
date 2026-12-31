@@ -11,7 +11,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::{env, fs, process};
 
-use paperside_webserver::{Document, Server};
+use paperside_webserver::{Server, Value};
 use support::Folder;
 
 struct Reader {
@@ -92,19 +92,19 @@ fn keeps_a_book_from_upload_to_deletion() {
     let reader = Reader::start();
     let book: Vec<u8> = (0..100_000_u32).map(|n| (n % 251) as u8).collect();
     assert_eq!(reader.ask("POST", "/api/folder?path=/Books", b"").0, 200);
-    assert_eq!(reader.ask("PUT", "/api/file?path=/Books/%D0%AF.epub", &book).0, 200);
-    assert_eq!(fs::read(reader.root.join("Books/Я.epub")).unwrap(), book);
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Books/%C3%89t%C3%A9.epub", &book).0, 200);
+    assert_eq!(fs::read(reader.root.join("Books/Été.epub")).unwrap(), book);
     let (_, list) = reader.ask("GET", "/api/files?path=/Books", b"");
-    assert!(list.contains(r#"[{"name":"Я.epub","size":100000,"folder":false}]"#), "{list}");
+    assert!(list.contains(r#"[{"name":"Été.epub","size":100000,"folder":false}]"#), "{list}");
 
     let mut stream = reader.connect();
-    stream.write_all(b"GET /api/file?path=/Books/%D0%AF.epub HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    stream.write_all(b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
     let mut reply = Vec::new();
     stream.read_to_end(&mut reply).unwrap();
     assert!(reply.ends_with(&book));
 
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Books", b"").0, 409);
-    assert_eq!(reader.ask("POST", "/api/move?from=/Books/%D0%AF.epub&to=/b.epub", b"").0, 200);
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books/%C3%89t%C3%A9.epub&to=/b.epub", b"").0, 200);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/b.epub", b"").0, 200);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Books", b"").0, 200);
     assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
@@ -123,6 +123,114 @@ fn renames_and_deletes_a_folder_with_its_books() {
     assert_eq!(reader.ask("DELETE", "/api/file?path=/&all=1", b"").0, 400);
     assert_eq!(reader.ask("DELETE", "/api/file?path=/Library&all=1", b"").0, 200);
     assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
+fn what_is_kept_about_a_book_follows_it() {
+    let reader = Reader::start();
+    let at = |path: &str| reader.root.join(path);
+    fs::create_dir_all(at("Books")).unwrap();
+    for book in ["a", "b"] {
+        fs::write(at(&format!("Books/{book}.epub")), book).unwrap();
+        fs::create_dir_all(at(&format!(".crosspoint/cache_Books_{book}.epub"))).unwrap();
+        fs::write(at(&format!(".crosspoint/cache_Books_{book}.epub/progress")), book).unwrap();
+        fs::write(at(&format!(".crosspoint/bookmarks_Books_{book}.epub")), book).unwrap();
+    }
+    // Something of another book is already where that of the second one would go.
+    fs::write(at(".crosspoint/bookmarks_New_b.epub"), "other").unwrap();
+    {
+        let mut host = reader.host.lock().unwrap();
+        host.recent = vec!["/Books/b.epub".into(), "/c.epub".into()];
+        host.last_book = "/Books/a.epub".into();
+    }
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/New", b"").0, 200);
+    let read = |path: &str| fs::read_to_string(at(path)).unwrap();
+    assert_eq!(read(".crosspoint/cache_New_a.epub/progress"), "a");
+    assert_eq!(read(".crosspoint/cache_New_b.epub/progress"), "b");
+    assert_eq!(read(".crosspoint/bookmarks_New_a.epub"), "a");
+    assert_eq!(read(".crosspoint/bookmarks_New_b.epub"), "other");
+    {
+        let host = reader.host.lock().unwrap();
+        assert_eq!(host.recent, ["/New/b.epub", "/c.epub"]);
+        assert_eq!(host.last_book, "/New/a.epub");
+    }
+
+    // A new file under the same name is another book.
+    assert_eq!(reader.ask("PUT", "/api/file?path=/New/a.epub&replace=1", b"new").0, 200);
+    assert!(!at(".crosspoint/cache_New_a.epub").exists());
+}
+
+#[test]
+fn deletes_a_folder_with_many_files_in_it() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Books/Old/Older")).unwrap();
+    for n in 0..100 {
+        fs::write(reader.root.join(format!("Books/Old/{n}.epub")), "book").unwrap();
+    }
+    fs::write(reader.root.join("Books/Old/Older/.hidden"), "x").unwrap();
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Books&all=1", b"").0, 200);
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
+fn changes_only_what_a_setting_can_be() {
+    let reader = Reader::start();
+    let (_, list) = reader.ask("GET", "/api/settings", b"");
+    for part in [
+        r#""key":"fontSize""#,
+        r#""options":["Small","Medium","Large"]"#,
+        r#""type":"value""#,
+        r#""max":40"#,
+        r#""value":"Ann""#,
+    ] {
+        assert!(list.contains(part), "{part} in {list}");
+    }
+    let change = |body: &str| reader.ask("POST", "/api/settings", body.as_bytes());
+    for body in [r#"{"fontSize":2,"margin":40}"#, r#"{"owner":"Eightlet"}"#, r#"{"nightMode":1}"#] {
+        assert_eq!(change(body).0, 200, "{body}");
+    }
+    for (body, message) in [
+        (r#"{"fontSize":3}"#, "Font size: this value cannot be used"),
+        (r#"{"margin":-1}"#, "Margin: this value cannot be used"),
+        (r#"{"margin":"5"}"#, "Margin: this value cannot be used"),
+        (r#"{"nightMode":true}"#, "Night mode: this value cannot be used"),
+        (r#"{"owner":"Nine char"}"#, "Owner: this value cannot be used"),
+        (r#"{"unknown":1}"#, "There is no such setting"),
+        ("[1]", "Bad request"),
+        ("{", "Bad request"),
+    ] {
+        let (status, reply) = change(body);
+        assert_eq!(status, 400, "{body}");
+        assert!(reply.contains(message), "{body}: {reply}");
+    }
+    let values: Vec<_> = reader.host.lock().unwrap().settings.iter().map(|setting| setting.value.clone()).collect();
+    assert!(matches!(
+        &values[..],
+        [Value::Toggle(1), Value::Choice { value: 2, .. }, Value::Number { value: 40, .. }, Value::Text { value, .. }]
+            if value == "Eightlet"
+    ));
+}
+
+#[test]
+fn keeps_networks_and_catalogs_and_never_shows_a_password() {
+    let reader = Reader::start();
+    let ask = |method: &str, target: &str, body: &str| reader.ask(method, target, body.as_bytes());
+    assert_eq!(ask("POST", "/api/wifi", r#"{"ssid":"Caf\u00e9","password":"secret"}"#).0, 200);
+    assert_eq!(ask("POST", "/api/wifi", r#"{"password":"secret"}"#).0, 400);
+    let (_, list) = ask("GET", "/api/wifi", "");
+    assert!(list.contains("Café") && !list.contains("secret"), "{list}");
+    assert_eq!(ask("DELETE", "/api/wifi", r#"{"index":0}"#).0, 200);
+    for body in [r#"{"index":1}"#, r#"{"index":-1}"#, "{}"] {
+        assert_eq!(ask("DELETE", "/api/wifi", body).0, 400, "{body}");
+    }
+    assert_eq!(reader.host.lock().unwrap().networks[0].ssid, "Café");
+
+    assert_eq!(ask("POST", "/api/catalogs", r#"{"name":"Mine"}"#).0, 400);
+    assert_eq!(ask("POST", "/api/catalogs", r#"{"url":"http://a.example","password":"secret"}"#).0, 200);
+    let (_, list) = ask("GET", "/api/catalogs", "");
+    assert!(list.contains(r#""hasPassword":true"#) && !list.contains("secret"), "{list}");
+    assert_eq!(ask("DELETE", "/api/catalogs", r#"{"index":1}"#).0, 200);
+    assert_eq!(ask("DELETE", "/api/settings", r#"{"index":1}"#).0, 400);
 }
 
 #[test]
@@ -168,6 +276,7 @@ fn guards_system_files_and_odd_paths() {
 #[test]
 fn ignores_other_sites() {
     let reader = Reader::start();
+    let night_mode = || reader.host.lock().unwrap().settings[0].value.clone();
     let from = |host: &str, origin: &str| {
         let body = r#"{"nightMode":1}"#;
         let length = body.len();
@@ -178,9 +287,9 @@ fn ignores_other_sites() {
     };
     assert_eq!(from("192.168.4.1", "http://evil.example"), 403);
     assert_eq!(from("evil.example", "http://evil.example"), 421);
-    assert!(reader.host.lock().unwrap().changes.is_empty());
+    assert_eq!(night_mode(), Value::Toggle(0));
     assert_eq!(from("192.168.4.1", "http://192.168.4.1"), 200);
-    assert_eq!(reader.host.lock().unwrap().changes, [(Document::Settings, r#"{"nightMode":1}"#.into())]);
+    assert_eq!(night_mode(), Value::Toggle(1));
 }
 
 #[test]

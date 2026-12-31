@@ -1,0 +1,5 @@
+id: styles-live-in-style-files
+valid:
+  - "import { buttonStyle } from \"./Button.style.ts\""
+invalid:
+  - "import { css } from \"@ui/styled-system/css\""

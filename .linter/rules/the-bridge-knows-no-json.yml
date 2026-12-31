@@ -1,0 +1,10 @@
+id: the-bridge-knows-no-json
+language: Cpp
+severity: error
+message: "JSON is read and written in Rust; the bridge passes plain values"
+note: "The bridge is a service of the firmware. What the app asks for and gets is decided, and tested, in `src/cargo/webserver`."
+files: ["src/cargo/os/bridge/**"]
+rule:
+  any:
+    - { kind: preproc_include, regex: "ArduinoJson" }
+    - { kind: type_identifier, regex: "^Json(Document|Object|Array|Variant)" }

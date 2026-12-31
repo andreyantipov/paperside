@@ -16,7 +16,7 @@ const library = {
 const books = `${cache}/books`
 export const card = `${cache}/card.img`
 
-const download = Effect.fn("download")(function*(name: string, number: number) {
+const download = Effect.fn("download")(function* (name: string, number: number) {
   const files = yield* FileSystem.FileSystem
   const path = `${books}/${name}`
   if (yield* files.exists(path)) return
@@ -30,7 +30,7 @@ const download = Effect.fn("download")(function*(name: string, number: number) {
   yield* files.writeFile(path, book)
 })
 
-export const makeCard = Effect.gen(function*() {
+export const makeCard = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   if (yield* files.exists(card)) return
   yield* Effect.forEach(Object.entries(library), ([name, number]) => download(name, number), { concurrency: 2 })

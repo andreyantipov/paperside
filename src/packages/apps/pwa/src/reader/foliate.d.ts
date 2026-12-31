@@ -1,15 +1,15 @@
 /** The parts of foliate-js that the reader uses. The library has no types of its own. */
 declare module "foliate-js/epub.js" {
-  export interface TocItem {
+  export type TocItem = {
     readonly label: string
     readonly href: string | null
     readonly subitems?: ReadonlyArray<TocItem> | null
   }
-  export interface Target {
+  export type Target = {
     readonly index: number
     readonly anchor?: number | ((document: Document) => number | Element | null)
   }
-  export interface Section {
+  export type Section = {
     readonly id: string
     readonly size: number
     readonly linear: string | null

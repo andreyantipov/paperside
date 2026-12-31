@@ -1,0 +1,6 @@
+id: libs-know-no-app
+valid:
+  - "import { Button } from \"@ui/actions/Button/Button.tsx\""
+invalid:
+  - "import { picco } from \"@pwa/picco/picco.ts\""
+  - "import { root } from \"@root/tools/project.ts\""

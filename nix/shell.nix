@@ -3,16 +3,20 @@
   lib,
   stdenv,
   mkShell,
+  ast-grep,
   buildFHSEnv,
   writeShellScript,
-  bun,
-  chromium,
   cmake,
   eink-qemu,
   expat,
   git,
   llvmPackages_22,
   ninja,
+  nodejs_26,
+  oxfmt,
+  oxlint,
+  playwright-driver,
+  pnpm,
   python313,
   rsync,
   rust-esp,
@@ -37,17 +41,28 @@ let
 in
 mkShell {
   packages = [
-    bun
+    ast-grep
     cmake
     eink-qemu
     git
     llvmPackages_22.clang-tools
     ninja
+    nodejs_26
+    oxfmt
+    oxlint
+    pnpm
     rsync
     rust-esp
     uv
   ];
   env = {
+    # `playwright-core` in package.json has to be of the same version.
+    PLAYWRIGHT_BROWSERS_PATH = playwright-driver.selectBrowsers {
+      withChromium = false;
+      withChromiumHeadlessShell = false;
+      withFirefox = false;
+      withFfmpeg = false;
+    };
     PAPERSIDE_PYTHON = if stdenv.hostPlatform.isLinux then "/usr/bin/python3" else lib.getExe python313;
     PAPERSIDE_CC = "${llvmPackages_22.clang}/bin/clang";
     PAPERSIDE_CXX = "${llvmPackages_22.clang}/bin/clang++";
@@ -57,7 +72,6 @@ mkShell {
   }
   // lib.optionalAttrs stdenv.hostPlatform.isLinux {
     PAPERSIDE_SANDBOX = lib.getExe sandbox;
-    PAPERSIDE_CHROMIUM = lib.getExe chromium;
   };
   shellHook = ''
     export PATH="$PWD/node_modules/.bin:$PATH"

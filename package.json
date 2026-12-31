@@ -1,26 +1,32 @@
 {
   "name": "paperside",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#package": "./package.json"
+  },
   "scripts": {
-    "app": "bun tools/main.ts app",
-    "build": "bun tools/main.ts build",
-    "ui": "bun run --cwd src/packages/libs/ui dev",
-    "emulator": "bun tools/main.ts emulator",
-    "check": "bun tools/main.ts check",
-    "grid": "bun tools/main.ts grid",
-    "test": "bun tools/main.ts test",
-    "test:all": "bun tools/main.ts test --all"
+    "app": "node tools/main.ts app",
+    "build": "node tools/main.ts build",
+    "ui": "pnpm --filter @paperside/ui dev",
+    "emulator": "node tools/main.ts emulator",
+    "check": "node tools/main.ts check",
+    "release": "node tools/main.ts release",
+    "lint": "node tools/main.ts lint",
+    "fix": "node tools/main.ts fix",
+    "grid": "node tools/main.ts grid",
+    "test": "node tools/main.ts test",
+    "test:all": "node tools/main.ts test --all"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.2.3",
-    "@types/bun": "1.5.0",
+    "@effect/platform-node": "4.2.3",
+    "@paperside/tokens": "workspace:*",
+    "@types/node": "26.6.12",
     "effect": "4.2.3",
     "fflate": "0.8.4",
+    "playwright-core": "1.65.2",
     "typescript": "7.1.2"
   },
-  "workspaces": [
-    "src/packages/apps/*",
-    "src/packages/libs/*"
-  ]
+  "packageManager": "pnpm@12.9.0"
 }

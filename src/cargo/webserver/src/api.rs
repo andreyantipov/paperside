@@ -4,8 +4,9 @@ use std::io;
 use std::net::{Ipv4Addr, TcpStream};
 
 use crate::assets::ASSETS;
+use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
-use crate::{Document, Host, path};
+use crate::{Host, files, path};
 
 const JSON: &str = "application/json";
 const MAX_JSON: u64 = 16 * 1024;
@@ -102,17 +103,7 @@ fn document(address: &str) -> Option<Document> {
 }
 
 fn quote(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' | '\\' => out.extend(['\\', c]),
-            c if c < ' ' => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+    serde_json::Value::from(text).to_string()
 }
 
 fn reply_error(connection: &mut Connection, status: &str, message: &str, host: &mut dyn Host) -> io::Result<()> {
@@ -120,17 +111,8 @@ fn reply_error(connection: &mut Connection, status: &str, message: &str, host: &
 }
 
 fn read_document(document: Document, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-    // The host writes while it is borrowed, so its pieces are collected first.
-    let mut json = Vec::new();
-    let complete = host.read_document(document, &mut |bytes| {
-        json.extend_from_slice(bytes);
-        true
-    });
-    if complete {
-        connection.reply("200 OK", JSON, &json, host)
-    } else {
-        reply_error(connection, FAILED, "The reader is out of memory", host)
-    }
+    let json = documents::read(document, host).to_string();
+    connection.reply("200 OK", JSON, json.as_bytes(), host)
 }
 
 fn change(
@@ -146,9 +128,9 @@ fn change(
     let mut json = vec![0; length as usize];
     connection.read_body(&mut json, host).map_err(|_| (BAD, "The connection was lost".into()))?;
     let result = if request.method == "DELETE" {
-        host.delete_from_document(document, &json)
+        documents::delete(document, &json, host)
     } else {
-        host.update_document(document, &json)
+        documents::update(document, &json, host)
     };
     result.map_err(|message| (BAD, message))
 }
@@ -178,7 +160,9 @@ fn list(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> 
     };
     let mut entries = Vec::new();
     let found = host.list(&folder, &mut |entry| {
-        entries.push(entry);
+        if !entry.hidden {
+            entries.push(entry);
+        }
         true
     });
     if !found {
@@ -264,7 +248,7 @@ fn upload(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
     let closed = host.close();
     let result = match received {
         Ok(()) if !closed => fail(FAILED, "The card could not be written"),
-        Ok(()) if host.finish_upload(&part, &path) => return Ok(()),
+        Ok(()) if files::finish_upload(&part, &path, host) => return Ok(()),
         Ok(()) => fail(FAILED, "The file could not be saved"),
         Err(failure) => Err(failure),
     };
@@ -272,7 +256,7 @@ fn upload(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
     if received_only_copy(&result, &path, host) {
         return fail(FAILED, "The file is saved with .part at the end of its name");
     }
-    host.remove(&part);
+    files::remove(&part, host);
     result
 }
 
@@ -300,7 +284,7 @@ fn remove(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
         Some(entry) if entry.folder && request.query("all") != Some("1") && !is_empty(&path, host) => {
             fail(CONFLICT, "This folder is not empty")
         }
-        Some(_) if host.remove(&path) => Ok(()),
+        Some(_) if files::remove(&path, host) => Ok(()),
         Some(entry) if entry.folder => fail(FAILED, "The folder could not be deleted completely"),
         Some(_) => fail(FAILED, "The file could not be deleted"),
     }
@@ -308,9 +292,9 @@ fn remove(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
 
 fn is_empty(folder: &str, host: &mut dyn Host) -> bool {
     let mut empty = true;
-    host.list(folder, &mut |_| {
-        empty = false;
-        false
+    host.list(folder, &mut |entry| {
+        empty = entry.hidden;
+        empty
     }) && empty
 }
 
@@ -334,5 +318,5 @@ fn rename(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
     if host.find(&to).is_some() {
         return fail(CONFLICT, "This name is taken");
     }
-    if host.rename(&from, &to) { Ok(()) } else { fail(FAILED, "It could not be renamed") }
+    if files::rename(&from, &to, host) { Ok(()) } else { fail(FAILED, "It could not be renamed") }
 }

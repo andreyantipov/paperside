@@ -24,8 +24,7 @@ mod tests {
 
     #[test]
     fn accepts_ordinary_paths() {
-        for path in ["/", "/book.epub", "/Книги/Мастер и Маргарита.epub", "/a/b/c.txt", "/.hidden"]
-        {
+        for path in ["/", "/book.epub", "/Été/L’Étranger.epub", "/a/b/c.txt", "/.hidden"] {
             assert_eq!(clean(path), Some(path));
         }
     }

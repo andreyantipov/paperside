@@ -1,0 +1,7 @@
+id: props-are-read-in-place
+valid:
+  - "function Tile(props: { color: string }) { return props.color }"
+  - "const at = ({ name }: Entry) => name"
+invalid:
+  - "function Tile({ color }: { color: string }) { return color }"
+  - "const Tile = ({ color }: { color: string }) => color"

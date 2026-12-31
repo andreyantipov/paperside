@@ -1,9 +1,13 @@
 /** Opens every screen of the iPhone app in a browser and finds what is wrong with its grid. */
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-import { Effect, FileSystem, Schedule, Schema } from "effect"
+import { createServer } from "node:http"
+import { NodeHttpServer } from "@effect/platform-node"
+import { Effect, FileSystem, Layer, Schedule, Schema } from "effect"
+import { HttpRouter, HttpStaticServer } from "effect/http"
 import { strToU8, zipSync } from "fflate"
-import tokens from "../src/packages/libs/tokens/tokens.json"
+import { webkit, type Page } from "playwright-core"
+import tokens from "@paperside/tokens" with { type: "json" }
 import { cache, root, run } from "./project.ts"
 
 class BadGrid extends Schema.TaggedError<BadGrid>()("BadGrid", { problems: Schema.Array(Schema.String) }) {
@@ -31,7 +35,7 @@ function audit(unit: number, finger: number) {
   /** What floats above the page has a grid of its own. */
   const layer = (element: Element) =>
     [element, ...parents(element)].find((at) => at === open || /fixed|sticky/.test(getComputedStyle(at).position)) ??
-      document.body
+    document.body
   const scrolls = (element: Element) =>
     parents(element).some((at) => at !== document.body && getComputedStyle(at).overflowX !== "visible")
   /** Scrolled out of sight, like the button behind a row that is pulled to the left. */
@@ -39,8 +43,11 @@ function audit(unit: number, finger: number) {
     const box = element.getBoundingClientRect()
     return parents(element).some((at) => {
       const window = at.getBoundingClientRect()
-      return at !== document.body && getComputedStyle(at).overflowX !== "visible" &&
+      return (
+        at !== document.body &&
+        getComputedStyle(at).overflowX !== "visible" &&
         (box.left > window.right - 1 || box.right < window.left + 1)
+      )
     })
   }
   const overlap = (one: DOMRect, other: DOMRect) =>
@@ -59,9 +66,11 @@ function audit(unit: number, finger: number) {
     if (cut && element.scrollWidth > element.clientWidth + 1) problems.add(`${name(element)} is cut off`)
   }
 
-  const controls = "a[href], button, input, select, textarea, [role=button], [role=switch], [role=radio], [role=menuitem]"
-  const targets = [...new Set(all.filter((at) => at.matches(controls)).map((at) => at.closest("label") ?? at))]
-    .filter((at) => !aside(at))
+  const controls =
+    "a[href], button, input, select, textarea, [role=button], [role=switch], [role=radio], [role=menuitem]"
+  const targets = [...new Set(all.filter((at) => at.matches(controls)).map((at) => at.closest("label") ?? at))].filter(
+    (at) => !aside(at)
+  )
   targets.forEach((one, at) => {
     const box = one.getBoundingClientRect()
     if (Math.min(box.width, box.height) < finger - 0.5) problems.add(`${name(one)} is too small for a finger`)
@@ -73,8 +82,10 @@ function audit(unit: number, finger: number) {
 
   // Only the window in front has a focus, so its styles are given to an attribute.
   const focused = document.createElement("style")
-  focused.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
-    .map((rule) => rule.cssText.replaceAll(":focus-visible", "[data-focused]")).join("\n")
+  focused.textContent = [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules])
+    .map((rule) => rule.cssText.replaceAll(":focus-visible", "[data-focused]"))
+    .join("\n")
   document.head.append(focused)
   for (const element of targets) {
     element.setAttribute("data-focused", "")
@@ -83,9 +94,15 @@ function audit(unit: number, finger: number) {
     const box = element.getBoundingClientRect()
     const cut = parents(element).some((at) => {
       const window = at.getBoundingClientRect()
-      return at !== document.body && at !== document.documentElement && getComputedStyle(at).overflowX !== "visible" &&
-        (box.left - ring < window.left - 0.5 || box.right + ring > window.right + 0.5 ||
-          box.top - ring < window.top - 0.5 || box.bottom + ring > window.bottom + 0.5)
+      return (
+        at !== document.body &&
+        at !== document.documentElement &&
+        getComputedStyle(at).overflowX !== "visible" &&
+        (box.left - ring < window.left - 0.5 ||
+          box.right + ring > window.right + 0.5 ||
+          box.top - ring < window.top - 0.5 ||
+          box.bottom + ring > window.bottom + 0.5)
+      )
     })
     if (ring > 0 && cut) problems.add(`the line around ${name(element)} is cut off when the keyboard is on it`)
     element.removeAttribute("data-focused")
@@ -93,11 +110,13 @@ function audit(unit: number, finger: number) {
   focused.remove()
 
   const texts = all.flatMap((element) =>
-    [...element.childNodes].filter((node) => node instanceof Text && node.data.trim() !== "").flatMap((node) => {
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      return [...range.getClientRects()].map((box) => ({ element, box }))
-    })
+    [...element.childNodes]
+      .filter((node) => node instanceof Text && node.data.trim() !== "")
+      .flatMap((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return [...range.getClientRects()].map((box) => ({ element, box }))
+      })
   )
   texts.forEach((one, at) => {
     for (const other of texts.slice(at + 1)) {
@@ -118,15 +137,17 @@ function audit(unit: number, finger: number) {
         const style = getComputedStyle(at)
         const row = /flex/.test(style.display) && !/column/.test(style.flexDirection)
         const column = /flex/.test(style.display) && !row
-        return (/grid/.test(style.display) && /center/.test(style.justifyItems)) ||
-          (row && /center/.test(style.justifyContent)) || (column && /center/.test(style.alignItems))
+        return (
+          (/grid/.test(style.display) && /center/.test(style.justifyItems)) ||
+          (row && /center/.test(style.justifyContent)) ||
+          (column && /center/.test(style.alignItems))
+        )
       })
     }
     const check = (element: Element, box: DOMRect, solid: boolean) => {
       if (free(element, solid)) return
-      const place = layer(element) === document.body
-        ? new DOMRect(0, 0, innerWidth, 0)
-        : layer(element).getBoundingClientRect()
+      const place =
+        layer(element) === document.body ? new DOMRect(0, 0, innerWidth, 0) : layer(element).getBoundingClientRect()
       if (aside(element)) return
       const middle = place.left + place.width / 2
       // A small one in the middle, like the grip of a sheet.
@@ -134,11 +155,14 @@ function audit(unit: number, finger: number) {
       const ends = getComputedStyle(element).textAlign === "end"
       const sides = [
         ...(box.left < middle && !ends ? [["left", box.left - place.left] as const] : []),
-        ...(box.right > middle && (solid || ends || box.left > middle) ? [["right", place.right - box.right] as const] : [])
+        ...(box.right > middle && (solid || ends || box.left > middle)
+          ? [["right", place.right - box.right] as const]
+          : [])
       ]
       for (const [side, distance] of sides) {
         const off = Math.abs(distance - Math.round(distance / unit) * unit)
-        if (off > 0.6) problems.add(`${name(element)} is ${distance.toFixed(1)} from the ${side}, off the grid of ${unit}`)
+        if (off > 0.6)
+          problems.add(`${name(element)} is ${distance.toFixed(1)} from the ${side}, off the grid of ${unit}`)
       }
     }
     for (const { element, box } of texts) check(element, box, false)
@@ -163,48 +187,37 @@ const PHONES = [
 ]
 
 const press = (title: string) =>
-  `[...document.querySelectorAll("button, [role=button]")].find((at) => (at.getAttribute("aria-label") ?? at.textContent).trim() === ${
-    JSON.stringify(title)
-  })`
+  `[...document.querySelectorAll("button, [role=button]")].find((at) => (at.getAttribute("aria-label") ?? at.textContent).trim() === ${JSON.stringify(
+    title
+  )})`
 
 const settled = `Promise.all(document.getAnimations()
   .filter((at) => at.effect.getComputedTiming().iterations !== Infinity)
   .map((at) => at.finished.catch(() => {})))`
 
-const chromium = process.env.PAPERSIDE_CHROMIUM
+/** The engine of the iPhone. The flake brings it, for a Mac and for Linux. */
+const browser = Effect.acquireRelease(
+  Effect.tryPromise(() => webkit.launch()),
+  (opened) => Effect.promise(() => opened.close())
+)
 
-const openView = (width: number) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      new Bun.WebView({
-        width,
-        height: 874,
-        // WebKit, as on the iPhone, is only on a Mac. The flake brings Chromium for Linux,
-        // where a scroll bar takes room from the page, unlike on the iPhone.
-        backend: chromium === undefined
-          ? "webkit"
-          : { type: "chrome", path: chromium, argv: ["--no-sandbox", "--hide-scrollbars"] }
-      })
-    ),
-    (view) => Effect.sync(() => view.close())
-  )
-
-const examine = Effect.fn("examine")(function*(view: Bun.WebView, url: string, button?: string, text = 17) {
+const examine = Effect.fn("examine")(function* (page: Page, url: string, button?: string, text = 17) {
   return yield* Effect.tryPromise(async () => {
-    await view.navigate("about:blank")
-    await view.navigate(url)
-    if (text !== 17) await view.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
+    await page.goto("about:blank")
+    await page.goto(url)
+    if (text !== 17) await page.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
     // The app asks the server for what it shows.
     const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""${
       button === undefined ? "" : ` && ${press(button)} !== undefined`
     }`
-    for (let i = 0; i < 100 && !(await view.evaluate(ready)); i++) await Bun.sleep(20)
+    // `waitForFunction` breaks the policy of the app, which forbids to run text.
+    for (let i = 0; i < 100 && !(await page.evaluate(ready)); i++) await page.waitForTimeout(20)
     if (button !== undefined) {
-      await view.evaluate(`void ${press(button)}.click()`)
-      await Bun.sleep(100)
+      await page.evaluate(`void ${press(button)}.click()`)
+      await page.waitForTimeout(100)
     }
-    await view.evaluate(settled)
-    return await view.evaluate<Array<string>>(`(${audit})(${text === 17 ? tokens.spacing.xs : 0}, ${FINGER})`)
+    await page.evaluate(settled)
+    return await page.evaluate<Array<string>>(`(${audit})(${text === 17 ? tokens.spacing.xs : 0}, ${FINGER})`)
   })
 })
 
@@ -221,7 +234,8 @@ const faults = ["off the grid", "too small", "overlap", "over the edge", "cut of
 
 /** The smallest book that opens, with these chapters. */
 const epub = (chapters: ReadonlyArray<string>) => {
-  const html = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
+  const html = (body: string) =>
+    `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
   const files = {
     "META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
       <rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
@@ -230,16 +244,20 @@ const epub = (chapters: ReadonlyArray<string>) => {
       <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
       <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
       </manifest><spine><itemref idref="text"/></spine></package>`,
-    "nav.xhtml": html(`<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol>${
-      chapters.map((title, at) => `<li><a href="text.xhtml#c${at}">${title}</a></li>`).join("")
-    }</ol></nav>`),
-    "text.xhtml": html(chapters.map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`).join(""))
+    "nav.xhtml": html(
+      `<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol>${chapters
+        .map((title, at) => `<li><a href="text.xhtml#c${at}">${title}</a></li>`)
+        .join("")}</ol></nav>`
+    ),
+    "text.xhtml": html(
+      chapters.map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`).join("")
+    )
   }
   return zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])))
 }
 
 /** A card with names that are hard to fit. */
-const makeCard = Effect.gen(function*() {
+const makeCard = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const card = `${cache}/grid/card`
   const long = "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner"
@@ -253,35 +271,34 @@ const makeCard = Effect.gen(function*() {
 
 const port = 8140
 
-export const testGrid = Effect.gen(function*() {
+export const testGrid = Effect.gen(function* () {
   const { card, long } = yield* makeCard
   const gallery = `${cache}/grid/gallery`
   const example = ["-p", "paperside-webserver", "--example", "app"]
-  yield* Effect.all([
-    run("bunx", ["vite", "build", "--outDir", gallery, "--emptyOutDir", "--logLevel", "warn"], {
-      cwd: `${root}/src/packages/libs/ui`
-    }),
-    run("cargo", ["build", "--quiet", ...example])
-  ], { concurrency: 2 })
+  yield* Effect.all(
+    [
+      run("pnpm", ["exec", "vite", "build", "--outDir", gallery, "--emptyOutDir", "--logLevel", "warn"], {
+        cwd: `${root}/src/packages/libs/ui`
+      }),
+      run("cargo", ["build", "--quiet", ...example])
+    ],
+    { concurrency: 2 }
+  )
   yield* run("cargo", ["run", "--quiet", ...example, "--", card, `${port}`]).pipe(Effect.forkScoped)
-  const components = yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        port: 0,
-        fetch: async (request) => {
-          const file = Bun.file(gallery + new URL(request.url).pathname)
-          return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 })
-        }
-      })
-    ),
-    (server) => Effect.promise(() => server.stop(true))
+  const galleryPort = port + 1
+  yield* HttpRouter.serve(HttpStaticServer.layer({ root: gallery }), {
+    disableLogger: true,
+    disableListenLog: true
+  }).pipe(
+    Layer.provide(NodeHttpServer.layer(() => createServer(), { port: galleryPort, host: "127.0.0.1" })),
+    Layer.build
   )
   const app = `http://localhost:${port}`
   yield* Effect.tryPromise(() => fetch(`${app}/api/status`)).pipe(
     Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 })
   )
 
-  const page = `${components.url}index.html`
+  const page = `http://localhost:${galleryPort}/index.html`
   const screens: ReadonlyArray<readonly [name: string, url: string, button?: string]> = [
     ["Components", page],
     ["Menu", page, "Add"],
@@ -302,9 +319,15 @@ export const testGrid = Effect.gen(function*() {
   ]
   /** Each problem once, with the phones that have it. */
   const problems = new Map<string, Array<string>>()
+  const opened = yield* browser
+  const openPage = (width: number) =>
+    Effect.acquireRelease(
+      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 } })),
+      (view) => Effect.promise(() => view.close())
+    )
   const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
-    Effect.gen(function*() {
-      const view = yield* openView(width)
+    Effect.gen(function* () {
+      const view = yield* openPage(width)
       for (const [name, url, button] of screens) {
         for (const problem of yield* examine(view, url, button, text)) {
           const phones = problems.getOrInsert(`  ${name}: ${problem}`, [])
@@ -314,13 +337,16 @@ export const testGrid = Effect.gen(function*() {
     }).pipe(Effect.scoped)
 
   // The check itself has to work: it must find every fault of a bad page.
-  const found = yield* examine(yield* openView(402), badPage)
+  const found = yield* examine(yield* openPage(402), badPage)
   const missed = faults.filter((fault) => !found.some((problem) => problem.includes(fault)))
-  if (missed.length > 0) return yield* new BadGrid({ problems: missed.map((fault) => `  Not found on a bad page: ${fault}`) })
+  if (missed.length > 0)
+    return yield* new BadGrid({ problems: missed.map((fault) => `  Not found on a bad page: ${fault}`) })
 
   yield* Effect.forEach(PHONES, onPhone, { concurrency: PHONES.length })
   if (problems.size > 0) {
-    return yield* new BadGrid({ problems: [...problems].map(([problem, phones]) => `${problem} (${phones.join(", ")})`) })
+    return yield* new BadGrid({
+      problems: [...problems].map(([problem, phones]) => `${problem} (${phones.join(", ")})`)
+    })
   }
   yield* Effect.log(`Grid: ${screens.length} screens on ${PHONES.length} phones`)
 }).pipe(Effect.scoped)

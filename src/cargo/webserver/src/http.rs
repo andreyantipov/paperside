@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn decodes_queries() {
-        assert_eq!(decode("%2FBooks%2F%D0%AF+1%2B1.epub").as_deref(), Some("/Books/Я 1+1.epub"));
+        assert_eq!(decode("%2FBooks%2F%C3%89t%C3%A9+1%2B1.epub").as_deref(), Some("/Books/Été 1+1.epub"));
         for bad in ["%", "%2", "%zz", "%ff"] {
             assert_eq!(decode(bad), None, "{bad}");
         }

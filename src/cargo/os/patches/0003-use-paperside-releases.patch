@@ -1,0 +1,123 @@
+--- a/partitions_picco.csv
++++ b/partitions_picco.csv
+@@ -1,10 +1,11 @@
+-# Onyx Picco / BOOX Tiles stock layout (read from a retail unit). CrossPoint
+-# installs into the stock `app` (ota_0) slot and leaves the vendor bootloader,
+-# otadata, NVS and the `safeboot` recovery partition untouched.
++# The stock layout of the Picco with its one large `app` split in two, so that a running
++# firmware can write the next one beside itself. The vendor bootloader, NVS and the
++# `safeboot` recovery partition stay where they are.
+ # Name,   Type, SubType,  Offset,   Size,     Flags
+ nvs,      data, nvs,      0x9000,   0xC000,
+ otadata,  data, ota,      0x15000,  0x2000,
+ safeboot, app,  factory,  0x20000,  0xC0000,
+-app,      app,  ota_0,    0xE0000,  0xE70000,
++app,      app,  ota_0,    0xE0000,  0x730000,
++app1,     app,  ota_1,    0x810000, 0x730000,
+ spiffs,   data, spiffs,   0xF50000, 0x80000,
+ coredump, data, coredump, 0xFD0000, 0x10000,
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -4,7 +4,7 @@
+ extra_configs = platformio.local.ini
+ 
+ [crosspoint]
+-version = 2.1.0
++version = ${sysenv.PAPERSIDE_VERSION}
+ 
+ [base]
+ platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip
+@@ -954,6 +954,8 @@
+ build_flags =
+   ${base.build_flags}
+   -DFREEINK_DEVICE_PICCO=1
++  -L.paperside
++  -lpaperside_os
+   -DFREEINK_CAP_USB_MSC=1
+   -DBOARD_HAS_PSRAM
+   -DUSB_PRODUCT=\"Paperside\"
+--- a/scripts/git_branch.py
++++ b/scripts/git_branch.py
+@@ -86,7 +86,7 @@
+         return
+ 
+     project_dir = env['PROJECT_DIR']
+-    base_version = get_base_version(project_dir)
++    base_version = os.environ['PAPERSIDE_VERSION']
+     branch = get_git_branch(project_dir)
+     short_sha = get_git_short_sha(project_dir)
+     version_string = f'{base_version}-dev-{branch}-{short_sha}'
+--- a/src/activities/boot_sleep/BootActivity.cpp
++++ b/src/activities/boot_sleep/BootActivity.cpp
+@@ -14,7 +14,7 @@
+ 
+   renderer.clearScreen();
+   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
+-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
++  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, "Paperside", true, EpdFontFamily::BOLD);
+   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_BOOTING));
+   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 30, CROSSPOINT_VERSION);
+   renderer.displayBuffer();
+--- a/src/activities/boot_sleep/SleepActivity.cpp
++++ b/src/activities/boot_sleep/SleepActivity.cpp
+@@ -904,7 +904,7 @@
+ 
+   renderer.clearScreen();
+   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
+-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
++  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, "Paperside", true, EpdFontFamily::BOLD);
+   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
+ 
+   // Make sleep screen dark unless light is selected in settings
+--- a/src/network/OtaUpdater.cpp
++++ b/src/network/OtaUpdater.cpp
+@@ -20,7 +20,7 @@
+ #include "OtaVersion.h"
+ 
+ namespace {
+-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
++constexpr char latestReleaseUrl[] = "https://api.github.com/repos/andreyantipov/paperside/releases/latest";
+ }  // namespace
+ 
+ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+@@ -55,7 +55,7 @@
+       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
+       offset++;
+       if (releaseParser.foundTag()) {
+-        snprintf(assetName, sizeof(assetName), "crosspoint-%s%s.bin", releaseParser.getTagName(), assetSuffix);
++        snprintf(assetName, sizeof(assetName), "paperside-%s%s.bin", releaseParser.getTagName(), assetSuffix);
+         releaseParser.setFirmwareAssetName(assetName);
+         assetNameSet = true;
+       }
+--- a/src/activities/settings/SettingsActivity.cpp
++++ b/src/activities/settings/SettingsActivity.cpp
+@@ -232,13 +232,9 @@
+   addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
+ 
+   // OTA fetches this board's own release asset (see OtaUpdater); boards whose
+-  // asset isn't published yet just report no update available. The Picco's
+-  // stock layout has one app slot (partitions_picco.csv), so it cannot update
+-  // itself either way.
+-  if (!BoardConfig::isPicco()) {
+-    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
+-    addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+-  }
++  // asset isn't published yet just report no update available.
++  addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
++  addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+   addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
+   rebuildRowItems();
+ }
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -859,9 +859,8 @@
+   // gate recovery on the non-strap Down key (GPIO7) to avoid a stuck-in-recovery loop.
+   const auto recoveryButton = (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()) ? MappedInputManager::Button::Down
+                                                                                      : MappedInputManager::Button::Up;
+-  // The Picco has no second app slot to flash into (partitions_picco.csv).
+   const bool recoveryFirmwareMode = wakeupReason == HalGPIO::WakeupReason::PowerButton && !BoardConfig::isPaperMono() &&
+-                                    !BoardConfig::isPicco() && mappedInputManager.isPressed(recoveryButton);
++                                    mappedInputManager.isPressed(recoveryButton);
+ 
+   halTiltSensor.begin();
+   halClock.begin();

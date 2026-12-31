@@ -22,7 +22,7 @@ const refusal = (status: number, text: string) =>
     Effect.flatMap((message) => Effect.fail(new PiccoError({ message, status })))
   )
 
-const send = Effect.fn("send")(function*(request: HttpClientRequest.HttpClientRequest) {
+const send = Effect.fn("send")(function* (request: HttpClientRequest.HttpClientRequest) {
   const response = yield* HttpClient.execute(request).pipe(Effect.mapError(unreachable))
   const text = yield* response.text.pipe(Effect.mapError(unreachable))
   return response.status < 300 ? text : yield* refusal(response.status, text)
@@ -41,7 +41,8 @@ const get = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string
     inTime,
     Effect.flatMap(decode),
     Effect.catchTag("SchemaError", () =>
-      Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 0 })))
+      Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 0 }))
+    )
   )
 }
 
@@ -59,18 +60,17 @@ const files = (path: string) => get(Schema.Array(Entry), `/api/files?${query({ p
 const removeFile = (path: string) => change("DELETE", fileUrl(path))
 /** A folder can hold many books, and the reader answers when the last one is done. */
 const manyBooks = within("2 minutes")
-const removeFolder = (path: string) =>
-  change("DELETE", `/api/file?${query({ path, all: "1" })}`, undefined, manyBooks)
+const removeFolder = (path: string) => change("DELETE", `/api/file?${query({ path, all: "1" })}`, undefined, manyBooks)
 const createFolder = (path: string) => change("POST", `/api/folder?${query({ path })}`)
-const move = (from: string, to: string) =>
-  change("POST", `/api/move?${query({ from, to })}`, undefined, manyBooks)
+const move = (from: string, to: string) => change("POST", `/api/move?${query({ from, to })}`, undefined, manyBooks)
 
-const download = Effect.fn("download")(function*(path: string) {
+const download = Effect.fn("download")(function* (path: string) {
   const response = yield* HttpClient.execute(HttpClientRequest.get(fileUrl(path))).pipe(
     Effect.mapError(unreachable),
     inTime
   )
-  if (response.status >= 300) return yield* refusal(response.status, yield* response.text.pipe(Effect.mapError(unreachable)))
+  if (response.status >= 300)
+    return yield* refusal(response.status, yield* response.text.pipe(Effect.mapError(unreachable)))
   return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unreachable), manyBooks))
 })
 
@@ -79,9 +79,11 @@ const upload = (file: File, path: string, replace: boolean, onProgress: (part: n
   Effect.callback<void, PiccoError>((resume) => {
     const request = new XMLHttpRequest()
     request.open("PUT", `${fileUrl(path)}${replace ? "&replace=1" : ""}`)
-    request.upload.onprogress = (event) => onProgress(event.loaded / event.total)
-    request.onerror = () => resume(Effect.fail(unreachable()))
-    request.onload = () => resume(request.status < 300 ? Effect.void : refusal(request.status, request.responseText))
+    request.upload.addEventListener("progress", (event) => onProgress(event.loaded / event.total))
+    request.addEventListener("error", () => resume(Effect.fail(unreachable())))
+    request.addEventListener("load", () =>
+      resume(request.status < 300 ? Effect.void : refusal(request.status, request.responseText))
+    )
     request.send(file)
     return Effect.sync(() => request.abort())
   })

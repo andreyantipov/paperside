@@ -1,0 +1,12 @@
+id: no-parent-imports
+language: Tsx
+severity: error
+message: "import through an alias of tsconfig.json (`@ui/…`, `@pwa/…`, `@root/…`), not through `../`"
+note: "A path of dots says where the importing file is, and breaks when either file moves."
+files: ["src/packages/**", "tools/**"]
+rule:
+  kind: string
+  regex: "^['\"]\\.\\./"
+  any:
+    - inside: { kind: import_statement }
+    - inside: { kind: export_statement }

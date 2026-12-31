@@ -1,0 +1,6 @@
+id: components-know-no-screen
+valid:
+  - "use crate::canvas::Canvas;"
+invalid:
+  - "use crate::home::Home;"
+  - "use crate::{canvas, home};"

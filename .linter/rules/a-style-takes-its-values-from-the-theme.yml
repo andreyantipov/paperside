@@ -1,0 +1,10 @@
+id: a-style-takes-its-values-from-the-theme
+language: Tsx
+severity: error
+message: "a value in brackets (`[248px]`) belongs in `theme/ios.ts`, under a name"
+note: "Brackets get past `strictTokens`. The look of iOS then sits in a component, and another theme cannot change it. Only a variable that ui-sdk sets on the element stays: `[var(--x)]`."
+files: ["src/packages/libs/ui/**/*.style.ts"]
+rule:
+  kind: string
+  regex: "^['\"]\\[[^=]*\\]['\"]$"
+  not: { regex: "^['\"]\\[var\\(--[a-z-]+\\)\\]['\"]$" }

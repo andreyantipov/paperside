@@ -1,11 +1,12 @@
-/** Every command of the project. `bun run` lists the short names. */
-import { BunRuntime, BunServices } from "@effect/platform-bun"
+/** Every command of the project. `pnpm run` lists the short names. */
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect } from "effect"
 import { Command, Flag } from "effect/cli"
-import { buildApp, runApp, testOurs } from "./app.ts"
+import { buildApp, fix, lint, runApp, testOurs } from "./app.ts"
 import { runEmulator } from "./emulator.ts"
 import { testGrid } from "./grid.ts"
-import { bootFirmware, buildFirmware, testCrossPoint } from "./firmware.ts"
+import project from "#package" with { type: "json" }
+import { bootFirmware, buildFirmware, buildRelease, testCrossPoint } from "./firmware.ts"
 
 const command = <E, R>(name: string, description: string, effect: Effect.Effect<void, E, R>) =>
   Command.make(name, {}, () => effect).pipe(Command.withDescription(description))
@@ -23,10 +24,17 @@ Command.make("paperside").pipe(
     command("build", "Build the BOOX Picco firmware", buildFirmware),
     command("emulator", "Run the built firmware in the emulator", runEmulator),
     command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildApp, testGrid)),
-    command("check", "Test, build and boot the firmware", Effect.andThen(Effect.andThen(testOurs, buildFirmware), bootFirmware)),
+    command("lint", "Find what breaks the rules of the project", lint),
+    command("fix", "Format the code and correct what the linter can", fix),
+    command(
+      "check",
+      "Test, build and boot the firmware",
+      lint.pipe(Effect.andThen(testOurs), Effect.andThen(buildFirmware), Effect.andThen(bootFirmware))
+    ),
+    command("release", "Build and boot the files of a release", buildRelease),
     test
   ]),
-  Command.run({ version: "0.1.0" }),
-  Effect.provide(BunServices.layer),
-  BunRuntime.runMain
+  Command.run({ version: project.version }),
+  Effect.provide(NodeServices.layer),
+  NodeRuntime.runMain
 )

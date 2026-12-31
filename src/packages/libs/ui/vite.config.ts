@@ -6,6 +6,7 @@ import { defineConfig } from "vite"
 export default defineConfig({
   root: "gallery",
   plugins: [solid()],
+  resolve: { tsconfigPaths: true },
   css: { postcss: { plugins: [panda()] } },
   server: { port: 5174, strictPort: true }
 })

@@ -3,20 +3,19 @@
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "Bundler",
-    "lib": [
-      "ESNext"
-    ],
-    "types": [
-      "bun"
-    ],
+    "lib": ["ESNext"],
+    "types": ["node"],
     "strict": true,
+    "erasableSyntaxOnly": true,
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@pwa/*": ["./src/packages/apps/pwa/src/*"],
+      "@ui/*": ["./src/packages/libs/ui/*"]
+    }
   },
-  "include": [
-    "tools"
-  ]
+  "include": ["tools", ".linter"]
 }

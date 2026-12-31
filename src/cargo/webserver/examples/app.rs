@@ -1,4 +1,4 @@
-//! Serves the iPhone app from a folder in place of the reader's card, for `bun run grid`.
+//! Serves the iPhone app from a folder in place of the reader's card, for `pnpm run grid`.
 
 #[path = "../tests/support/mod.rs"]
 mod support;
@@ -15,9 +15,6 @@ fn main() {
     loop {
         if !server.poll(&mut host) {
             thread::sleep(Duration::from_millis(5));
-        }
-        for (document, json) in host.changes.drain(..) {
-            println!("{document:?}: {json}");
         }
     }
 }

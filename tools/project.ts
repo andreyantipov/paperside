@@ -3,7 +3,7 @@ import { Effect, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { resolve } from "node:path"
 
-export const root = resolve(import.meta.dir, "..")
+export const root = resolve(import.meta.dirname, "..")
 export const cache = `${root}/.cache`
 
 export class CommandFailed extends Schema.TaggedError<CommandFailed>()("CommandFailed", {
@@ -15,13 +15,13 @@ export class CommandFailed extends Schema.TaggedError<CommandFailed>()("CommandF
   }
 }
 
-interface Options {
+type Options = {
   readonly cwd?: string
   readonly env?: Record<string, string>
 }
 
 /** Runs a program in this terminal and fails when it does. */
-export const run = Effect.fn("run")(function*(command: string, args: ReadonlyArray<string>, options: Options = {}) {
+export const run = Effect.fn("run")(function* (command: string, args: ReadonlyArray<string>, options: Options = {}) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const code = yield* spawner.exitCode(
     ChildProcess.make(command, args, {
@@ -37,7 +37,7 @@ export const run = Effect.fn("run")(function*(command: string, args: ReadonlyArr
 })
 
 /** Runs a program and returns what it prints. Fails when it does. */
-export const read = Effect.fn("read")(function*(command: string, args: ReadonlyArray<string>) {
+export const read = Effect.fn("read")(function* (command: string, args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const child = yield* spawner.spawn(ChildProcess.make(command, args, { cwd: root, stderr: "inherit" }))
   const text = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString)

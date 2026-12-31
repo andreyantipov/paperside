@@ -1,0 +1,8 @@
+id: a-style-takes-its-values-from-the-theme
+valid:
+  - "const s = { minWidth: \"menu\" }"
+  - "const s = { height: \"[var(--collapsible-panel-height)]\" }"
+  - "const s = { \"&[data-open]\": { pose: \"opened\" } }"
+invalid:
+  - "const s = { minWidth: \"[248px]\" }"
+  - "const s = { transition: \"[opacity 0.2s]\" }"
