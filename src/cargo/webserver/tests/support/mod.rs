@@ -1,15 +1,21 @@
 //! A reader made of a folder on this computer, for the tests and for `pnpm run grid`.
 
+pub mod encryption;
+
 use std::fs::{self, File};
 use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
 
-use paperside_webserver::{BookFiles, Catalog, Entry, Host, Network, NewValue, Setting, Value};
+use encryption::Encryption;
+use paperside_webserver::{BookFiles, Catalog, Entry, Host, Network, NewValue, Session, Setting, Value};
 
 pub struct Folder {
     root: PathBuf,
     file: Option<File>,
     pub hotspot: Option<String>,
+    pub secure_address: Option<String>,
+    encryption: Encryption,
     pub settings: Vec<Setting>,
     pub networks: Vec<Network>,
     pub catalogs: Vec<Catalog>,
@@ -30,6 +36,8 @@ impl Folder {
             root,
             file: None,
             hotspot: None,
+            secure_address: None,
+            encryption: Encryption::new(),
             settings: vec![
                 setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
                 setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
@@ -59,6 +67,15 @@ impl Host for Folder {
     }
     fn hotspot_address(&self) -> Option<String> {
         self.hotspot.clone()
+    }
+    fn secure_address(&mut self) -> Option<String> {
+        self.secure_address.clone()
+    }
+    fn certificate(&mut self) -> Option<Vec<u8>> {
+        Some(self.encryption.certificate.clone())
+    }
+    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
+        self.encryption.open(stream)
     }
     fn version(&mut self) -> String {
         "dev".into()

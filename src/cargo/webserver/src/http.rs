@@ -1,14 +1,15 @@
-//! The small part of HTTP/1.1 that a browser needs: one request per connection.
+//! The small part of HTTP/1.1 that a browser needs: one request after another on a connection.
 
-use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::io;
 use std::time::{Duration, Instant};
 
-use crate::Host;
+use crate::{Host, Session};
 
 const MAX_HEAD: usize = 8 * 1024;
 const STALL: Duration = Duration::from_secs(10);
 const STEP: Duration = Duration::from_millis(250);
+/// A little less than the server waits, so that it does not leave when the next request is on its way.
+const KEEP: &str = "Connection: keep-alive\r\nKeep-Alive: timeout=8";
 
 pub struct Request {
     pub method: String,
@@ -19,6 +20,8 @@ pub struct Request {
     pub if_none_match: Option<String>,
     pub length: Option<u64>,
     pub chunked: bool,
+    /// The client wants to ask more on this connection.
+    keep: bool,
 }
 
 impl Request {
@@ -43,6 +46,7 @@ impl Request {
             if_none_match: None,
             length: None,
             chunked: false,
+            keep: version == "HTTP/1.1",
         };
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -63,6 +67,7 @@ impl Request {
                     request.length = Some(length);
                 }
                 "transfer-encoding" => request.chunked = true,
+                "connection" if value.eq_ignore_ascii_case("close") => request.keep = false,
                 _ => {}
             }
         }
@@ -89,10 +94,12 @@ fn decode(text: &str) -> Option<String> {
 }
 
 pub struct Connection {
-    stream: TcpStream,
+    session: Box<dyn Session>,
     /// Body bytes that arrived together with the head.
     early: Vec<u8>,
     body_left: u64,
+    /// It stays open after the reply, because it takes long to agree on the encryption again.
+    keep: bool,
 }
 
 fn stopped() -> io::Error {
@@ -104,12 +111,18 @@ fn is_pause(error: &io::Error) -> bool {
 }
 
 impl Connection {
-    pub fn new(stream: TcpStream) -> io::Result<Self> {
-        stream.set_nonblocking(false)?;
-        stream.set_read_timeout(Some(STEP))?;
-        stream.set_write_timeout(Some(STEP))?;
-        let _ = stream.set_nodelay(true);
-        Ok(Self { stream, early: Vec::new(), body_left: 0 })
+    pub fn new(session: Box<dyn Session>) -> io::Result<Self> {
+        let socket = session.socket();
+        socket.set_nonblocking(false)?;
+        socket.set_read_timeout(Some(STEP))?;
+        socket.set_write_timeout(Some(STEP))?;
+        let _ = socket.set_nodelay(true);
+        Ok(Self { session, early: Vec::new(), body_left: 0, keep: false })
+    }
+
+    /// As the address in the browser begins.
+    pub fn scheme(&self) -> &'static str {
+        if self.session.is_encrypted() { "https" } else { "http" }
     }
 
     /// `Ok(None)` means that this is not a request the server understands.
@@ -134,6 +147,7 @@ impl Connection {
         head.truncate(end);
         let request = std::str::from_utf8(&head).ok().and_then(Request::parse);
         self.body_left = request.as_ref().and_then(|r| r.length).unwrap_or(0);
+        self.keep = request.as_ref().is_some_and(|r| r.keep && !r.chunked);
         Ok(request)
     }
 
@@ -143,7 +157,7 @@ impl Connection {
             if !host.tick() {
                 return Err(stopped());
             }
-            match self.stream.read(buffer) {
+            match self.session.read(buffer) {
                 Err(error) if is_pause(&error) && since.elapsed() < STALL => {}
                 result => return result,
             }
@@ -172,7 +186,7 @@ impl Connection {
             if !host.tick() {
                 return Err(stopped());
             }
-            match self.stream.write(bytes) {
+            match self.session.write(bytes) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(count) => {
                     bytes = &bytes[count..];
@@ -186,11 +200,15 @@ impl Connection {
     }
 
     /// The pages of a book are made in the browser, with styles, pictures and fonts of their own. Scripts are not
-    /// among them: only those of the app run.
+    /// among them: only those of the app run. The app asks the address with HTTPS whether the phone trusts it.
     pub fn head(&mut self, status: &str, headers: &str, host: &mut dyn Host) -> io::Result<()> {
+        let secure = host.secure_address().unwrap_or_default();
+        // What is left of a body would be taken for the next request.
+        self.keep &= self.body_left == 0 && self.early.is_empty();
+        let connection = if self.keep { KEEP } else { "Connection: close" };
         let head = format!(
-            "HTTP/1.1 {status}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\
-             Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' blob:; \
+            "HTTP/1.1 {status}\r\n{connection}\r\nX-Content-Type-Options: nosniff\r\n\
+             Content-Security-Policy: default-src 'self'; connect-src 'self' {secure}; style-src 'self' 'unsafe-inline' blob:; \
              img-src 'self' blob: data:; font-src blob: data:; media-src blob:; frame-src blob:; object-src 'none'; \
              frame-ancestors 'self'\r\n{headers}\r\n"
         );
@@ -204,17 +222,24 @@ impl Connection {
         self.send(body, host)
     }
 
-    /// Lets the client read an answer that was sent before it finished its own part.
-    pub fn finish(mut self, host: &mut dyn Host) {
-        let _ = self.stream.shutdown(Shutdown::Write);
+    /// Returns the connection if it stays open. If not, the client can still read an answer that was sent before it
+    /// finished its own part.
+    pub fn finish(mut self, host: &mut dyn Host) -> io::Result<Option<Box<dyn Session>>> {
+        if self.keep {
+            self.session.flush()?;
+            self.session.socket().set_nonblocking(true)?;
+            return Ok(Some(self.session));
+        }
+        self.session.end();
         let since = Instant::now();
         let mut rest = [0; 1024];
         while self.body_left > self.early.len() as u64 && since.elapsed() < Duration::from_secs(2) {
             match self.receive(&mut rest, host) {
                 Ok(count @ 1..) => self.body_left = self.body_left.saturating_sub(count as u64),
-                _ => return,
+                _ => break,
             }
         }
+        Ok(None)
     }
 }
 

@@ -1,9 +1,11 @@
 use std::ffi::c_void;
+use std::net::TcpStream;
 use std::slice;
 
-use paperside_webserver::{Catalog, Entry, Host, Network, NewValue, Server, Setting, Value};
+use paperside_webserver::{Catalog, Entry, Host, Network, NewValue, Server, Session, Setting, Value};
 
-use super::{Out, Text, string, text};
+use super::encryption::Encrypted;
+use super::{Out, Text, collect, string, text};
 
 type Each =
     extern "C" fn(context: *mut c_void, name: *const u8, length: usize, size: u64, folder: bool, hidden: bool) -> bool;
@@ -40,6 +42,8 @@ struct RawCatalog {
 unsafe extern "C" {
     fn ps_tick() -> bool;
     fn ps_hotspot_address(out: Out, context: *mut c_void) -> bool;
+    fn ps_secure_address(out: Out, context: *mut c_void) -> bool;
+    fn ps_certificate(out: Out, context: *mut c_void) -> bool;
     fn ps_version(out: Out, context: *mut c_void);
     fn ps_battery() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
@@ -134,6 +138,17 @@ impl Host for Device {
         let (active, address) = text(|out, context| unsafe { ps_hotspot_address(out, context) });
         active.then_some(address)
     }
+    fn secure_address(&mut self) -> Option<String> {
+        let (known, address) = text(|out, context| unsafe { ps_secure_address(out, context) });
+        known.then_some(address)
+    }
+    fn certificate(&mut self) -> Option<Vec<u8>> {
+        let (made, certificate) = collect(|out, context| unsafe { ps_certificate(out, context) });
+        made.then_some(certificate)
+    }
+    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
+        Encrypted::open(stream).map(|session| Box::new(session) as Box<dyn Session>)
+    }
     fn version(&mut self) -> String {
         let write = |out, context| {
             unsafe { ps_version(out, context) };
@@ -224,10 +239,15 @@ impl Host for Device {
     }
 }
 
-/// Starts the server on port 80. Null if the port is not free.
+/// Starts the server on the ports of HTTP and HTTPS. Null if one is not free.
 #[unsafe(no_mangle)]
 pub extern "C" fn ps_server_start() -> *mut Server {
-    Server::bind("0.0.0.0:80").map_or(std::ptr::null_mut(), |server| Box::into_raw(Box::new(server)))
+    let start = || {
+        let mut server = Server::bind("0.0.0.0:80")?;
+        server.bind_secure("0.0.0.0:443")?;
+        std::io::Result::Ok(server)
+    };
+    start().map_or(std::ptr::null_mut(), |server| Box::into_raw(Box::new(server)))
 }
 
 /// # Safety

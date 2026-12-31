@@ -18,6 +18,7 @@ pub fn read(document: Document, host: &mut dyn Host) -> Json {
             "version": host.version(),
             "battery": host.battery(),
             "network": host.network(),
+            "secure": host.secure_address(),
         }),
         Document::Settings => {
             let mut settings = Vec::new();

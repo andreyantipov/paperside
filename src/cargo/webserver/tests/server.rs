@@ -3,19 +3,21 @@
 mod support;
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::{env, fs, process};
 
 use paperside_webserver::{Server, Value};
-use support::Folder;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+use support::{Folder, encryption};
 
 struct Reader {
     port: u16,
+    secure_port: u16,
     root: PathBuf,
     host: Arc<Mutex<Folder>>,
     running: Arc<AtomicBool>,
@@ -30,11 +32,14 @@ impl Reader {
         fs::create_dir_all(&root).unwrap();
         let host = Arc::new(Mutex::new(Folder::new(root.clone())));
         let running = Arc::new(AtomicBool::new(true));
-        let mut server = Server::bind("127.0.0.1:0").unwrap();
-        let port = server.port().unwrap();
+        let (tell, ports) = mpsc::channel();
         let thread = thread::spawn({
             let (host, running) = (host.clone(), running.clone());
             move || {
+                // Its connections stay in the thread that made them.
+                let mut server = Server::bind("127.0.0.1:0").unwrap();
+                server.bind_secure("127.0.0.1:0").unwrap();
+                tell.send((server.port().unwrap(), server.secure_port().unwrap())).unwrap();
                 while running.load(Ordering::Relaxed) {
                     if !server.poll(&mut *host.lock().unwrap()) {
                         thread::sleep(Duration::from_millis(1));
@@ -42,7 +47,9 @@ impl Reader {
                 }
             }
         });
-        Self { port, root, host, running, thread: Some(thread) }
+        let (port, secure_port) = ports.recv().unwrap();
+        host.lock().unwrap().secure_address = Some(format!("https://localhost:{secure_port}"));
+        Self { port, secure_port, root, host, running, thread: Some(thread) }
     }
 
     fn connect(&self) -> TcpStream {
@@ -54,10 +61,29 @@ impl Reader {
     fn raw(&self, request: &[u8]) -> (u16, String) {
         let mut stream = self.connect();
         stream.write_all(request).unwrap();
+        stream.shutdown(Shutdown::Write).unwrap(); // It has nothing more to ask.
         let mut reply = Vec::new();
         stream.read_to_end(&mut reply).unwrap();
         let reply = String::from_utf8_lossy(&reply).into_owned();
         (reply.split(' ').nth(1).unwrap().parse().unwrap(), reply)
+    }
+
+    /// As a phone that trusts what `/paperside.cer` gives it.
+    fn secure(&self) -> StreamOwned<ClientConnection, TcpStream> {
+        let mut stream = self.connect();
+        stream.write_all(b"GET /paperside.cer HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        let body = reply.windows(4).position(|part| part == b"\r\n\r\n").unwrap() + 4;
+        let mut trusted = RootCertStore::empty();
+        trusted.add(reply[body..].to_vec().into()).unwrap();
+        let config = ClientConfig::builder_with_provider(encryption::provider());
+        let config = config.with_safe_default_protocol_versions().unwrap();
+        let config = config.with_root_certificates(trusted).with_no_client_auth();
+        let client = ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap()).unwrap();
+        let socket = TcpStream::connect(("127.0.0.1", self.secure_port)).unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        StreamOwned::new(client, socket)
     }
 
     fn ask(&self, method: &str, target: &str, body: &[u8]) -> (u16, String) {
@@ -147,7 +173,11 @@ fn keeps_a_book_from_upload_to_deletion() {
     assert!(list.contains(r#"[{"name":"Été.epub","size":100000,"folder":false}]"#), "{list}");
 
     let mut stream = reader.connect();
-    stream.write_all(b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    stream
+        .write_all(
+            b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nHost: a.local\r\nConnection: close\r\n\r\n",
+        )
+        .unwrap();
     let mut reply = Vec::new();
     stream.read_to_end(&mut reply).unwrap();
     assert!(reply.ends_with(&book));
@@ -358,6 +388,105 @@ fn a_silent_connection_does_not_hold_up_others() {
     let _silent: Vec<_> = (0..8).map(|_| reader.connect()).collect();
     assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
 }
+
+#[test]
+fn answers_with_https_to_a_phone_that_trusts_its_certificate() {
+    let reader = Reader::start();
+    let book: Vec<u8> = (0..300_000_u32).map(|n| (n % 251) as u8).collect();
+    let address = format!("localhost:{}", reader.secure_port);
+    let ask = |method: &str, target: &str, origin: &str, body: &[u8]| {
+        let length = body.len();
+        let head = format!(
+            "{method} {target} HTTP/1.1\r\nHost: {address}\r\nOrigin: {origin}\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n"
+        );
+        let mut stream = reader.secure();
+        stream.write_all(&[head.as_bytes(), body].concat()).unwrap();
+        let mut reply = Vec::new();
+        // Without the last word of the server this is an error.
+        stream.read_to_end(&mut reply).unwrap();
+        reply
+    };
+    let own = format!("https://{address}");
+    assert!(ask("PUT", "/api/file?path=/a.epub", &own, &book).starts_with(b"HTTP/1.1 200"));
+    assert!(ask("GET", "/api/file?path=/a.epub", &own, b"").ends_with(&book));
+    let elsewhere = format!("http://{address}");
+    assert!(ask("DELETE", "/api/file?path=/a.epub", &elsewhere, b"").starts_with(b"HTTP/1.1 403"));
+
+    let (_, status) = reader.ask("GET", "/api/status", b"");
+    assert!(status.contains(&format!(r#""secure":"{own}""#)), "{status}");
+}
+
+#[test]
+fn encrypted_connections_do_not_hold_up_others() {
+    let reader = Reader::start();
+    // Some never begin to agree, and some say nothing after that.
+    let _mute: Vec<_> = (0..3).map(|_| TcpStream::connect(("127.0.0.1", reader.secure_port)).unwrap()).collect();
+    let _silent: Vec<_> = (0..8)
+        .map(|_| {
+            let mut stream = reader.secure();
+            while stream.conn.is_handshaking() {
+                stream.conn.complete_io(&mut stream.sock).unwrap();
+            }
+            stream
+        })
+        .collect();
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
+    let mut stream = reader.secure();
+    stream.write_all(b"GET /api/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    assert!(reply.starts_with(b"HTTP/1.1 200"));
+}
+
+/// Reads one reply, and leaves the connection as it is.
+fn read_reply(stream: &mut impl Read) -> (String, Vec<u8>) {
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut byte = [0];
+        stream.read_exact(&mut byte).unwrap();
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    let length = head.split("Content-Length: ").nth(1).map_or("0", |rest| rest.split("\r\n").next().unwrap());
+    let mut body = vec![0; length.parse().unwrap()];
+    stream.read_exact(&mut body).unwrap();
+    (head, body)
+}
+
+#[test]
+fn answers_one_request_after_another_on_a_connection() {
+    let reader = Reader::start();
+    let mut plain = reader.connect();
+    let mut secure = reader.secure();
+    // The others that wait are not in the way.
+    let _silent: Vec<_> = (0..3).map(|_| reader.connect()).collect();
+    let streams: [&mut dyn ReadWrite; 2] = [&mut plain, &mut secure];
+    for (n, mut stream) in streams.into_iter().enumerate() {
+        for (method, path, body, status) in [
+            ("GET", "/api/status".into(), "", 200),
+            ("PUT", format!("/api/file?path=/{n}.epub"), "book", 200),
+            ("GET", format!("/api/file?path=/{n}.epub"), "", 200),
+            ("GET", "/nothing".into(), "", 404),
+            // What it sends is not read, so nothing can follow.
+            ("PUT", format!("/api/file?path=/{n}.epub"), "again", 409),
+        ] {
+            let length = body.len();
+            let request =
+                format!("{method} {path} HTTP/1.1\r\nHost: a.local\r\nContent-Length: {length}\r\n\r\n{body}");
+            stream.write_all(request.as_bytes()).unwrap();
+            let (head, reply) = read_reply(&mut stream);
+            assert!(head.starts_with(&format!("HTTP/1.1 {status}")), "{method} {path}: {head}");
+            assert_eq!(head.contains("Connection: close"), status == 409, "{head}");
+            assert!(method != "GET" || !path.contains(".epub") || reply == b"book");
+        }
+        let mut rest = Vec::new();
+        stream.read_to_end(&mut rest).unwrap();
+        assert!(rest.is_empty());
+    }
+}
+
+trait ReadWrite: Read + Write {}
+impl<T: Read + Write> ReadWrite for T {}
 
 #[test]
 fn survives_requests_that_are_not_http() {

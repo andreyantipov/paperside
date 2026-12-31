@@ -1,13 +1,13 @@
 //! What each address does.
 
 use std::io;
-use std::net::{Ipv4Addr, TcpStream};
+use std::net::Ipv4Addr;
 
 use crate::assets::ASSETS;
 use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
 use crate::place::{self, Place};
-use crate::{Host, files, path};
+use crate::{Host, Session, files, path};
 
 const JSON: &str = "application/json";
 const MAX_JSON: u64 = 16 * 1024;
@@ -25,14 +25,14 @@ fn fail<T>(status: &'static str, message: &str) -> Result<T, Failure> {
     Err((status, message.into()))
 }
 
-pub fn serve(stream: TcpStream, host: &mut dyn Host) -> io::Result<()> {
-    let mut connection = Connection::new(stream)?;
+/// Answers one request, and returns the connection if there can be another.
+pub fn serve(session: Box<dyn Session>, host: &mut dyn Host) -> io::Result<Option<Box<dyn Session>>> {
+    let mut connection = Connection::new(session)?;
     match connection.read_request(host)? {
         None => reply_error(&mut connection, BAD, "Bad request", host)?,
         Some(request) => answer(&request, &mut connection, host)?,
     }
-    connection.finish(host);
-    Ok(())
+    connection.finish(host)
 }
 
 fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
@@ -46,7 +46,8 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         };
     }
     let reads = request.method == "GET";
-    if !reads && request.origin.as_ref().is_some_and(|origin| *origin != format!("http://{}", request.host)) {
+    let own = format!("{}://{}", connection.scheme(), request.host);
+    if !reads && request.origin.as_ref().is_some_and(|origin| *origin != own) {
         return reply_error(connection, FORBIDDEN, "Another site cannot change this reader", host);
     }
 
@@ -54,6 +55,13 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         ("GET", "/api/files") => return list(request, connection, host),
         ("GET", "/api/file") => return download(request, connection, host),
         ("GET", "/api/place") => return read_place(request, connection, host),
+        ("GET", "/paperside.cer") => match host.certificate() {
+            // With this type Safari offers to install it.
+            Some(certificate) => {
+                return connection.reply("200 OK", "application/x-x509-ca-cert", &certificate, host);
+            }
+            None => fail(MISSING, "This reader has no certificate"),
+        },
         ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),

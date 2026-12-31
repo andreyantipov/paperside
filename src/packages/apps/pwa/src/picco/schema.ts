@@ -4,7 +4,9 @@ import { Schema } from "effect"
 export const Status = Schema.Struct({
   version: Schema.String,
   battery: Schema.Number,
-  network: Schema.String
+  network: Schema.String,
+  /** Its address with HTTPS. */
+  secure: Schema.NullOr(Schema.String)
 })
 
 export const Entry = Schema.Struct({ name: Schema.String, size: Schema.Number, folder: Schema.Boolean })

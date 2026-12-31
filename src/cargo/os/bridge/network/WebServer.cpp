@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "Encryption.h"
 #include "HalPowerManager.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
@@ -289,12 +290,15 @@ void WebServer::begin(GfxRenderer& renderer) {
   if (server) {
     LOG_INF("WEB", "Server started");
   } else {
-    LOG_ERR("WEB", "Port 80 is not free");
+    LOG_ERR("WEB", "Port 80 or 443 is not free");
   }
 }
 
 void WebServer::stop() {
-  if (server) ps_server_stop(std::exchange(server, nullptr));
+  if (server) {
+    ps_server_stop(std::exchange(server, nullptr));
+    releaseEncryption();
+  }
   cancelCheck = nullptr;
 }
 
