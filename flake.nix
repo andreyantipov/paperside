@@ -37,31 +37,17 @@
     {
       overlays.default = final: _prev: {
         eink-qemu = final.callPackage ./nix/eink-qemu.nix { };
-        paperside-pio = final.callPackage ./nix/pio.nix { };
+        rust-esp = final.callPackage ./nix/rust-esp.nix { };
         paperside-firmware-src = final.callPackage ./nix/firmware-src.nix { inherit crosspoint; };
-        paperside = final.callPackage ./nix/paperside.nix { };
       };
 
       packages = forAllSystems (pkgs: {
-        default = pkgs.paperside;
         firmware-src = pkgs.paperside-firmware-src;
-        inherit (pkgs) eink-qemu;
+        inherit (pkgs) eink-qemu rust-esp;
       });
 
       devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          packages = [
-            pkgs.paperside
-            pkgs.paperside-pio
-            pkgs.eink-qemu
-            pkgs.llvmPackages_21.clang-tools
-            pkgs.nodejs
-          ];
-        };
-      });
-
-      checks = forAllSystems (pkgs: {
-        inherit (pkgs) paperside eink-qemu paperside-firmware-src;
+        default = pkgs.callPackage ./nix/shell.nix { };
       });
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);

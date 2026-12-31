@@ -1,0 +1,337 @@
+:root {
+  --page: #f3f2ee;
+  --card: #fff;
+  --ink: #1a1a18;
+  --quiet: #6d6c66;
+  --line: #e2e0d9;
+  --danger: #b3261e;
+  font: 17px/1.35 -apple-system, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111110;
+    --card: #1e1e1c;
+    --ink: #f1f0ea;
+    --quiet: #a09f97;
+    --line: #33322f;
+    --danger: #ff8a80;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 1rem calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+.add {
+  border: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--page);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+h1 {
+  flex: 1;
+  margin: 0;
+  font: 600 1.8rem/1.2 ui-serif, Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0 0 0.5rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--quiet);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.back {
+  flex-basis: 100%;
+  padding: 0.4rem 0;
+  color: var(--quiet);
+  text-decoration: none;
+}
+
+.back::before {
+  content: "‹ ";
+}
+
+.reader {
+  margin: 0.9rem 0 0;
+  font-size: 0.85rem;
+  color: var(--quiet);
+}
+
+.add,
+.main {
+  color: var(--page);
+  background: var(--ink);
+}
+
+.add {
+  position: relative;
+  padding-inline: 1.1rem;
+  overflow: hidden;
+}
+
+.add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.add:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.wide {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.75rem;
+}
+
+section {
+  margin-bottom: 1.5rem;
+}
+
+.group {
+  border-radius: 0.9rem;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.row + .row,
+.problem + .row {
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  color: var(--quiet);
+}
+
+.detail {
+  font-size: 0.85rem;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+.more::after {
+  content: "›";
+  color: var(--quiet);
+}
+
+.action {
+  font-weight: 500;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.upload {
+  flex-wrap: wrap;
+}
+
+.upload .problem {
+  flex-basis: 100%;
+  order: 1;
+  margin: 0;
+}
+
+progress {
+  width: 35%;
+  accent-color: var(--ink);
+}
+
+.problem {
+  margin: 0.5rem 1rem;
+  font-size: 0.9rem;
+  color: var(--danger);
+}
+
+.notice {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--quiet);
+}
+
+.icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+input:not([type="checkbox"], [type="file"]) {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--card);
+}
+
+.row input:not([type="checkbox"]) {
+  width: 60%;
+  padding: 0.4rem 0;
+  border: 0;
+  text-align: end;
+  background: none;
+}
+
+select {
+  max-width: 55%;
+  padding: 0.4rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--page);
+}
+
+[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 3.1rem;
+  height: 1.9rem;
+  margin: 0;
+  border-radius: 1rem;
+  background: radial-gradient(circle at 0.95rem, #fff 0.75rem, transparent 0.8rem) var(--quiet);
+  transition: background-position 0.15s;
+}
+
+[role="switch"]:checked {
+  background: radial-gradient(circle at 2.15rem, var(--card) 0.75rem, transparent 0.8rem) var(--ink);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+}
+
+output {
+  min-width: 2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+nav {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+nav a {
+  display: flex;
+  flex: 0 1 10rem;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--quiet);
+  text-decoration: none;
+}
+
+nav [aria-current] {
+  color: var(--ink);
+}
+
+dialog {
+  width: 100%;
+  max-width: 40rem;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  color: inherit;
+  background: var(--page);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.sheet {
+  padding: 1.25rem 1rem calc(1rem + env(safe-area-inset-bottom));
+}
+
+.sheet h2 {
+  overflow-wrap: anywhere;
+}
+
+.sheet .wide {
+  background-color: var(--card);
+}
+
+.sheet .main {
+  background-color: var(--ink);
+}

@@ -1,14 +1,24 @@
 # Paperside
 
-iPhone companion firmware for BOOX Picco, built as patches on
+iPhone companion firmware for BOOX Picco, built on
 [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader).
 
 ```sh
 nix develop
-paperside build   # build the firmware
-paperside sim     # run it in the browser
-paperside check   # build it and boot it in the emulator
-paperside test    # all tests, as CI runs them
+bun install
+bun run app        # the iPhone app on this computer, updated as you edit it
+bun run build      # the firmware
+bun run emulator   # the built firmware in the browser
+bun run check      # test, build and boot the firmware
+bun run test:all   # our tests and CrossPoint's
 ```
+
+| Folder | What it is |
+| --- | --- |
+| `src/cargo/os` | Paperside's part of the firmware: screens in Rust, a C++ bridge, patches to CrossPoint |
+| `src/cargo/webserver` | The web server on the reader |
+| `src/packages/apps/pwa` | The iPhone app |
+| `tools` | The commands above |
+| `nix` | Every program they use |
 
 Unofficial; not affiliated with BOOX or Apple. MIT; the built firmware is GPLv3 because CrossPoint links wolfSSL.

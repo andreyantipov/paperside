@@ -1,0 +1,22 @@
+{
+  "name": "paperside",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "app": "bun tools/main.ts app",
+    "build": "bun tools/main.ts build",
+    "emulator": "bun tools/main.ts emulator",
+    "check": "bun tools/main.ts check",
+    "test": "bun tools/main.ts test",
+    "test:all": "bun tools/main.ts test --all"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.2.3",
+    "@types/bun": "1.5.0",
+    "effect": "4.2.3",
+    "typescript": "7.1.2"
+  },
+  "workspaces": [
+    "src/packages/apps/*"
+  ]
+}
