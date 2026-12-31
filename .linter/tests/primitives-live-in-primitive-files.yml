@@ -1,0 +1,5 @@
+id: primitives-live-in-primitive-files
+valid:
+  - "import * as Primitive from \"./Button.primitive.ts\""
+invalid:
+  - "import { Button } from \"@ui-sdk/solid\""

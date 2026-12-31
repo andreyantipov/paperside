@@ -1,0 +1,15 @@
+id: props-are-read-in-place
+language: Tsx
+severity: error
+message: "read `props.name` where it is used; taking props apart in the parameters reads them once"
+note: "In Solid the access itself is what follows a change."
+files: ["src/packages/**/*.tsx"]
+rule:
+  kind: object_pattern
+  inside:
+    kind: required_parameter
+    inside:
+      kind: formal_parameters
+      any:
+        - inside: { kind: function_declaration, has: { field: name, regex: "^[A-Z]" } }
+        - inside: { kind: arrow_function, inside: { kind: variable_declarator, has: { field: name, regex: "^[A-Z]" } } }

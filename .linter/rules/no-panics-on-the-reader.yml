@@ -1,0 +1,15 @@
+id: no-panics-on-the-reader
+language: Rust
+severity: error
+message: "a panic restarts the reader; return a default, an `Option` or a `Result`"
+note: "The firmware is built with `panic = \"abort\"`, and there is nobody to read the message."
+files: ["src/cargo/*/src/**"]
+rule:
+  any:
+    - pattern: $X.unwrap()
+    - pattern: $X.expect($M)
+    - pattern: panic!($$$A)
+    - pattern: unreachable!($$$A)
+    - pattern: todo!($$$A)
+  not:
+    inside: { kind: mod_item, stopBy: end, has: { field: name, regex: "^tests$" } }

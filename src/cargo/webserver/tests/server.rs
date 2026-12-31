@@ -1,0 +1,374 @@
+//! Real requests over real sockets.
+
+mod support;
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+use std::{env, fs, process};
+
+use paperside_webserver::{Server, Value};
+use support::Folder;
+
+struct Reader {
+    port: u16,
+    root: PathBuf,
+    host: Arc<Mutex<Folder>>,
+    running: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Reader {
+    fn start() -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let id = COUNT.fetch_add(1, Ordering::Relaxed);
+        let root = env::temp_dir().join(format!("paperside-{}-{id}", process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let host = Arc::new(Mutex::new(Folder::new(root.clone())));
+        let running = Arc::new(AtomicBool::new(true));
+        let mut server = Server::bind("127.0.0.1:0").unwrap();
+        let port = server.port().unwrap();
+        let thread = thread::spawn({
+            let (host, running) = (host.clone(), running.clone());
+            move || {
+                while running.load(Ordering::Relaxed) {
+                    if !server.poll(&mut *host.lock().unwrap()) {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                }
+            }
+        });
+        Self { port, root, host, running, thread: Some(thread) }
+    }
+
+    fn connect(&self) -> TcpStream {
+        let stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream
+    }
+
+    fn raw(&self, request: &[u8]) -> (u16, String) {
+        let mut stream = self.connect();
+        stream.write_all(request).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        let reply = String::from_utf8_lossy(&reply).into_owned();
+        (reply.split(' ').nth(1).unwrap().parse().unwrap(), reply)
+    }
+
+    fn ask(&self, method: &str, target: &str, body: &[u8]) -> (u16, String) {
+        let head = format!("{method} {target} HTTP/1.1\r\nHost: 192.168.4.1\r\nContent-Length: {}\r\n\r\n", body.len());
+        self.raw(&[head.as_bytes(), body].concat())
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.running.store(false, Ordering::Relaxed);
+        let _ = self.thread.take().unwrap().join();
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn serves_the_app_for_the_iphone_to_keep() {
+    let reader = Reader::start();
+    for path in ["/", "/app.css", "/app.js", "/manifest.webmanifest", "/icon.png"] {
+        assert_eq!(reader.ask("GET", path, b"").0, 200, "{path}");
+    }
+    let (_, reply) = reader.ask("GET", "/", b"");
+    let tag = reply.split("ETag: ").nth(1).unwrap().split("\r\n").next().unwrap();
+    let again = format!("GET / HTTP/1.1\r\nHost: crosspoint.local\r\nIf-None-Match: {tag}\r\n\r\n");
+    assert_eq!(reader.raw(again.as_bytes()).0, 304);
+    assert_eq!(reader.ask("GET", "/nothing", b"").0, 404);
+    // The page names its parts with a version, so that a new one is never mixed with an old one.
+    let (status, reply) = reader.ask("GET", "/app.js?v=1", b"");
+    assert_eq!(status, 200);
+    assert!(reply.contains("Cache-Control: max-age=31536000\r\n"), "{}", &reply[..300]);
+}
+
+#[test]
+fn shares_the_place_in_a_book_with_the_reader() {
+    let reader = Reader::start();
+    let cache = reader.root.join(".crosspoint/cache_a.epub");
+    fs::create_dir_all(reader.root.join(".crosspoint")).unwrap();
+    fs::write(reader.root.join("a.epub"), "book").unwrap();
+    let place = || {
+        let (status, reply) = reader.ask("GET", "/api/place?path=/a.epub", b"");
+        assert_eq!(status, 200);
+        reply.split("\r\n\r\n").nth(1).unwrap().to_owned()
+    };
+    assert_eq!(place(), "null");
+
+    // From the iPhone, for a book that the reader never opened.
+    let sent = br#"{"chapter":3,"offset":70000,"part":0.25}"#;
+    assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", sent).0, 200);
+    let bytes = [3, 0, 250, 0, 232, 3, 112, 17, 1, 0];
+    assert_eq!(fs::read(cache.join("progress.bin")).unwrap(), bytes);
+    assert_eq!(place(), r#"{"chapter":3,"offset":70000,"part":0.25}"#);
+
+    // From the reader: page 1 of 4, then a chapter whose pages are not counted, then the end of the book.
+    fs::write(cache.join("progress.bin"), [2, 0, 1, 0, 4, 0, 9, 0, 0, 0]).unwrap();
+    assert_eq!(place(), r#"{"chapter":2,"offset":9,"part":0.25}"#);
+    fs::write(cache.join("progress.bin"), [2, 0, 255, 255]).unwrap();
+    assert_eq!(place(), r#"{"chapter":2,"offset":null,"part":0.0}"#);
+    fs::write(cache.join("progress.bin"), [9, 0, 0, 0, 0, 0]).unwrap();
+    assert_eq!(place(), r#"{"chapter":9,"offset":null,"part":0.0}"#);
+    fs::write(cache.join("progress.bin"), [9]).unwrap();
+    assert_eq!(place(), "null");
+
+    // The pages of that chapter are made again, those of the others stay.
+    fs::create_dir(cache.join("sections")).unwrap();
+    for chapter in [2, 3] {
+        fs::write(cache.join(format!("sections/{chapter}.bin")), "pages").unwrap();
+    }
+    assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", sent).0, 200);
+    assert!(cache.join("sections/2.bin").exists() && !cache.join("sections/3.bin").exists());
+
+    for bad in [&b"{}"[..], br#"{"chapter":70000,"offset":0,"part":0}"#, br#"{"chapter":1,"offset":0,"part":2}"#] {
+        assert_eq!(reader.ask("POST", "/api/place?path=/a.epub", bad).0, 400);
+    }
+    assert_eq!(reader.ask("GET", "/api/place?path=/b.epub", b"").0, 404);
+    assert_eq!(reader.ask("GET", "/api/place?path=/a.txt", b"").0, 400);
+}
+
+#[test]
+fn keeps_a_book_from_upload_to_deletion() {
+    let reader = Reader::start();
+    let book: Vec<u8> = (0..100_000_u32).map(|n| (n % 251) as u8).collect();
+    assert_eq!(reader.ask("POST", "/api/folder?path=/Books", b"").0, 200);
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Books/%C3%89t%C3%A9.epub", &book).0, 200);
+    assert_eq!(fs::read(reader.root.join("Books/Été.epub")).unwrap(), book);
+    let (_, list) = reader.ask("GET", "/api/files?path=/Books", b"");
+    assert!(list.contains(r#"[{"name":"Été.epub","size":100000,"folder":false}]"#), "{list}");
+
+    let mut stream = reader.connect();
+    stream.write_all(b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    assert!(reply.ends_with(&book));
+
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Books", b"").0, 409);
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books/%C3%89t%C3%A9.epub&to=/b.epub", b"").0, 200);
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/b.epub", b"").0, 200);
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Books", b"").0, 200);
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
+fn renames_and_deletes_a_folder_with_its_books() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Books/Old")).unwrap();
+    fs::write(reader.root.join("Books/Old/a.epub"), "book").unwrap();
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/Books/New", b"").0, 400);
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/Library", b"").0, 200);
+    assert_eq!(fs::read(reader.root.join("Library/Old/a.epub")).unwrap(), b"book");
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Library", b"").0, 409);
+    assert!(reader.root.join("Library/Old/a.epub").exists());
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/&all=1", b"").0, 400);
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Library&all=1", b"").0, 200);
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
+fn what_is_kept_about_a_book_follows_it() {
+    let reader = Reader::start();
+    let at = |path: &str| reader.root.join(path);
+    fs::create_dir_all(at("Books")).unwrap();
+    for book in ["a", "b"] {
+        fs::write(at(&format!("Books/{book}.epub")), book).unwrap();
+        fs::create_dir_all(at(&format!(".crosspoint/cache_Books_{book}.epub"))).unwrap();
+        fs::write(at(&format!(".crosspoint/cache_Books_{book}.epub/progress")), book).unwrap();
+        fs::write(at(&format!(".crosspoint/bookmarks_Books_{book}.epub")), book).unwrap();
+    }
+    // Something of another book is already where that of the second one would go.
+    fs::write(at(".crosspoint/bookmarks_New_b.epub"), "other").unwrap();
+    {
+        let mut host = reader.host.lock().unwrap();
+        host.recent = vec!["/Books/b.epub".into(), "/c.epub".into()];
+        host.last_book = "/Books/a.epub".into();
+    }
+    assert_eq!(reader.ask("POST", "/api/move?from=/Books&to=/New", b"").0, 200);
+    let read = |path: &str| fs::read_to_string(at(path)).unwrap();
+    assert_eq!(read(".crosspoint/cache_New_a.epub/progress"), "a");
+    assert_eq!(read(".crosspoint/cache_New_b.epub/progress"), "b");
+    assert_eq!(read(".crosspoint/bookmarks_New_a.epub"), "a");
+    assert_eq!(read(".crosspoint/bookmarks_New_b.epub"), "other");
+    {
+        let host = reader.host.lock().unwrap();
+        assert_eq!(host.recent, ["/New/b.epub", "/c.epub"]);
+        assert_eq!(host.last_book, "/New/a.epub");
+    }
+
+    // A new file under the same name is another book.
+    assert_eq!(reader.ask("PUT", "/api/file?path=/New/a.epub&replace=1", b"new").0, 200);
+    assert!(!at(".crosspoint/cache_New_a.epub").exists());
+}
+
+#[test]
+fn deletes_a_folder_with_many_files_in_it() {
+    let reader = Reader::start();
+    fs::create_dir_all(reader.root.join("Books/Old/Older")).unwrap();
+    for n in 0..100 {
+        fs::write(reader.root.join(format!("Books/Old/{n}.epub")), "book").unwrap();
+    }
+    fs::write(reader.root.join("Books/Old/Older/.hidden"), "x").unwrap();
+    assert_eq!(reader.ask("DELETE", "/api/file?path=/Books&all=1", b"").0, 200);
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 0);
+}
+
+#[test]
+fn changes_only_what_a_setting_can_be() {
+    let reader = Reader::start();
+    let (_, list) = reader.ask("GET", "/api/settings", b"");
+    for part in [
+        r#""key":"fontSize""#,
+        r#""options":["Small","Medium","Large"]"#,
+        r#""type":"value""#,
+        r#""max":40"#,
+        r#""value":"Ann""#,
+    ] {
+        assert!(list.contains(part), "{part} in {list}");
+    }
+    let change = |body: &str| reader.ask("POST", "/api/settings", body.as_bytes());
+    for body in [r#"{"fontSize":2,"margin":40}"#, r#"{"owner":"Eightlet"}"#, r#"{"nightMode":1}"#] {
+        assert_eq!(change(body).0, 200, "{body}");
+    }
+    for (body, message) in [
+        (r#"{"fontSize":3}"#, "Font size: this value cannot be used"),
+        (r#"{"margin":-1}"#, "Margin: this value cannot be used"),
+        (r#"{"margin":"5"}"#, "Margin: this value cannot be used"),
+        (r#"{"nightMode":true}"#, "Night mode: this value cannot be used"),
+        (r#"{"owner":"Nine char"}"#, "Owner: this value cannot be used"),
+        (r#"{"unknown":1}"#, "There is no such setting"),
+        ("[1]", "Bad request"),
+        ("{", "Bad request"),
+    ] {
+        let (status, reply) = change(body);
+        assert_eq!(status, 400, "{body}");
+        assert!(reply.contains(message), "{body}: {reply}");
+    }
+    let values: Vec<_> = reader.host.lock().unwrap().settings.iter().map(|setting| setting.value.clone()).collect();
+    assert!(matches!(
+        &values[..],
+        [Value::Toggle(1), Value::Choice { value: 2, .. }, Value::Number { value: 40, .. }, Value::Text { value, .. }]
+            if value == "Eightlet"
+    ));
+}
+
+#[test]
+fn keeps_networks_and_catalogs_and_never_shows_a_password() {
+    let reader = Reader::start();
+    let ask = |method: &str, target: &str, body: &str| reader.ask(method, target, body.as_bytes());
+    assert_eq!(ask("POST", "/api/wifi", r#"{"ssid":"Caf\u00e9","password":"secret"}"#).0, 200);
+    assert_eq!(ask("POST", "/api/wifi", r#"{"password":"secret"}"#).0, 400);
+    let (_, list) = ask("GET", "/api/wifi", "");
+    assert!(list.contains("Café") && !list.contains("secret"), "{list}");
+    assert_eq!(ask("DELETE", "/api/wifi", r#"{"index":0}"#).0, 200);
+    for body in [r#"{"index":1}"#, r#"{"index":-1}"#, "{}"] {
+        assert_eq!(ask("DELETE", "/api/wifi", body).0, 400, "{body}");
+    }
+    assert_eq!(reader.host.lock().unwrap().networks[0].ssid, "Café");
+
+    assert_eq!(ask("POST", "/api/catalogs", r#"{"name":"Mine"}"#).0, 400);
+    assert_eq!(ask("POST", "/api/catalogs", r#"{"url":"http://a.example","password":"secret"}"#).0, 200);
+    let (_, list) = ask("GET", "/api/catalogs", "");
+    assert!(list.contains(r#""hasPassword":true"#) && !list.contains("secret"), "{list}");
+    assert_eq!(ask("DELETE", "/api/catalogs", r#"{"index":1}"#).0, 200);
+    assert_eq!(ask("DELETE", "/api/settings", r#"{"index":1}"#).0, 400);
+}
+
+#[test]
+fn never_loses_the_book_an_upload_replaces() {
+    let reader = Reader::start();
+    let book = reader.root.join("a.epub");
+    fs::write(&book, "old").unwrap();
+    assert_eq!(reader.ask("PUT", "/api/file?path=/a.epub", &[1; 50_000]).0, 409);
+
+    let mut stream = reader.connect();
+    stream
+        .write_all(b"PUT /api/file?path=/a.epub&replace=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9\r\n\r\nhalf")
+        .unwrap();
+    drop(stream);
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200); // The broken upload is over.
+    assert_eq!(fs::read(&book).unwrap(), b"old");
+    assert_eq!(fs::read_dir(&reader.root).unwrap().count(), 1);
+
+    assert_eq!(reader.ask("PUT", "/api/file?path=/a.epub&replace=1", b"new").0, 200);
+    assert_eq!(fs::read(&book).unwrap(), b"new");
+}
+
+#[test]
+fn guards_system_files_and_odd_paths() {
+    let reader = Reader::start();
+    fs::create_dir(reader.root.join(".crosspoint")).unwrap();
+    for (method, target, status) in [
+        ("GET", "/api/files?path=/.crosspoint", 403),
+        ("GET", "/api/file?path=/.crosspoint/wifi.json", 403),
+        ("PUT", "/api/file?path=/.crosspoint/wifi.json", 403),
+        ("GET", "/api/file?path=/../secret", 400),
+        ("DELETE", "/api/file?path=/", 400),
+        ("GET", "/api/files", 400),
+        ("GET", "/api/files?path=/missing", 404),
+        ("POST", "/api/status", 405),
+        ("PATCH", "/api/settings", 405),
+        ("POST", "/api/settings", 400),
+    ] {
+        assert_eq!(reader.ask(method, target, b"").0, status, "{method} {target}");
+    }
+}
+
+#[test]
+fn ignores_other_sites() {
+    let reader = Reader::start();
+    let night_mode = || reader.host.lock().unwrap().settings[0].value.clone();
+    let from = |host: &str, origin: &str| {
+        let body = r#"{"nightMode":1}"#;
+        let length = body.len();
+        let request = format!(
+            "POST /api/settings HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Length: {length}\r\n\r\n{body}"
+        );
+        reader.raw(request.as_bytes()).0
+    };
+    assert_eq!(from("192.168.4.1", "http://evil.example"), 403);
+    assert_eq!(from("evil.example", "http://evil.example"), 421);
+    assert_eq!(night_mode(), Value::Toggle(0));
+    assert_eq!(from("192.168.4.1", "http://192.168.4.1"), 200);
+    assert_eq!(night_mode(), Value::Toggle(1));
+}
+
+#[test]
+fn opens_the_app_when_a_phone_joins_the_hotspot() {
+    let reader = Reader::start();
+    let check = b"GET /hotspot-detect.html HTTP/1.1\r\nHost: captive.apple.com\r\n\r\n";
+    assert_eq!(reader.raw(check).0, 421);
+    reader.host.lock().unwrap().hotspot = Some("192.168.4.1".into());
+    let (status, reply) = reader.raw(check);
+    assert_eq!(status, 302);
+    assert!(reply.contains("Location: http://192.168.4.1/\r\n"));
+}
+
+#[test]
+fn a_silent_connection_does_not_hold_up_others() {
+    let reader = Reader::start();
+    let _silent: Vec<_> = (0..8).map(|_| reader.connect()).collect();
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
+}
+
+#[test]
+fn survives_requests_that_are_not_http() {
+    let reader = Reader::start();
+    for request in [
+        &b"\x16\x03\x01\x02\x00\r\n\r\n"[..],
+        b"GET\r\n\r\n",
+        b"GET /api/files?path=%ZZ HTTP/1.1\r\n\r\n",
+        &[b'a'; 9000],
+    ] {
+        assert_eq!(reader.raw(request).0, 400);
+    }
+    assert_eq!(reader.ask("GET", "/", b"").0, 200);
+}

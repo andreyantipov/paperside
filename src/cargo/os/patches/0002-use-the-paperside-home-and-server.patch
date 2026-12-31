@@ -1,0 +1,97 @@
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -929,6 +929,8 @@
+ build_flags =
+   ${base.build_flags}
+   -DFREEINK_DEVICE_PICCO=1
++  -L.paperside
++  -lpaperside_os
+   -DFREEINK_CAP_USB_MSC=1
+   -DBOARD_HAS_PSRAM
+   -DUSB_PRODUCT=\"Paperside\"
+--- a/src/activities/ActivityManager.cpp
++++ b/src/activities/ActivityManager.cpp
+@@ -24,7 +24,7 @@
+ #include "components/UiAppHelpers.h"
+ #include "home/CrashActivity.h"
+ #include "home/FileBrowserActivity.h"
+-#include "home/HomeActivity.h"
++#include "paperside/home/HomeActivity.h"
+ #include "library/LibraryListActivity.h"
+ #include "network/CrossPointWebServerActivity.h"
+ #include "network/UsbDriveActivity.h"
+@@ -475,7 +475,7 @@
+     }
+   }
+ #endif
+-  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
++  replaceActivity(std::make_unique<paperside::HomeActivity>(renderer, mappedInput, cleanInitialRefresh));
+ }
+ void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
+ 
+--- a/src/activities/network/CrossPointWebServerActivity.cpp
++++ b/src/activities/network/CrossPointWebServerActivity.cpp
+@@ -23,9 +23,9 @@
+ 
+ namespace {
+ // AP Mode configuration
+-constexpr const char* AP_SSID = "CrossPoint-Reader";
++constexpr const char* AP_SSID = "Paperside";
+ constexpr const char* AP_PASSWORD = nullptr;  // Open network for ease of use
+-constexpr const char* AP_HOSTNAME = "crosspoint";
++constexpr const char* AP_HOSTNAME = "paperside";
+ constexpr uint8_t AP_CHANNEL = 1;
+ constexpr uint8_t AP_MAX_CONNECTIONS = 4;
+ constexpr int QR_CODE_WIDTH = 198;
+@@ -307,7 +307,7 @@
+   LOG_DBG("WEBACT", "Starting web server...");
+ 
+   // Create the web server instance
+-  webServer.reset(new CrossPointWebServer());
++  webServer.reset(new paperside::WebServer());
+   // An upload holds loop() inside handleClient(), so input is sampled on each received chunk instead. On a slow
+   // link chunks come ~0.5 s apart, so a button found down gets a second sample past the SDK's 5 ms debounce.
+   webServer->setUploadCancelCheck([this] {
+@@ -533,7 +533,8 @@
+     startY += height10 + metrics.verticalSpacing * 2;
+ 
+     // Show QR code for URL
+-    std::string webInfo = "http://" + connectedIP + "/";
++    // The iPhone keeps the app under the address where it was opened, so it has to be one that never changes.
++    std::string webInfo = std::string("http://") + AP_HOSTNAME + ".local/";
+     const Rect qrBounds((pageWidth - QR_CODE_WIDTH) / 2, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
+     QrUtils::drawQrCode(renderer, qrBounds, webInfo);
+     startY += QR_CODE_HEIGHT + metrics.verticalSpacing * 2;
+@@ -542,9 +543,9 @@
+     renderer.drawCenteredText(UI_10_FONT_ID, startY, webInfo.c_str(), true);
+     startY += height10 + 5;
+ 
+-    // Also show hostname URL
+-    std::string hostnameUrl = std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
+-    renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
++    // Also show the address, for a network that does not pass on names
++    std::string ipUrl = tr(STR_OR_HTTP_PREFIX) + connectedIP + "/";
++    renderer.drawCenteredText(SMALL_FONT_ID, startY, ipUrl.c_str(), true);
+   }
+ 
+   const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");
+--- a/src/activities/network/CrossPointWebServerActivity.h
++++ b/src/activities/network/CrossPointWebServerActivity.h
+@@ -6,7 +6,7 @@
+ 
+ #include "NetworkModeSelectionActivity.h"
+ #include "activities/Activity.h"
+-#include "network/CrossPointWebServer.h"
++#include "paperside/network/WebServer.h"
+ 
+ // Web server activity states
+ enum class WebServerActivityState {
+@@ -39,7 +39,7 @@
+   bool startInJoinNetwork = false;
+ 
+   // Web server - owned by this activity
+-  std::unique_ptr<CrossPointWebServer> webServer;
++  std::unique_ptr<paperside::WebServer> webServer;
+ 
+   // Server status
+   std::string connectedIP;

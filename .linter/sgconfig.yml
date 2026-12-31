@@ -1,0 +1,9 @@
+# The architecture of Paperside as lint rules (ast-grep): one rule per file in rules/, with its reason, and the
+# cases that prove it in tests/ under the same name. Names and places of files are checked by structure.test.ts.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests
+languageGlobs:
+  tsx: ['*.ts']
+  cpp: ['*.h']

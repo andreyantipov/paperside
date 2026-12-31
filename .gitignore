@@ -2,3 +2,5 @@
 /build/
 /result*
 .DS_Store
+node_modules/
+styled-system/

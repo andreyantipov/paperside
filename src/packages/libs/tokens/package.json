@@ -1,0 +1,6 @@
+{
+  "name": "@paperside/tokens",
+  "private": true,
+  "type": "module",
+  "exports": "./tokens.json"
+}

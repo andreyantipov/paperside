@@ -1,0 +1,12 @@
+id: libraries-are-taken-whole
+language: Tsx
+severity: error
+message: "a library is imported by its name (`@paperside/ui`), not by its index.ts or a file behind it"
+note: "What a library gives out is said in its index.ts. The files behind it can move without anyone knowing."
+files: ["src/packages/apps/**", "src/packages/libs/ui/gallery/**"]
+rule:
+  kind: string
+  regex: "^['\"]@ui/|/index(\\.ts)?['\"]$"
+  any:
+    - inside: { kind: import_statement }
+    - inside: { kind: export_statement }

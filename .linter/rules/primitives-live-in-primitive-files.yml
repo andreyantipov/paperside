@@ -1,0 +1,13 @@
+id: primitives-live-in-primitive-files
+language: Tsx
+severity: error
+message: "`@ui-sdk/*` is imported only by a `.primitive.ts` file of the ui library"
+note: "The behaviour under a component can then be replaced in one file, without touching how it looks or is used."
+files: ["src/packages/**"]
+ignores: ["src/packages/libs/ui/**/*.primitive.ts"]
+rule:
+  kind: string
+  regex: "^['\"]@ui-sdk/"
+  any:
+    - inside: { kind: import_statement }
+    - inside: { kind: export_statement }

@@ -1,0 +1,8 @@
+id: no-panics-on-the-reader
+valid:
+  - "fn f() { x.unwrap_or_default(); }"
+  - "mod tests { fn f() { x.unwrap(); } }"
+invalid:
+  - "fn f() { x.unwrap(); }"
+  - "fn f() { x.expect(\"a file\"); }"
+  - "fn f() { panic!(\"no\"); }"

@@ -1,0 +1,8 @@
+id: no-parent-imports
+valid:
+  - "import { sva } from \"@ui/styled-system/css\""
+  - "import { x } from \"./Button.style.ts\""
+  - "const path = \"../libs\""
+invalid:
+  - "import { sva } from \"../../styled-system/css\""
+  - "export * from \"../Icon/Icon.tsx\""

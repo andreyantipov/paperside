@@ -1,0 +1,13 @@
+id: styles-live-in-style-files
+language: Tsx
+severity: error
+message: "Panda's output is imported only by a `.style.ts` file of the ui library"
+note: "Panda looks for styles only in these files, so a style written anywhere else has no CSS."
+files: ["src/packages/**"]
+ignores: ["src/packages/libs/ui/**/*.style.ts"]
+rule:
+  kind: string
+  regex: "styled-system/"
+  any:
+    - inside: { kind: import_statement }
+    - inside: { kind: export_statement }

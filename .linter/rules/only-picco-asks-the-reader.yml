@@ -1,0 +1,12 @@
+id: only-picco-asks-the-reader
+language: Tsx
+severity: error
+message: "the addresses of the reader are used only in `picco/picco.ts`"
+note: "What the reader answers is checked against a schema there. A request made elsewhere would skip that."
+files: ["src/packages/apps/pwa/src/**"]
+ignores: ["src/packages/apps/pwa/src/picco/**"]
+rule:
+  any:
+    - { kind: string, regex: "^['\"]/api/" }
+    - { kind: template_string, regex: "^`/api/" }
+    - pattern: fetch($$$ARGS)

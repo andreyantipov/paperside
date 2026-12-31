@@ -1,0 +1,9 @@
+[build]
+target-dir = ".cache/cargo"
+
+[env]
+# The built iPhone app, which the web server carries. `bun run build` in src/packages/apps/pwa makes it.
+PAPERSIDE_APP = { value = ".cache/app", relative = true }
+
+[target.xtensa-esp32s3-espidf]
+rustflags = ["--cfg", "espidf_time64"]
