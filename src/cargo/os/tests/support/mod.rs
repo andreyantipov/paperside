@@ -13,12 +13,15 @@ pub struct Page {
     pub covers: Vec<String>,
     pub codes: Vec<String>,
     pub touch: Vec<(Rect, usize)>,
+    pub sheets: Vec<Rect>,
     words: Vec<Rect>,
     /// Their edges are not in line with anything.
     centered: Vec<Rect>,
     lines: Vec<Rect>,
     /// Smaller than a finger, as an icon is: their edges say nothing about the grid.
     signs: Vec<Rect>,
+    /// If it is not `SCREEN`.
+    screen: Option<Rect>,
 }
 
 impl Canvas for Page {
@@ -35,6 +38,9 @@ impl Canvas for Page {
     }
     fn fill(&mut self, area: Rect, _: u8) {
         self.shape(area);
+    }
+    fn sheet(&mut self, area: Rect) {
+        self.sheets.push(area);
     }
     fn icon(&mut self, _: Icon, x: i16, y: i16) {
         self.centered.push(Rect::new(x, y, Icon::SIZE, Icon::SIZE));
@@ -54,6 +60,11 @@ impl Canvas for Page {
 }
 
 impl Page {
+    #[allow(dead_code, reason = "not every test turns the screen")]
+    pub fn on(screen: Rect) -> Self {
+        Self { screen: Some(screen), ..Self::default() }
+    }
+
     fn shape(&mut self, area: Rect) {
         let small = area.width < sizes::TOUCH && area.height < sizes::TOUCH;
         if small { self.signs.push(area) } else { self.lines.push(area) }
@@ -65,7 +76,7 @@ impl Page {
         let words: Vec<Rect> = self.words.iter().chain(&self.centered).copied().collect();
 
         // The line around what the buttons are on is outside of it.
-        let inside = page(SCREEN).inset(-spacing::XS);
+        let inside = page(self.screen.unwrap_or(SCREEN)).inset(-spacing::XS);
         for area in touch.iter().chain(&words).chain(&self.lines).chain(&self.signs) {
             let fits = area.x >= inside.x && area.right() <= inside.right();
             if !fits || area.y < inside.y || area.bottom() > inside.bottom() || area.width <= 0 || area.height <= 0 {
@@ -93,6 +104,8 @@ impl Page {
             }
         }
         for row in touch.chunk_by(|one, other| one.y == other.y && one.height == other.height) {
+            let mut row = row.to_vec();
+            row.sort_by_key(|area| area.x);
             let gaps: Vec<i16> = row.windows(2).map(|two| two[1].x - two[0].right()).collect();
             if gaps.iter().any(|gap| *gap != gaps[0] || *gap < spacing::S) {
                 problems.push(format!("uneven or narrow gaps in a row: {gaps:?}"));

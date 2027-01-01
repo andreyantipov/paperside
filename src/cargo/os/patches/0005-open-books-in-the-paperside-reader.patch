@@ -1,0 +1,68 @@
+--- a/src/SettingsList.h
++++ b/src/SettingsList.h
+@@ -297,9 +297,19 @@
+ // Number of entries forEachBaseSetting() visits.
+ size_t countBaseSettings();
+ 
++// Paperside's own reader and library do without them.
++inline bool isWithoutEffect(const SettingInfo& setting) {
++  constexpr const char* KEYS[] = {"readerMenuStyle", "libraryRecentOpenedOnly", "removeReadBooksFromRecents",
++                                  "moveFinishedToReadFolder", "longPressMenuFunction"};
++  const auto isIt = [&](const char* key) { return std::strcmp(key, setting.key) == 0; };
++  return setting.category == StrId::STR_KOREADER_SYNC ||
++         (setting.key && std::any_of(std::begin(KEYS), std::end(KEYS), isIt));
++}
++
+ // True if this board hides the setting at runtime. UI-only: the probes have not
+ // run at load time, so the base list keeps these keys persisted.
+ inline bool isHiddenOnDevice(const SettingInfo& s) {
++  if (isWithoutEffect(s)) return true;
+   switch (s.nameId) {
+     // Frontlit and lightless variants of a board share one binary (EEGO A4);
+     // presence is the I2C probe result from Frontlight.begin(). The slide
+@@ -388,7 +398,8 @@
+ template <typename Wants, typename Visit>
+ void forEachSetting(const SdCardFontRegistry* registry, const std::vector<DictionaryEntry>* dictionaries, Wants wants,
+                     Visit visit) {
+-  bool dictionaryPending = dictionaries && !dictionaries->empty();
++  // The reader of Paperside does not look up words yet.
++  bool dictionaryPending = false;
+   const auto visitDictionary = [&] {
+     dictionaryPending = false;
+     if (!wants(DICTIONARY_SETTING_KEY)) return;
+--- a/src/activities/settings/SettingsActivity.cpp
++++ b/src/activities/settings/SettingsActivity.cpp
+@@ -227,7 +227,6 @@
+   if (bleturner::status().compiledIn) {
+     addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
+   }
+-  addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
+   addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
+   addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
+ 
+--- a/src/activities/reader/ReaderActivity.cpp
++++ b/src/activities/reader/ReaderActivity.cpp
+@@ -13,12 +13,12 @@
+ 
+ #include "CrossPointSettings.h"
+ #include "CrossPointState.h"
+-#include "EpubReaderActivity.h"
+ #include "ReaderUtils.h"
+ #include "RecentBooksStore.h"
+ #include "SdCardFontSystem.h"
+ #include "XtcReaderActivity.h"
+ #include "activities/RenderLock.h"
++#include "paperside/reader/BookActivity.h"
+ #include "sync/ReadingSessionLog.h"
+ #include "util/PluginEvents.h"
+ 
+@@ -38,7 +38,8 @@
+   if (FsHelpers::hasXtcExtension(path)) {
+     activity = makeUniqueNoThrow<XtcReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+   } else {
+-    activity = makeUniqueNoThrow<EpubReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
++    activity =
++        makeUniqueNoThrow<paperside::BookActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+   }
+ 
+   if (!activity) {

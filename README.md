@@ -38,6 +38,13 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 | `.linter`                  | The architecture: one rule per file, with its reason and its cases                     |
 | `nix`                      | Every program they use                                                                 |
 
+## On Picco
+
+The first screen is the library: the book that is open, then the covers of all others, page by page. A touch opens a
+book at its place. In a book the sides and a swipe turn the page, and the middle opens the controls: the library, the
+contents, the size of the text, its lines and its margins. After a link they also lead back. Both screens are
+Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and has all other screens.
+
 ## On the iPhone
 
 The first time, Picco shows two codes by itself: one joins its network, the other opens the installation in Safari. It has

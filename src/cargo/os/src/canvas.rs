@@ -23,6 +23,14 @@ impl Rect {
     pub const fn inset(&self, by: i16) -> Self {
         Self::new(self.x + by, self.y + by, self.width - 2 * by, self.height - 2 * by)
     }
+    /// Parts of it beside each other. What is left over goes to the last one, so the edges stay in line.
+    pub fn columns(self, count: i16, gap: i16) -> impl Iterator<Item = Self> {
+        let width = (self.width - (count - 1) * gap) / count;
+        (0..count).map(move |at| {
+            let x = self.x + at * (width + gap);
+            Self { x, width: if at + 1 == count { self.right() - x } else { width }, ..self }
+        })
+    }
 }
 
 /// The text styles of the app that Picco has a font for. The fonts are bitmaps, so their sizes
@@ -38,9 +46,7 @@ pub enum Font {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Icon {
-    Library = 0,
-    Folder = 1,
-    Settings = 2,
+    Settings = 0,
 }
 
 impl Icon {
@@ -78,6 +84,8 @@ pub trait Canvas {
     fn text_height(&mut self, text: &str, style: Style, width: i16) -> i16;
     fn stroke(&mut self, area: Rect, line: u8, radius: u8);
     fn fill(&mut self, area: Rect, radius: u8);
+    /// White paper over what is there, with a line along its top.
+    fn sheet(&mut self, area: Rect);
     fn icon(&mut self, icon: Icon, x: i16, y: i16);
     /// Draws a cover image. `slot` names its place in the cache. `false` if it cannot be read.
     fn cover(&mut self, slot: usize, path: &str, area: Rect) -> bool;

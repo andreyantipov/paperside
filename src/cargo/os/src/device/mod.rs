@@ -8,6 +8,7 @@ mod canvas;
 mod encryption;
 mod home;
 mod phone;
+mod reader;
 mod sync;
 mod webserver;
 

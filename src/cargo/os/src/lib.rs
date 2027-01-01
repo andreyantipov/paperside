@@ -1,4 +1,4 @@
-//! What Paperside adds to the firmware: the home screen, the codes for a phone, the choice of a
+//! What Paperside adds to the firmware: the home screen, the reader, the codes for a phone, the choice of a
 //! network and, through its own crate, the web server.
 //!
 //! The screens only know the traits here, so they run and are tested on a computer. `device`
@@ -9,6 +9,7 @@ pub mod canvas;
 mod device;
 pub mod home;
 pub mod phone;
+pub mod reader;
 pub mod sync;
 pub mod tokens;
 pub mod ui;

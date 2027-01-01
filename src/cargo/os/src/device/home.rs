@@ -4,8 +4,10 @@ use super::{Device, Out, string, text};
 use crate::canvas::Rect;
 use crate::home::{Book, Home, Input, Place, Reader, Sync};
 
+/// `row` is the place in the library, or negative.
 type EachBook = extern "C" fn(
     context: *mut c_void,
+    row: i32,
     path: *const u8,
     path_length: usize,
     title: *const u8,
@@ -16,18 +18,12 @@ type EachBook = extern "C" fn(
 
 unsafe extern "C" {
     fn ps_recent_books(each: EachBook, context: *mut c_void);
-    fn ps_library_books(each: EachBook, context: *mut c_void);
+    fn ps_count_books() -> usize;
+    fn ps_library_books(row: usize, each: EachBook, context: *mut c_void);
+    fn ps_check_library() -> bool;
     fn ps_progress(path: *const u8, length: usize) -> i32;
     fn ps_find_cover(path: *const u8, length: usize, height: i32, out: Out, context: *mut c_void) -> bool;
-    fn ps_make_cover(
-        host: *mut c_void,
-        slot: usize,
-        path: *const u8,
-        length: usize,
-        height: i32,
-        out: Out,
-        context: *mut c_void,
-    ) -> bool;
+    fn ps_make_cover(path: *const u8, length: usize, height: i32, out: Out, context: *mut c_void) -> bool;
     /// 0 while it is off, 1 while it is on, 2 with a phone.
     fn ps_sync() -> u8;
     fn ps_set_sync(on: bool);
@@ -37,6 +33,7 @@ unsafe extern "C" {
 
 extern "C" fn each(
     context: *mut c_void,
+    row: i32,
     path: *const u8,
     path_length: usize,
     title: *const u8,
@@ -46,23 +43,30 @@ extern "C" fn each(
 ) -> bool {
     // SAFETY: the context is the closure passed with this function, and the texts live for this call.
     unsafe {
-        let book = Book {
-            path: string(path, path_length),
-            title: string(title, title_length),
-            author: string(author, author_length),
-        };
-        (*context.cast::<&mut dyn FnMut(Book) -> bool>())(book)
+        let book = Book::new(string(path, path_length), string(title, title_length), string(author, author_length));
+        (*context.cast::<&mut dyn FnMut(Book, Option<usize>) -> bool>())(book, usize::try_from(row).ok())
     }
 }
 
 // SAFETY of every call below: pointers come from live values and are used only during the call,
 // and the host lives longer than its home screen.
 impl Reader for Device {
-    fn recent_books(&mut self, mut visit: &mut dyn FnMut(Book) -> bool) {
+    fn recent_books(&mut self, visit: &mut dyn FnMut(Book, Option<usize>)) {
+        let mut visit: &mut dyn FnMut(Book, Option<usize>) -> bool = &mut |book, row| {
+            visit(book, row);
+            true
+        };
         unsafe { ps_recent_books(each, (&raw mut visit).cast()) }
     }
-    fn library_books(&mut self, mut visit: &mut dyn FnMut(Book) -> bool) {
-        unsafe { ps_library_books(each, (&raw mut visit).cast()) }
+    fn count_books(&mut self) -> usize {
+        unsafe { ps_count_books() }
+    }
+    fn library_books(&mut self, row: usize, visit: &mut dyn FnMut(Book) -> bool) {
+        let mut visit: &mut dyn FnMut(Book, Option<usize>) -> bool = &mut |book, _| visit(book);
+        unsafe { ps_library_books(row, each, (&raw mut visit).cast()) }
+    }
+    fn check_library(&mut self) -> bool {
+        unsafe { ps_check_library() }
     }
     fn progress(&mut self, path: &str) -> Option<u8> {
         u8::try_from(unsafe { ps_progress(path.as_ptr(), path.len()) }).ok()
@@ -72,10 +76,9 @@ impl Reader for Device {
             text(|out, context| unsafe { ps_find_cover(path.as_ptr(), path.len(), height.into(), out, context) });
         found.then_some(cover)
     }
-    fn make_cover(&mut self, slot: usize, path: &str, height: i16) -> Option<String> {
-        let (made, cover) = text(|out, context| unsafe {
-            ps_make_cover(self.0, slot, path.as_ptr(), path.len(), height.into(), out, context)
-        });
+    fn make_cover(&mut self, path: &str, height: i16) -> Option<String> {
+        let (made, cover) =
+            text(|out, context| unsafe { ps_make_cover(path.as_ptr(), path.len(), height.into(), out, context) });
         made.then_some(cover)
     }
     fn sync(&mut self) -> Sync {
@@ -118,7 +121,8 @@ pub unsafe extern "C" fn ps_home_input(home: *const Home, host: *mut c_void, kin
         1 => Input::Next,
         2 => Input::Previous,
         3 => Input::Confirm,
-        _ => Input::Back,
+        4 => Input::Back,
+        _ => Input::Turn { forward: value != 0 },
     };
     unsafe { &*home }.input(input, &mut Device(host))
 }
