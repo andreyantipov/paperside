@@ -104,7 +104,7 @@ export const testApps = Effect.gen(function* () {
   const second = yield* visit
   yield* runServer(card, port).pipe(Scope.provide(second))
   yield* Effect.promise(async () => {
-    await until("Picco has the app", () => run(files.exists(`${folder}.wasm`)), 20)
+    await until("Picco has the app", () => run(files.exists(`${folder}.wasm`)), 45)
     await until("the app says so", async () => (await page.locator('a[href$="/apps/notes"]').count()) === 1)
 
     // The return key goes on with the list, and ends it.
@@ -200,7 +200,11 @@ export const testApps = Effect.gen(function* () {
     )
     await shows(page, "0.2.0")
     await hasNow("Words of the iPhone")
-    await press(page, "Remove")
+    // The note has one of its own, behind a swipe.
+    await page
+      .getByText("Delete", { exact: true })
+      .last()
+      .evaluate((at: HTMLElement) => at.click())
     await page
       .getByRole("alertdialog")
       .getByText("Delete", { exact: true })

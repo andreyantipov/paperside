@@ -235,12 +235,12 @@ const testMeetings = Effect.gen(function* () {
     await page.goto(`http://localhost:${port}/#/settings/reader/Frontlight`)
     await shows(page, "Set by the side switch")
     assert.ok(await page.getByRole("switch").isDisabled())
-    const line = await page.getByRole("slider", { name: "Brightness" }).locator("xpath=../..").boundingBox()
-    assert.ok(line)
-    await page.mouse.click(line.x + line.width * 0.8, line.y + line.height / 2)
+    // Not with the mouse, which WebKit loses on a Mac whose screen is off.
+    await page.getByRole("slider", { name: "Brightness" }).focus()
+    await page.keyboard.press("End")
     await until("Picco has the new brightness", async () => {
       const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json()
-      return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 80)
+      return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 100)
     })
     await page.goto(app)
   })

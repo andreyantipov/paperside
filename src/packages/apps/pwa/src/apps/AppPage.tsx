@@ -68,7 +68,7 @@ export function AppPage() {
                   <Get id={id()} title="Update" />
                 </Show>
               </Row>
-              <Row title="Remove" color="red" onPress={() => void removal.open()} />
+              <Row title="Delete" color="red" onPress={() => void removal.open()} />
             </Group>
           </>
         )}
