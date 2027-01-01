@@ -298,6 +298,7 @@ version = "0.4.0"
 dependencies = [
  "paperside-sdk",
  "paperside-ui",
+ "serde_json",
  "wasmi",
  "wat",
 ]

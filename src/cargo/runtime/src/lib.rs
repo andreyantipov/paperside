@@ -2,6 +2,7 @@
 //! memory has an end, and if it does not come back in time it is stopped. What it passes is checked here.
 
 mod functions;
+pub mod manifest;
 
 use std::fmt;
 
