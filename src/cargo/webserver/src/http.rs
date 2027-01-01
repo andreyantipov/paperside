@@ -1,6 +1,7 @@
 //! The small part of HTTP/1.1 that a browser needs: one request after another on a connection.
 
 use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use crate::{Host, Session};
@@ -118,6 +119,14 @@ impl Connection {
         socket.set_write_timeout(Some(STEP))?;
         let _ = socket.set_nodelay(true);
         Ok(Self { session, early: Vec::new(), body_left: 0, keep: false })
+    }
+
+    /// Who asks.
+    pub fn peer(&self) -> Ipv4Addr {
+        match self.session.socket().peer_addr() {
+            Ok(SocketAddr::V4(address)) => *address.ip(),
+            _ => Ipv4Addr::UNSPECIFIED,
+        }
     }
 
     /// As the address in the browser begins.

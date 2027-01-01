@@ -40,8 +40,7 @@ pub enum Font {
 pub enum Icon {
     Library = 0,
     Folder = 1,
-    Phone = 2,
-    Settings = 3,
+    Settings = 2,
 }
 
 impl Icon {

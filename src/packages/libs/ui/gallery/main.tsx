@@ -23,6 +23,7 @@ import {
   Group,
   Menu,
   Page,
+  StatusLine,
   Picker,
   Progress,
   RemovableRow,
@@ -58,7 +59,7 @@ function Gallery() {
       <Page
         title="Components"
         back="#"
-        note="One line about it"
+        status={<StatusLine on text="Connected" action={{ title: "Do It", onPress: nothing }} />}
         action={
           <>
             <Button kind="round" label="Sync" busy>

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Arduino.h>
-#include <DNSServer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -18,7 +17,7 @@ class GfxRenderer;
 
 namespace paperside {
 
-// Keeps Picco within reach of the iPhone for as long as it is awake, without a screen of its own: it joins a network
+// Sync: keeps Picco within reach of a phone until somebody turns it off, without a screen of its own. It joins a network
 // that it knows or else opens one, and serves the app. All of that runs in one task, so the reader never waits for it.
 class Link {
  public:
@@ -33,17 +32,23 @@ class Link {
   void screenClosed();
   // Returns once the radio is off.
   void stop();
-  // A book is on its way.
-  bool isBusy() const { return restartAt != 0 || (lastTransfer != 0 && millis() - lastTransfer < 3000); }
+  // The switch on the home screen, which stays as it is through sleep.
+  bool isOn() const;
+  void setOn(bool next);
+  // The app is open on a phone. It asks something every few seconds, so Picco does not fall asleep under it.
+  bool isInUse() const { return isBusy() || (lastQuestion != 0 && millis() - lastQuestion < 60'000); }
+  // As the app says it: a phone that only is in the network, or was, does not count.
+  bool isConnected() const { return lastQuestion != 0 && millis() - lastQuestion < 20'000; }
 
-  // How an iPhone finds it. Until the first one has the app, Picco shows this by itself.
+  // How a phone finds it. Until the first one has the app, Picco shows this by itself.
   static std::string networkName();
   static const std::string& networkPassword();
   static bool isKnown();
   bool isOpen() const { return open.load(); }
-  // Its own network is there only while it is in no other one.
+  // Its own network is there unless the app is known to come through the one that Picco has joined.
   bool hasOwnNetwork() const { return ownNetwork.load(); }
-  bool isPhoneNear() const { return phones.load() > 0; }
+  // While the codes are shown, its own network is there in any case.
+  void invite(const bool shown) { inviting = shown; }
 
   // The main loop and the server take turns with everything that CrossPoint keeps in memory.
   void beginTurn();
@@ -61,8 +66,13 @@ class Link {
   const char* install(const std::string& firmware);
   bool isStopping() const { return stopping.load(); }
   void noteTransfer() { lastTransfer = millis(); }
+  // The address of the phone, with its first number in the lowest byte.
+  void noteQuestion(uint32_t address);
 
  private:
+  // A book is on its way.
+  bool isBusy() const { return restartAt != 0 || (lastTransfer != 0 && millis() - lastTransfer < 3000); }
+
   struct Place {
     std::string pages, part, file;
     bool put() const;
@@ -70,22 +80,22 @@ class Link {
 
   void start();
   void run();
-  bool startRadio();
-  void stopRadio();
-  void openOwnNetwork();
-  void closeOwnNetwork();
 
   GfxRenderer& renderer;
-  DNSServer names;
   std::optional<RenderLock> drawing;
   TaskHandle_t task = nullptr;
+  // Only the task uses it.
+  void* networks = nullptr;
   std::atomic<bool> stopping{false};
   std::atomic<bool> open{false};
   std::atomic<bool> ownNetwork{false};
-  std::atomic<uint8_t> phones{0};
+  std::atomic<bool> inviting{false};
   std::atomic<uint32_t> lastTransfer{0};
+  std::atomic<uint32_t> lastQuestion{0};
   std::atomic<bool> finished{false};
   bool paused = false;
+  // Read from the flash when it is asked for the first time.
+  mutable std::optional<bool> on;
   bool pageWasShown = false;
   bool offered = false;
   uint32_t nextStart = 0;

@@ -9,7 +9,7 @@ export const FromPicco: ParentComponent = (props) => (
     when={reader.known()}
     fallback={
       <Show when={away()} fallback={<Spinner />}>
-        <Notice title="Waiting for Picco" text="Wake it up and keep it near. This page fills by itself." />
+        <Notice title="Not Connected" text="This page fills by itself once Picco is connected." />
       </Show>
     }
   >

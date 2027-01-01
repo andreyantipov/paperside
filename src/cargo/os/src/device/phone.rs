@@ -2,11 +2,11 @@ use std::ffi::c_void;
 
 use super::{Device, Out, text};
 use crate::canvas::Rect;
-use crate::phone::{Phone, Step};
+use crate::phone::{Network, Phone};
 
 unsafe extern "C" {
-    /// 0 while it starts, 1 with the network of Picco, 2 if an iPhone is in it, 3 in another network, 4 with Bluetooth.
-    fn ps_connection() -> u8;
+    /// Whether its own network is there.
+    fn ps_is_open() -> bool;
     fn ps_network(out: Out, context: *mut c_void);
     fn ps_network_password(out: Out, context: *mut c_void);
 }
@@ -20,19 +20,13 @@ fn read(call: unsafe extern "C" fn(Out, *mut c_void)) -> String {
     .1
 }
 
-fn step() -> Step {
-    match unsafe { ps_connection() } {
-        1 => Step::Join { network: read(ps_network), password: read(ps_network_password) },
-        2 => Step::Open { network: None },
-        3 => Step::Open { network: Some(read(ps_network)) },
-        4 => Step::Bluetooth,
-        _ => Step::Start,
-    }
+fn network() -> Option<Network> {
+    unsafe { ps_is_open() }.then(|| Network { name: read(ps_network), password: read(ps_network_password) })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ps_phone_new() -> *mut Phone {
-    Box::into_raw(Box::new(Phone::new(step())))
+    Box::into_raw(Box::new(Phone::new(network())))
 }
 
 /// # Safety
@@ -46,7 +40,7 @@ pub unsafe extern "C" fn ps_phone_free(phone: *mut Phone) {
 /// `phone` comes from [`ps_phone_new`] and is not freed yet.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_phone_idle(phone: *const Phone) -> bool {
-    unsafe { &*phone }.update(step())
+    unsafe { &*phone }.update(network())
 }
 
 /// # Safety

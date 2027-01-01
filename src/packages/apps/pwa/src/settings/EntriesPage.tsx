@@ -12,6 +12,7 @@ import {
   type Values
 } from "@paperside/ui"
 import { For, Show } from "solid-js"
+import { Connection } from "@pwa/companion/Connection.tsx"
 import { FromPicco } from "./FromPicco.tsx"
 
 export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
@@ -27,6 +28,7 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
     <Page
       title={props.title}
       back="/settings"
+      status={<Connection />}
       action={
         <Button kind="round" label={props.form.title} onPress={() => void adding.open()}>
           <PlusIcon />

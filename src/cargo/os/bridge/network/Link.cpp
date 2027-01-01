@@ -1,41 +1,44 @@
 #include "Link.h"
 
-#include <ESPmDNS.h>
+#include <BlePageTurner.h>
 #include <GfxRenderer.h>
-#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Preferences.h>
-#include <WiFi.h>
 #include <esp_mac.h>
-#include <esp_netif.h>
 #include <esp_random.h>
 #include <strings.h>
 
 #include <algorithm>
 #include <memory>
-#include <vector>
+#include <utility>
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "SdCardFontSystem.h"
+#include "Radio.h"
 #include "WebServer.h"
 #include "WifiCredentialStore.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "network/FirmwareFlasher.h"
 
+// ../../src/sync.rs decides which networks there are.
+extern "C" {
+void* ps_networks_new();
+void ps_networks_free(void* networks);
+bool ps_networks_update(void* networks, bool inviting, bool busy);
+void ps_networks_question(void* networks, bool throughOwn);
+}
+
 namespace {
 
 constexpr char NAME[] = "paperside";
 constexpr char KNOWN[] = "phoneKnown";
+constexpr char OFF[] = "syncOff";
 // Encrypted connections need most of it. In internal memory: writing to the flash turns the other one off.
 constexpr uint32_t STACK = 16 * 1024;
-constexpr int CHANNEL = 6;
-constexpr uint32_t JOIN_TIME = 12'000;
-constexpr uint32_t FIRST_PAUSE = 30'000;
-constexpr uint32_t LONGEST_PAUSE = 5 * 60'000;
 // Longer than any page takes, and shorter than the app waits for an answer.
 constexpr uint32_t TURN_TIME = 5'000;
 
@@ -60,92 +63,6 @@ bool hasFonts(const std::string& path) {
   return false;
 }
 
-// Goes through the networks it knows, the strongest first.
-class Joining {
- public:
-  // `mayLook` is false while looking around would take the radio away from a book on its way.
-  void update(const bool mayLook) {
-    if (WiFi.status() == WL_CONNECTED) {
-      if (state != State::Joined) {
-        LOG_INF("LINK", "Joined %s: %s", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
-        WIFI_STORE.setLastConnectedSsid(WiFi.SSID().c_str());
-      }
-      state = State::Joined;
-      pause = FIRST_PAUSE;
-      return;
-    }
-    switch (state) {
-      case State::Joined:
-        LOG_INF("LINK", "Lost the network");
-        state = State::Resting;
-        next = millis();
-        return;
-      case State::Resting:
-        if (!isPast(next) || !mayLook) return;
-        if (WIFI_STORE.getCredentialCount() == 0) return rest(FIRST_PAUSE);
-        WiFi.scanDelete();
-        if (WiFi.scanNetworks(true) == WIFI_SCAN_FAILED) return rest(pause);
-        state = State::Looking;
-        return;
-      case State::Looking: {
-        const int16_t count = WiFi.scanComplete();
-        if (count == WIFI_SCAN_RUNNING) return;
-        found.clear();
-        for (int16_t i = 0; i < count; ++i) {
-          const std::string ssid = WiFi.SSID(i).c_str();
-          const bool listed = std::find(found.begin(), found.end(), ssid) != found.end();
-          if (!listed && WIFI_STORE.hasSavedCredential(ssid)) found.push_back(ssid);
-        }
-        WiFi.scanDelete();
-        return joinNext();
-      }
-      case State::Trying:
-        if (isPast(next)) {
-          WiFi.disconnect(false);
-          joinNext();
-        }
-        return;
-    }
-  }
-
-  bool isJoined() const { return state == State::Joined; }
-  // Nothing that it knows is here.
-  bool isAlone() const { return state == State::Resting; }
-
-  // The app or the settings have a new one.
-  void lookNow() {
-    if (state == State::Resting) next = millis();
-  }
-
- private:
-  enum class State { Resting, Looking, Trying, Joined };
-
-  void joinNext() {
-    while (!found.empty()) {
-      // A scan lists the strongest first.
-      const auto known = WIFI_STORE.findCredential(found.front());
-      found.erase(found.begin());
-      if (!known) continue;
-      WiFi.begin(known->ssid.c_str(), known->password.empty() ? nullptr : known->password.c_str());
-      state = State::Trying;
-      next = millis() + JOIN_TIME;
-      return;
-    }
-    rest(pause);
-    pause = std::min(pause * 2, LONGEST_PAUSE);
-  }
-
-  void rest(const uint32_t time) {
-    state = State::Resting;
-    next = millis() + time;
-  }
-
-  State state = State::Resting;
-  uint32_t next = 0;
-  uint32_t pause = FIRST_PAUSE;
-  std::vector<std::string> found;
-};
-
 }  // namespace
 
 namespace paperside {
@@ -162,6 +79,34 @@ std::string Link::networkName() {
   char name[20];
   snprintf(name, sizeof(name), "Paperside %02X%02X", mac[4], mac[5]);
   return name;
+}
+
+bool Link::isOn() const {
+  if (!on) {
+    Preferences store;
+    store.begin(NAME, false);
+    on = !store.getBool(OFF, false);
+    store.end();
+  }
+  // Bluetooth and Wi-Fi do not fit into the memory together.
+  return *on && !SETTINGS.ble.enabled;
+}
+
+void Link::setOn(const bool next) {
+  if (next && SETTINGS.ble.enabled) {
+    bleturner::switchOff();
+    SETTINGS.ble.enabled = 0;
+    SETTINGS.saveToFile();
+  }
+  if (on != next) {
+    on = next;
+    Preferences store;
+    store.begin(NAME, false);
+    store.putBool(OFF, !next);
+    store.end();
+  }
+  lastQuestion = 0;
+  nextStart = millis();
 }
 
 bool Link::isKnown() {
@@ -237,8 +182,7 @@ void Link::update(const bool pageShown) {
     offered = true;
     if (!isKnown()) activityManager.goToFileTransfer();
   }
-  // Bluetooth and Wi-Fi do not fit into the memory together.
-  const bool wanted = pageWasShown && !paused && !SETTINGS.ble.enabled;
+  const bool wanted = pageWasShown && !paused && isOn();
   if (wanted && !task && isPast(nextStart)) start();
   if (!wanted && task) stop();
 }
@@ -291,31 +235,21 @@ void Link::stop() {
 
 void Link::run() {
   std::unique_ptr<WebServer> server;
-  if (startRadio()) {
+  if (radio::start(NAME)) {
     server = std::make_unique<WebServer>();
     if (server->begin()) {
-      open = true;
-      Joining joining;
       WIFI_STORE.loadFromFile();
-      size_t networks = WIFI_STORE.getCredentialCount();
+      networks = ps_networks_new();
+      open = true;
       bool known = isKnown();
       uint32_t lastLook = 0;
       while (!stopping) {
         if (millis() - lastLook >= 200) {
           lastLook = millis();
-          phones = ownNetwork ? WiFi.softAPgetStationNum() : 0;
-          if (const size_t count = WIFI_STORE.getCredentialCount(); count != networks) {
-            networks = count;
-            joining.lookNow();
-          }
-          joining.update(!isBusy());
-          // In a network that both know, a second one would only draw the iPhone away from the internet.
-          if (joining.isAlone() && !ownNetwork) openOwnNetwork();
-          if (joining.isJoined() && ownNetwork) closeOwnNetwork();
+          ownNetwork = ps_networks_update(networks, inviting, isBusy());
         }
-        if (!server->handleClient()) {
-          delay(10);
-        } else if (!known) {
+        if (!server->handleClient()) delay(10);
+        if (!known && lastQuestion != 0) {
           known = true;
           Preferences store;
           store.begin(NAME, false);
@@ -323,68 +257,19 @@ void Link::run() {
           store.end();
         }
       }
+      open = false;
+      ps_networks_free(std::exchange(networks, nullptr));
     }
   }
-  open = false;
   server.reset();
-  stopRadio();
+  if (ownNetwork.exchange(false)) ps_radio_close();
+  radio::stop();
   LOG_DBG("LINK", "Closed, %u bytes of the stack were never used", uxTaskGetStackHighWaterMark(nullptr));
 }
 
-bool Link::startRadio() {
-  // The radio does not start well at the low speed of an idle reader.
-  HalPowerManager::Lock fullSpeed;
-  WiFi.persistent(false);
-  WiFi.setAutoReconnect(false);
-  if (!WiFi.mode(WIFI_STA)) {
-    LOG_ERR("LINK", "The radio did not start");
-    return false;
-  }
-  if (MDNS.begin(NAME)) {
-    MDNS.addService("http", "tcp", 80);
-  } else {
-    LOG_ERR("LINK", "The name was not announced");
-  }
-  return true;
-}
-
-void Link::stopRadio() {
-  if (ownNetwork) closeOwnNetwork();
-  MDNS.end();
-  WiFi.scanDelete();
-  WiFi.disconnect(false);
-  WiFi.mode(WIFI_OFF);
-}
-
-void Link::openOwnNetwork() {
-  if (!WiFi.softAP(networkName().c_str(), networkPassword().c_str(), CHANNEL, 0, 4, false, WIFI_AUTH_WPA2_PSK)) {
-    LOG_ERR("LINK", "The network did not open");
-    return;
-  }
-  ownNetwork = true;
-  WiFi.setSleep(false);
-  // With a router in this network, the iPhone would send everything here and lose the internet.
-  esp_netif_t* network = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  uint8_t router = 0;
-  esp_netif_dhcps_stop(network);
-  if (esp_netif_dhcps_option(network, ESP_NETIF_OP_SET, ESP_NETIF_ROUTER_SOLICITATION_ADDRESS, &router,
-                             sizeof(router)) != ESP_OK) {
-    LOG_ERR("LINK", "The network still names a router");
-  }
-  esp_netif_dhcps_start(network);
-  // The one name that iOS asks for to see whether a network works. Every other name has to come from elsewhere.
-  names.setErrorReplyCode(DNSReplyCode::Refused);
-  names.start(53, "captive.apple.com", WiFi.softAPIP());
-  LOG_INF("LINK", "Open as %s: %s", networkName().c_str(), WiFi.softAPIP().toString().c_str());
-}
-
-void Link::closeOwnNetwork() {
-  ownNetwork = false;
-  phones = 0;
-  names.stop();
-  WiFi.softAPdisconnect(true);
-  // The radio may rest between two beacons of the network that Picco is in.
-  WiFi.setSleep(true);
+void Link::noteQuestion(const uint32_t address) {
+  lastQuestion = millis();
+  if (networks) ps_networks_question(networks, ownNetwork && radio::isOwn(address));
 }
 
 Link::Hold Link::hold(const std::string* path) {

@@ -2,6 +2,7 @@
 
 pub mod input {
     pub mod button;
+    pub mod switch;
 }
 pub mod layout {
     pub mod cover;

@@ -44,7 +44,7 @@ export const transition = named("transition", {
   turn: "rotate 0.3s {easings.system}",
   unfold: "height 0.35s {easings.system}",
   tab: "color 0.2s",
-  lens: "translate 0.55s {easings.spring}, scale 0.55s {easings.spring}",
+  lens: "scale 0.55s {easings.spring}",
   none: "none",
   progress: "width 0.2s"
 })

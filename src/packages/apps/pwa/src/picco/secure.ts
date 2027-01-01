@@ -1,5 +1,4 @@
 /** HTTPS, for an iPhone that trusts the certificate of its Picco. */
-import { createMemo, onSettled } from "solid-js"
 import { picco, run } from "./picco.ts"
 
 export const isSecure = () => location.protocol === "https:"
@@ -14,20 +13,17 @@ const isTrusted = (address: string) =>
     () => false
   )
 
-/** Goes on with HTTPS as soon as that works. Returns the address, or nothing if there is no better one. */
-export const useSecureAddress = () => {
-  const address = createMemo(async () => (isSecure() ? null : (await run(picco.status)).secure))
-  onSettled(() => {
-    const look = async () => {
-      const { secure } = await run(picco.status)
-      if (secure !== null && (await isTrusted(secure))) location.replace(`${secure}/`)
-    }
-    // Picco may be away. The next look finds it.
-    const lookAgain = () => void (!isSecure() && !document.hidden && look().catch(() => {}))
-    // The iPhone comes back from its settings.
-    document.addEventListener("visibilitychange", lookAgain)
-    lookAgain()
-    return () => document.removeEventListener("visibilitychange", lookAgain)
-  })
-  return address
+/** What the iPhone calls the one that has made the certificate, such as “Paperside 296C”. Two readers differ in it. */
+export const nameOfAuthority = async () => {
+  const reply = await fetch("/paperside.cer", { cache: "no-store" })
+  const text = new TextDecoder("latin1").decode(await reply.arrayBuffer())
+  return /Paperside [0-9A-F]{4}/.exec(text)?.[0]
+}
+
+/** Goes on with HTTPS. Returns `false` if the iPhone does not trust the certificate. */
+export const goOnSecurely = async () => {
+  const { secure } = await run(picco.status)
+  if (secure === null || !(await isTrusted(secure))) return false
+  location.replace(`${secure}/`)
+  return true
 }

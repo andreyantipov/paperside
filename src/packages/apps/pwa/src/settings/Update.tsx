@@ -1,5 +1,6 @@
 import { Button, Detail, Group, Page, Progress, Row } from "@paperside/ui"
 import { createSignal, Show } from "solid-js"
+import { Connection } from "@pwa/companion/Connection.tsx"
 import { install, problem, step } from "@pwa/companion/updating.ts"
 import { checkForUpdate, installed, update } from "@pwa/picco/firmware.ts"
 
@@ -15,7 +16,7 @@ export function Update() {
     }
   }
   return (
-    <Page title="Software Update" back="/settings">
+    <Page title="Software Update" back="/settings" status={<Connection />}>
       <Group note={update() ? undefined : checked() || undefined}>
         <Row title="Installed">
           <Detail text={installed() ?? "Not Known Yet"} />

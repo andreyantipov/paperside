@@ -88,7 +88,7 @@ export const testSilence = Effect.gen(function* () {
     await page
       .getByLabel("Books to add")
       .setInputFiles({ name: "Four.epub", mimeType: "application/epub+zip", buffer: four })
-    await shows(page, "Synced")
+    await shows(page, "Connected · Synced")
     await until("the fourth book arrives", async () => (await names()).includes("Four.epub"))
     await until("the app has heard of it", () =>
       page.evaluate(() => Storage.prototype.setItem.toString() === "() => {}")

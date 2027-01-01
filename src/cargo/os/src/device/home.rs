@@ -2,7 +2,7 @@ use std::ffi::c_void;
 
 use super::{Device, Out, string, text};
 use crate::canvas::Rect;
-use crate::home::{Book, Home, Input, Place, Reader};
+use crate::home::{Book, Home, Input, Place, Reader, Sync};
 
 type EachBook = extern "C" fn(
     context: *mut c_void,
@@ -28,6 +28,9 @@ unsafe extern "C" {
         out: Out,
         context: *mut c_void,
     ) -> bool;
+    /// 0 while it is off, 1 while it is on, 2 with a phone.
+    fn ps_sync() -> u8;
+    fn ps_set_sync(on: bool);
     fn ps_open_book(path: *const u8, length: usize);
     fn ps_open_place(place: u8);
 }
@@ -74,6 +77,16 @@ impl Reader for Device {
             ps_make_cover(self.0, slot, path.as_ptr(), path.len(), height.into(), out, context)
         });
         made.then_some(cover)
+    }
+    fn sync(&mut self) -> Sync {
+        match unsafe { ps_sync() } {
+            0 => Sync::Off,
+            1 => Sync::On,
+            _ => Sync::Connected,
+        }
+    }
+    fn set_sync(&mut self, on: bool) {
+        unsafe { ps_set_sync(on) }
     }
     fn open_book(&mut self, path: &str) {
         unsafe { ps_open_book(path.as_ptr(), path.len()) }

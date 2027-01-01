@@ -33,7 +33,7 @@ import { sync } from "@pwa/companion/companion.ts"
 import { library } from "@pwa/companion/library.ts"
 import { canRead, folderOf, formats, nameOf } from "@pwa/companion/paths.ts"
 import { arrivedPlaces, placeIn } from "@pwa/companion/places.ts"
-import { syncState } from "@pwa/companion/state.ts"
+import { Connection, syncOrConnect } from "@pwa/companion/Connection.tsx"
 import { transfer } from "@pwa/companion/uploads.ts"
 import { fileUrl } from "@pwa/picco/picco.ts"
 import { near } from "@pwa/picco/presence.ts"
@@ -95,12 +95,12 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
   return (
     <Page
       title={props.collection === undefined ? "Library" : nameOf(props.collection)}
-      note={syncState()}
+      status={<Connection />}
       covered={props.covered}
       back={props.collection === undefined ? undefined : COLLECTIONS}
       action={
         <>
-          <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void sync.start()}>
+          <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void syncOrConnect()}>
             <SyncIcon />
           </Button>
           <Menu

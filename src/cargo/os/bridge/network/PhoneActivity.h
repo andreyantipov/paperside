@@ -4,7 +4,7 @@
 
 namespace paperside {
 
-// How an iPhone gets the app, which is ../../src/phone.rs.
+// The codes for a phone, which are ../../src/phone.rs.
 class PhoneActivity final : public Screen {
  public:
   PhoneActivity(GfxRenderer& renderer, MappedInputManager& mappedInput) : Screen("Phone", renderer, mappedInput) {}

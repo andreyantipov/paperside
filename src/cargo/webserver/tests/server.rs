@@ -399,6 +399,10 @@ fn an_iphone_may_stay_in_the_network_of_picco() {
     assert_eq!(status, 200);
     assert!(reply.contains("<TITLE>Success</TITLE>"));
     assert_eq!(check("/").0, 421);
+    // The iPhone asks this by itself. Only the app shows that somebody is there.
+    assert_eq!(reader.host.lock().unwrap().questions, 0);
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
+    assert_eq!(reader.host.lock().unwrap().questions, 1);
 }
 
 #[test]

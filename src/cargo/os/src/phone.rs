@@ -1,4 +1,6 @@
-//! How an iPhone gets the app: two codes for its camera, one after the other. Later nobody needs this screen.
+//! What Picco shows once Sync is turned on: two codes for the camera of a phone. Both are there all the time, since a
+//! phone that has left the network needs the first one again, and Picco cannot tell. A phone that has the app comes by
+//! itself, and then the screen closes.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -10,23 +12,19 @@ use crate::ui::navigation::page::page;
 
 /// The iPhone keeps the app under the address where it was opened, so it is one that never changes.
 const ADDRESS: &str = "http://paperside.local";
-const CODE: i16 = 48 * spacing::XS;
+const CODE: i16 = 36 * spacing::XS;
 
+/// The one that Picco opens itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
-    /// It takes a moment after Picco wakes up.
-    Start,
-    /// Bluetooth and Wi-Fi do not fit into the memory together.
-    Bluetooth,
-    /// The iPhone is not in the network of Picco.
-    Join { network: String, password: String },
-    /// Both are in the same network. It has a name if it is not the one of Picco.
-    Open { network: Option<String> },
+pub struct Network {
+    pub name: String,
+    pub password: String,
 }
 
 /// Input and drawing come from different tasks.
 pub struct Phone {
-    step: Mutex<Step>,
+    /// It takes a moment to open.
+    network: Mutex<Option<Network>>,
 }
 
 /// These characters mean something in the code of a network.
@@ -35,52 +33,47 @@ fn escape(text: &str) -> String {
 }
 
 impl Phone {
-    pub const fn new(step: Step) -> Self {
-        Self { step: Mutex::new(step) }
+    pub const fn new(network: Option<Network>) -> Self {
+        Self { network: Mutex::new(network) }
     }
 
     /// Returns whether the screen must be drawn again.
-    pub fn update(&self, step: Step) -> bool {
-        let mut shown = self.step.lock().unwrap_or_else(PoisonError::into_inner);
-        let changed = *shown != step;
-        *shown = step;
+    pub fn update(&self, network: Option<Network>) -> bool {
+        let mut shown = self.network.lock().unwrap_or_else(PoisonError::into_inner);
+        let changed = *shown != network;
+        *shown = network;
         changed
     }
 
     pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
-        let step = self.step.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let network = self.network.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let area = page(screen);
         let done = Rect::new(area.x, area.bottom() - sizes::TOUCH, area.width, sizes::TOUCH);
         Button { title: "Done", value: 0 }.draw(canvas, done);
         let space = Rect { height: done.y - spacing::L - area.y, ..area };
-        match step {
-            Step::Start => Notice { title: "One moment", text: "Picco is looking for a network" }.draw(canvas, space),
-            Step::Bluetooth => {
-                Notice { title: "Bluetooth is on", text: "Turn it off in Settings to use the iPhone" }
-                    .draw(canvas, space);
-            }
-            Step::Join { network, password } => {
-                let code = format!("WIFI:T:WPA;S:{};P:{};;", escape(&network), escape(&password));
-                let text = "Scan the code with the camera of your iPhone and tap Join";
-                draw_step(canvas, space, "1. Connect", text, &code, &format!("{network}\n{password}"));
-            }
-            Step::Open { network } => {
-                let text = "Scan this one too, and add the page to your Home Screen";
-                let note = network.map_or_else(|| ADDRESS.into(), |name| format!("{ADDRESS}\nin {name}"));
-                draw_step(canvas, space, "2. Get the app", text, ADDRESS, &note);
-            }
-        }
+        let Some(Network { name, password }) = network else {
+            Notice { title: "One moment", text: "Sync is starting" }.draw(canvas, space);
+            return;
+        };
+        // As far from each other as it goes, so that the camera sees one at a time.
+        let row = (space.height - spacing::XXL) / 2;
+        let code = format!("WIFI:T:WPA;S:{};P:{};;", escape(&name), escape(&password));
+        let first = Rect { height: row, ..space };
+        draw_step(canvas, first, "1. Connect", "Scan to join the network of Picco", &code, &[&name, &password]);
+        let second = Rect { y: space.bottom() - row, height: row, ..space };
+        draw_step(canvas, second, "2. Open", "Then scan this one to get the app", ADDRESS, &["paperside.local"]);
     }
 }
 
-fn draw_step(canvas: &mut dyn Canvas, area: Rect, title: &str, text: &str, code: &str, note: &str) {
-    let y = canvas.paragraph(area.x, area.y, area.width, title, Style::new(Font::Title).bold().centered());
-    let body = Style::new(Font::Body).centered().lines(3);
-    let y = canvas.paragraph(area.x, y + spacing::S, area.width, text, body);
-    let side = Rect::new(area.x + (area.width - CODE) / 2, y + spacing::XL, CODE, CODE);
-    canvas.code(side, code);
-    let mut y = side.bottom() + spacing::XL;
-    for line in note.lines() {
-        y = canvas.paragraph(area.x, y, area.width, line, Style::new(Font::Body).centered()) + spacing::XS;
+/// The code, and beside it what it is for.
+fn draw_step(canvas: &mut dyn Canvas, area: Rect, title: &str, text: &str, code: &str, notes: &[&str]) {
+    let top = area.y + (area.height - CODE) / 2;
+    canvas.code(Rect::new(area.x, top, CODE, CODE), code);
+    let left = area.x + CODE + spacing::L;
+    let width = area.right() - left;
+    let y = canvas.paragraph(left, top, width, title, Style::new(Font::Title).bold());
+    let mut y = canvas.paragraph(left, y + spacing::S, width, text, Style::new(Font::Body).lines(4)) + spacing::L;
+    for note in notes {
+        y = canvas.paragraph(left, y, width, note, Style::new(Font::Footnote).lines(2)) + spacing::XS;
     }
 }

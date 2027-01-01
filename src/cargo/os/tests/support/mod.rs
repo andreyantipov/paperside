@@ -17,6 +17,8 @@ pub struct Page {
     /// Their edges are not in line with anything.
     centered: Vec<Rect>,
     lines: Vec<Rect>,
+    /// Smaller than a finger, as an icon is: their edges say nothing about the grid.
+    signs: Vec<Rect>,
 }
 
 impl Canvas for Page {
@@ -29,10 +31,10 @@ impl Canvas for Page {
         24 * lines.clamp(1, style.lines.into())
     }
     fn stroke(&mut self, area: Rect, _: u8, _: u8) {
-        self.lines.push(area);
+        self.shape(area);
     }
     fn fill(&mut self, area: Rect, _: u8) {
-        self.lines.push(area);
+        self.shape(area);
     }
     fn icon(&mut self, _: Icon, x: i16, y: i16) {
         self.centered.push(Rect::new(x, y, Icon::SIZE, Icon::SIZE));
@@ -52,6 +54,11 @@ impl Canvas for Page {
 }
 
 impl Page {
+    fn shape(&mut self, area: Rect) {
+        let small = area.width < sizes::TOUCH && area.height < sizes::TOUCH;
+        if small { self.signs.push(area) } else { self.lines.push(area) }
+    }
+
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
         let touch: Vec<Rect> = self.touch.iter().map(|(area, _)| *area).collect();
@@ -59,7 +66,7 @@ impl Page {
 
         // The line around what the buttons are on is outside of it.
         let inside = page(SCREEN).inset(-spacing::XS);
-        for area in touch.iter().chain(&words).chain(&self.lines) {
+        for area in touch.iter().chain(&words).chain(&self.lines).chain(&self.signs) {
             let fits = area.x >= inside.x && area.right() <= inside.right();
             if !fits || area.y < inside.y || area.bottom() > inside.bottom() || area.width <= 0 || area.height <= 0 {
                 problems.push(format!("outside of the margins: {area:?}"));

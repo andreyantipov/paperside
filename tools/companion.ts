@@ -7,6 +7,7 @@ import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
 import { booksOn, choose, buildServer, epub, press, runServer, shows, until } from "./browser.ts"
 import { cache } from "./project.ts"
+import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
 
@@ -110,11 +111,9 @@ const testMeetings = Effect.gen(function* () {
     await shows(page, "Never opened")
     const more = await page.getByLabel("More about Read").elementHandle()
     // Each book comes to the iPhone by itself, and then has nothing left to come from Picco.
-    await shows(page, "Synced")
-    await until(
-      "every book is on the iPhone",
-      async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 5
-    )
+    await shows(page, "Connected · Synced")
+    assert.equal(await booksOn(page), 5, "It says that it is synced before every book is there")
+    await until("the library shows them", async () => (await page.locator("main svg").count()) > 0)
     assert.ok(await more?.evaluate((button) => button.isConnected), "A finger on a button must not lose it")
 
     // All books are in one place, and nothing else of the card is.
@@ -180,7 +179,7 @@ const testMeetings = Effect.gen(function* () {
       buffer: Buffer.from(newBook)
     })
     await shows(page, "New")
-    await shows(page, "Syncs when Picco is near")
+    await shows(page, "Not connected · Changes wait")
     await choose(page, "Old", "Delete")
     await shows(page, "from all your devices")
     await page
@@ -199,7 +198,7 @@ const testMeetings = Effect.gen(function* () {
     await press(page, "Display")
     await shows(page, "Night mode")
     await page.getByRole("switch").evaluate((element: HTMLElement) => element.click())
-    await shows(page, "Syncs when Picco is near")
+    await shows(page, "Not connected · Changes wait")
     await page.goto(`http://localhost:${port}/#/settings/wifi`)
     await shows(page, "Home")
     await page.goto(app)
@@ -220,7 +219,7 @@ const testMeetings = Effect.gen(function* () {
       const names = await run(files.readDirectory(card))
       return names.includes("Final.epub") && !names.includes("Draft.epub") && !names.includes("Old.epub")
     })
-    await shows(page, "Synced")
+    await shows(page, "Connected · Synced")
   })
   assert.ok(Buffer.from(newBook).equals(yield* files.readFile(`${card}/New.epub`)))
 
@@ -229,7 +228,7 @@ const testMeetings = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await hides(page, "Never opened")
-    await shows(page, "Synced")
+    await shows(page, "Connected · Synced")
     assert.equal(await booksOn(page), 4)
   })
   yield* files.remove(card, { recursive: true })
@@ -272,5 +271,5 @@ const testMeetings = Effect.gen(function* () {
 
 export const testCompanion = Effect.andThen(
   buildServer,
-  Effect.all([testMeetings, testUpdate, testSilence], { concurrency: 3, discard: true })
+  Effect.all([testMeetings, testUpdate, testSilence, testConnection], { concurrency: 4, discard: true })
 )

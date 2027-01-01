@@ -11,8 +11,8 @@ import { pageStyle } from "./Page.style.ts"
  */
 export const Page: ParentComponent<{
   title: string
-  /** One line under the title. A page that has one keeps its place while it is empty. */
-  note?: string | undefined
+  /** One line under the title. */
+  status?: JSX.Element
   back?: string | undefined
   action?: JSX.Element
   /** Another page lies over it. */
@@ -48,11 +48,7 @@ export const Page: ParentComponent<{
       <Show when={props.back}>
         <Title />
       </Show>
-      <Show when={props.note !== undefined}>
-        <p class={styles().note} aria-live="polite">
-          {props.note}
-        </p>
-      </Show>
+      <Show when={props.status}>{(status) => <div class={styles().status}>{status()}</div>}</Show>
       <div class={styles().content}>
         <Answer on={props.title}>{props.children}</Answer>
       </div>

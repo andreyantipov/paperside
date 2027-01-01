@@ -20,7 +20,7 @@ import { useNavigate } from "@solidjs/router"
 import { createMemo, For, Show } from "solid-js"
 import { library } from "@pwa/companion/library.ts"
 import { folderOf } from "@pwa/companion/paths.ts"
-import { syncState } from "@pwa/companion/state.ts"
+import { Connection } from "@pwa/companion/Connection.tsx"
 import { addressOf, COLLECTIONS, LIBRARY } from "./addresses.ts"
 import { allBooks, type Collection, collectionsOf } from "./items.ts"
 import { freePathFor, pathFor } from "./names.ts"
@@ -36,7 +36,7 @@ export function Collections() {
   return (
     <Page
       title="Collections"
-      note={syncState()}
+      status={<Connection />}
       back={LIBRARY}
       action={
         <Button kind="round" label="New Collection" onPress={() => void creation.open()}>

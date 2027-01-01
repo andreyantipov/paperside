@@ -10,6 +10,7 @@ import { Effect, FileSystem, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { card, makeCard } from "./card.ts"
 import { buildFirmware, firmware } from "./firmware.ts"
+import { makeFlash } from "./flash.ts"
 import { cache, read, root } from "./project.ts"
 
 const out = `${cache}/emulator`
@@ -28,7 +29,7 @@ const startPicco = Effect.gen(function* () {
   yield* files.remove(out, { recursive: true, force: true })
   yield* read("eink-qemu", [
     "start",
-    firmware,
+    yield* makeFlash(firmware),
     "--machine",
     "picco",
     "--out",
@@ -44,7 +45,7 @@ const startPicco = Effect.gen(function* () {
     "off",
     "--input-quiet",
     "0",
-    "ready",
+    "wait-log:Joined",
     `hmp:hostfwd_add tcp:127.0.0.1:${api}-:80`
   ])
 })

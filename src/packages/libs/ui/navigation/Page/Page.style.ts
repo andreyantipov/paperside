@@ -1,7 +1,7 @@
 import { sva } from "@ui/styled-system/css"
 
 export const pageStyle = sva({
-  slots: ["root", "bar", "barTitle", "action", "title", "note", "content"],
+  slots: ["root", "bar", "barTitle", "action", "title", "status", "content"],
   base: {
     root: {
       display: "flex",
@@ -57,14 +57,7 @@ export const pageStyle = sva({
       paddingBottom: "m",
       overflowWrap: "anywhere"
     },
-    note: {
-      textStyle: "subheadline",
-      color: "label.secondary",
-      minHeight: "icon",
-      paddingInline: "l",
-      marginTop: "-m",
-      marginBottom: "l"
-    },
+    status: { paddingInline: "l", marginTop: "-m", marginBottom: "s" },
     // It fills what the title and the tab bar leave, so a spinner or a notice is in the middle of it.
     content: { flex: "1", display: "flex", flexDirection: "column" }
   },

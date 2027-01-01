@@ -4,7 +4,7 @@ pub mod encryption;
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 
 use encryption::Encryption;
@@ -16,6 +16,7 @@ pub struct Folder {
     /// The book that is open, and what stands in the way of a change.
     pub open: String,
     pub busy: bool,
+    pub questions: u32,
     held: bool,
     pub secure_address: Option<String>,
     encryption: Encryption,
@@ -41,6 +42,7 @@ impl Folder {
             file: None,
             open: String::new(),
             busy: false,
+            questions: 0,
             held: false,
             secure_address: None,
             encryption: Encryption::new(),
@@ -76,6 +78,10 @@ impl Folder {
 impl Host for Folder {
     fn tick(&mut self) -> bool {
         true
+    }
+    fn question(&mut self, from: Ipv4Addr) {
+        assert!(from.is_loopback());
+        self.questions += 1;
     }
     fn hold(&mut self, path: Option<&str>) -> Hold {
         assert!(!self.held, "the reader is held twice");

@@ -17,6 +17,7 @@
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
+#include "paperside/network/Link.h"
 #include "paperside/util/RustText.h"
 #include "util/BookProgress.h"
 
@@ -122,6 +123,13 @@ bool ps_make_cover(void* host, const size_t slot, const uint8_t* path, const siz
   static_cast<paperside::Screen*>(host)->covers()->invalidate(slot);
   return true;
 }
+
+uint8_t ps_sync() {
+  if (!paperside::link.isOn()) return 0;
+  return paperside::link.isConnected() ? 2 : 1;
+}
+
+void ps_set_sync(const bool on) { paperside::link.setOn(on); }
 
 void ps_open_book(const uint8_t* path, const size_t length) { activityManager.goToReader(text(path, length)); }
 

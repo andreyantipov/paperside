@@ -40,18 +40,20 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
 ## On the iPhone
 
-The first time, Picco shows two codes by itself: one joins its network, the other opens the app. Safari shows how to put
-it on the Home Screen. Later the codes are behind iPhone on the home screen of Picco.
+The first time, Picco shows two codes by itself: one joins its network, the other opens the installation in Safari. It has
+three steps: install the certificate that Picco has made, trust it, and add the app to the Home Screen. HTTP is only the
+way in. The app itself is added over HTTPS, because an icon keeps the address it was made with.
 
 After that there is nothing to press. Whenever Picco is awake and the app is open, they find each other: in a Wi-Fi
-network that Picco knows, or else in the one that it opens itself. There is one library: every EPUB is on both, and what
+network that Picco knows, or in the one that it opens itself. It keeps its own one open until the app has come through
+the other, and never leaves a phone that is in it. The switch Sync on the home screen of Picco says whether they are
+connected and turns all of this on and off. Turning it on shows the codes again. The app says the same at the top of
+each page, and how to connect if they are not. There is one library: every EPUB is on both, and what
 is added, renamed or deleted in the app is done on Picco too. The place in a book goes to the device that is behind.
 After a break they go on where they were. Without Picco the app works as well: books can be read, and what is changed is
 passed on when Picco is near. Nothing of this needs the internet.
 
-HTTPS is optional and set up on the same screen, before the app is added. Picco makes a certificate of its own, and the
-iPhone has to be told to trust it. The key never leaves the reader, and the certificate is good for `paperside.local`
-only.
+The key of the certificate never leaves the reader, and it is good for `paperside.local` only.
 
 ## Releases
 

@@ -14,7 +14,7 @@ mod place;
 mod session;
 
 use std::io;
-use std::net::{TcpListener, TcpStream};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 pub use session::{Session, State};
@@ -97,6 +97,8 @@ pub enum Hold {
 pub trait Host: BookFiles {
     /// Called often during long work. `false` stops the current transfer.
     fn tick(&mut self) -> bool;
+    /// The app has asked something, so somebody has it open.
+    fn question(&mut self, from: Ipv4Addr);
     /// Keeps the reader from its books and settings until `release`, for a change to `path` or to none of them.
     fn hold(&mut self, path: Option<&str>) -> Hold;
     fn release(&mut self);
