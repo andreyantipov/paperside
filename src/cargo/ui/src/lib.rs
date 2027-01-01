@@ -7,6 +7,7 @@ pub mod gesture;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod tokens;
+pub mod wire;
 
 pub mod input {
     pub mod button;
