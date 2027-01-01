@@ -48,12 +48,16 @@ export const testApps = Effect.gen(function* () {
     const names = (await run(files.readDirectory(folder))).toSorted()
     return Promise.all(names.map((name) => run(files.readFileString(`${folder}/${name}`))))
   }
-  const has = (...texts: ReadonlyArray<string>) =>
-    until(
-      `Picco has ${JSON.stringify(texts)}`,
-      async () => JSON.stringify((await notes()).toSorted()) === JSON.stringify(texts.toSorted()),
-      45
-    )
+  const has = async (...texts: ReadonlyArray<string>) => {
+    let found = "nothing"
+    const look = async () => {
+      found = JSON.stringify((await notes()).toSorted())
+      return found === JSON.stringify(texts.toSorted())
+    }
+    await until(`Picco has ${JSON.stringify(texts)}`, look, 45).catch((error: Error) => {
+      throw new Error(`${error.message}, but ${found}`, { cause: error })
+    })
+  }
   const visit = Effect.flatMap(Effect.scope, (scope) => Scope.fork(scope))
   const first = yield* visit
   yield* runServer(card, port).pipe(Scope.provide(first))
@@ -154,9 +158,11 @@ export const testApps = Effect.gen(function* () {
   })
 
   // Other words on both: nobody can tell which are right, so there are two notes.
+  yield* Effect.promise(() => page.route("**/api/texts?*", (route) => route.fulfill({ status: 503, body: "{}" })))
   yield* files.writeFileString(`${folder}/${name}`, "Words of Picco")
   yield* Effect.promise(async () => {
     await area(page).fill("Words of the iPhone")
+    await page.unroute("**/api/texts?*")
     await hasNow("Words of Picco", "Words of the iPhone")
   })
 
@@ -164,9 +170,10 @@ export const testApps = Effect.gen(function* () {
   yield* files.remove(`${folder}/${name}`)
   yield* Effect.promise(async () => {
     await click(page, "Back")
+    // The page of a note does not count as a list without the other one.
+    await shows(page, "Words of the iPhone")
     await click(page, "Sync")
     await until("the app forgets it", async () => !(await page.locator("main").innerText()).includes("of Picco"), 45)
-    await shows(page, "Words of the iPhone")
   })
   yield* files.remove(folder, { recursive: true })
   yield* files.makeDirectory(folder)

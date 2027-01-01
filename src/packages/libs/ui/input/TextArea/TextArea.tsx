@@ -21,6 +21,7 @@ export const TextArea = (props: {
   ref?: (change: (edit: (now: Writing) => Writing) => void) => void
 }) => {
   let area!: HTMLTextAreaElement
+  let wasWriting = false
   const put = ({ text, at }: Writing) => {
     area.value = text
     area.setSelectionRange(at, at)
@@ -56,8 +57,11 @@ export const TextArea = (props: {
       onInput={(event: InputEvent & { currentTarget: HTMLTextAreaElement }) =>
         props.onChange(event.currentTarget.value)
       }
+      onPointerDown={() => void (wasWriting = document.activeElement === area)}
       onClick={() => {
-        if (area.selectionStart === area.selectionEnd) edit((writing) => props.onPress?.(writing))
+        if (area.selectionStart !== area.selectionEnd || !edit((writing) => props.onPress?.(writing))) return
+        // Nobody wanted to write, so the keyboard stays away.
+        if (!wasWriting) area.blur()
       }}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "Enter" || event.isComposing || area.selectionStart !== area.selectionEnd) return
