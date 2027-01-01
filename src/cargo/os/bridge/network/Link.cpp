@@ -23,6 +23,7 @@
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "network/FirmwareFlasher.h"
+#include "paperside/util/Rest.h"
 
 // The crate `sync-app` decides which networks there are.
 extern "C" {
@@ -267,9 +268,12 @@ void Link::run() {
   LOG_DBG("LINK", "Closed, %u bytes of the stack were never used", uxTaskGetStackHighWaterMark(nullptr));
 }
 
+// Another network can have the same numbers, but then this one is closed.
+bool Link::isInOwnNetwork(const uint32_t address) const { return ownNetwork && radio::isOwn(address); }
+
 void Link::noteQuestion(const uint32_t address) {
   lastQuestion = millis();
-  if (networks) ps_networks_question(networks, ownNetwork && radio::isOwn(address));
+  if (networks) ps_networks_question(networks, isInOwnNetwork(address));
 }
 
 Link::Hold Link::hold(const std::string* path) {
@@ -331,8 +335,12 @@ void Link::receiving(const bool comes) {
 }
 
 const char* Link::install(const std::string& firmware) {
-  GUI.drawPopup(renderer, "Installing the update");
-  const auto progress = [](size_t, size_t, void* self) { static_cast<Link*>(self)->noteTransfer(); };
+  rest::beginUpdate(renderer);
+  const auto progress = [](const size_t done, const size_t all, void* self) {
+    auto& link = *static_cast<Link*>(self);
+    link.noteTransfer();
+    if (all > 0) rest::showUpdate(link.renderer, static_cast<unsigned>(static_cast<uint64_t>(done) * 100 / all));
+  };
   const auto result = firmware_flash::flashFromSdPath(firmware.c_str(), progress, this);
   using Result = firmware_flash::Result;
   if (result == Result::OK) {
@@ -341,6 +349,8 @@ const char* Link::install(const std::string& firmware) {
     return nullptr;
   }
   LOG_ERR("LINK", "No update: %s", firmware_flash::resultName(result));
+  // The dark screen would shine through.
+  renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
   activityManager.requestUpdate();
   if (result == Result::BAD_CHIP || result == Result::WRONG_BOARD) return "This firmware is for another reader";
   if (result == Result::ERASE_FAIL || result == Result::WRITE_FAIL || result == Result::OTADATA_FAIL) {

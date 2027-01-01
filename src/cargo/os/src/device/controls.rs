@@ -1,7 +1,8 @@
 use std::ffi::c_void;
 
-use super::Device;
+use super::{Device, turn};
 use launcher::controls::{self, Control, Controls, Level};
+use launcher::turn::Turn;
 use paperside_ui::canvas::Rect;
 
 unsafe extern "C" {
@@ -10,6 +11,8 @@ unsafe extern "C" {
     fn ps_set_level(level: u8, percent: u8);
     fn ps_control(control: u8) -> i32;
     fn ps_press_control(host: *mut c_void, control: u8);
+    /// So that a book is seen as it is now.
+    fn ps_controls_turned(host: *mut c_void);
     fn ps_close_controls(host: *mut c_void);
 }
 
@@ -26,6 +29,16 @@ impl Controls for Device {
     }
     fn press(&mut self, control: Control) {
         unsafe { ps_press_control(self.0, control as u8) }
+    }
+    fn feels(&mut self) -> bool {
+        turn::can_feel()
+    }
+    fn turn(&mut self) -> Turn {
+        turn::now()
+    }
+    fn set_turn(&mut self, turn: Turn) {
+        turn::set(turn);
+        unsafe { ps_controls_turned(self.0) }
     }
     fn close(&mut self) {
         unsafe { ps_close_controls(self.0) }

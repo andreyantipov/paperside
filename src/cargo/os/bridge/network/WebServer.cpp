@@ -29,6 +29,9 @@ using paperside::view;
 
 // The other half of ../../src/device/webserver.rs.
 extern "C" {
+// Of ../../src/device/turn.rs.
+void ps_turn_end();
+
 struct PsSetting {
   PsText key, name, category;
   PsText text;
@@ -159,6 +162,8 @@ uint8_t ps_hold(const uint8_t* path, const size_t length) {
 // The address has its first number in the lowest byte, as in IPAddress.
 void ps_question(const uint32_t address) { paperside::link.noteQuestion(address); }
 
+bool ps_is_in_own_network(const uint32_t address) { return paperside::link.isInOwnNetwork(address); }
+
 void ps_release() { paperside::link.release(); }
 
 bool ps_replace_place(const PsText* pages, const PsText* part, const PsText* file) {
@@ -216,6 +221,7 @@ void ps_set_setting(const void* handle, const int32_t number, const uint8_t* val
     setting.valueSetter(static_cast<uint8_t>(number));
   }
   // Light needs no new page.
+  if (setting.valuePtr == &CrossPointSettings::orientation) ps_turn_end();
   if (setting.category == StrId::STR_FRONTLIGHT) return applyLight(setting);
   paperside::link.settingsChanged();
 }

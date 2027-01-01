@@ -1,0 +1,56 @@
+--- a/lib/hal/HalTiltSensor.h
++++ b/lib/hal/HalTiltSensor.h
+@@ -36,6 +36,8 @@
+   static constexpr unsigned long POLL_INTERVAL_MS = 50;    // 20 Hz polling
+   static constexpr unsigned long WAKE_STABILIZE_MS = 300;  // Ignore readings after wake
+ 
++  bool _isWatched = false;                                 // Somebody asks for gravity
++
+   mutable unsigned long _lastPollMs = 0;
+ 
+   bool readGyro(float& gx, float& gy, float& gz) const;
+@@ -52,6 +54,12 @@
+ 
+   // True if an IMU is present on this device
+   bool isAvailable() const { return _available; }
++
++  // Keeps the sensor awake for readGravity(), also without tilt page turns.
++  void watchGravity(bool on) { _isWatched = on; }
++
++  // Acceleration in g, which at rest points up. False while the sensor sleeps or settles.
++  bool readGravity(float& ax, float& ay, float& az) const;
+ 
+   // Poll the accelerometer and update tilt gesture state.
+   void update(const uint8_t mode, const uint8_t orientation, const bool inReader);
+--- a/lib/hal/HalTiltSensor.cpp
++++ b/lib/hal/HalTiltSensor.cpp
+@@ -10,6 +10,15 @@
+   gx = sample.gx;
+   gy = sample.gy;
+   gz = sample.gz;
++  return true;
++}
++
++bool HalTiltSensor::readGravity(float& ax, float& ay, float& az) const {
++  Imu::Sample sample;
++  if (!_isAwake || millis() - _wakeMs < WAKE_STABILIZE_MS || !_sdkImu.read(sample)) return false;
++  ax = sample.ax;
++  ay = sample.ay;
++  az = sample.az;
+   return true;
+ }
+ 
+@@ -73,10 +82,11 @@
+   }
+ 
+   // State machine: wake up or sleep based on the enabled flag
+-  if ((mode != CrossPointTiltPageTurn::TILT_OFF) && !_isAwake) {
++  const bool isWanted = _isWatched || mode != CrossPointTiltPageTurn::TILT_OFF;
++  if (isWanted && !_isAwake) {
+     _isAwake = wake();
+     return;
+-  } else if ((mode == CrossPointTiltPageTurn::TILT_OFF) && _isAwake) {
++  } else if (!isWanted && _isAwake) {
+     _isAwake = !deepSleep();
+     return;
+   }

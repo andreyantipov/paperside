@@ -79,6 +79,8 @@ class Link {
   void noteTransfer() { lastTransfer = millis(); }
   // The address of the phone, with its first number in the lowest byte.
   void noteQuestion(uint32_t address);
+  // Whether the phone with this address is in the network that Picco has opened.
+  bool isInOwnNetwork(uint32_t address) const;
 
  private:
   // A book is on its way.

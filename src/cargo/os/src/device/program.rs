@@ -1,7 +1,7 @@
 //! An app that did not come with Picco, while it is on the screen.
 
 use std::ffi::c_void;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use paperside_runtime::{Running, Stopped};
 use paperside_sdk::System;
@@ -9,21 +9,42 @@ use paperside_ui::app::Input;
 use paperside_ui::canvas::{Canvas, Rect};
 use paperside_ui::layout::notice::Notice;
 use paperside_ui::navigation::page::page;
-use paperside_webserver::APPS;
+use paperside_webserver::{APPS, GONE, gone};
 
-use super::{Device, apps, files, input, string};
+use super::{Device, apps, clock, files, input, string};
 
 unsafe extern "C" {
     fn ps_create_folder(path: *const u8, length: usize) -> bool;
     fn ps_go_home();
+    fn ps_ask_text(title: *const u8, length: usize, text: *const u8, count: usize);
+}
+
+/// What was written on the keyboard. Only one app is there at a time.
+static TYPED: Mutex<Option<String>> = Mutex::new(None);
+
+fn written() -> MutexGuard<'static, Option<String>> {
+    TYPED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The files of one app.
 struct Folder(String);
 
+impl Folder {
+    /// A phone that has this text as well learns from it that it was deleted.
+    fn note_gone(&self, name: &str, is_gone: bool) {
+        let path = format!("{}/{GONE}", self.0);
+        let before = files::read(&path).unwrap_or_default();
+        let after = gone(&before, name, is_gone);
+        if after != before {
+            files::write(&path, &after);
+        }
+    }
+}
+
 impl System for Folder {
     fn files(&mut self) -> Vec<String> {
-        files::names(&self.0)
+        // Those with a dot belong to the system.
+        files::names(&self.0).into_iter().filter(|name| !name.starts_with('.')).collect()
     }
     fn read(&mut self, name: &str) -> Option<Vec<u8>> {
         files::read(&format!("{}/{name}", self.0))
@@ -31,7 +52,25 @@ impl System for Folder {
     fn write(&mut self, name: &str, bytes: &[u8]) -> bool {
         // SAFETY: the path lives longer than the call.
         unsafe { ps_create_folder(self.0.as_ptr(), self.0.len()) };
+        self.note_gone(name, false);
         files::write(&format!("{}/{name}", self.0), bytes)
+    }
+    fn remove(&mut self, name: &str) -> bool {
+        let removed = files::remove(&format!("{}/{name}", self.0));
+        if removed {
+            self.note_gone(name, true);
+        }
+        removed
+    }
+    fn ask(&mut self, title: &str, text: &str) {
+        // SAFETY: both live longer than the call. It only notes that the keyboard comes next.
+        unsafe { ps_ask_text(title.as_ptr(), title.len(), text.as_ptr(), text.len()) }
+    }
+    fn typed(&mut self) -> Option<String> {
+        written().take()
+    }
+    fn now(&mut self) -> Option<String> {
+        clock::now()
     }
     fn close(&mut self) {
         // SAFETY: it only notes that the desktop comes next.
@@ -112,6 +151,16 @@ pub unsafe extern "C" fn ps_program_free(program: *mut Program) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_program_input(program: *const Program, kind: u8, value: usize) -> bool {
     input(kind, value).is_some_and(|input| unsafe { &*program }.input(input))
+}
+
+/// What was written on the keyboard that the app has asked for.
+///
+/// # Safety
+/// As for [`ps_program_input`]; the text is valid for reads of that many bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_program_typed(program: *const Program, text: *const u8, length: usize) -> bool {
+    *written() = Some(unsafe { string(text, length) });
+    unsafe { &*program }.input(Input::Typed)
 }
 
 /// # Safety

@@ -22,6 +22,7 @@ class HomeActivity final : public Screen {
 
   void* desktop = nullptr;
   bool isPainted = false;
+  uint32_t today = 0;
   ButtonNavigator buttons;
 };
 

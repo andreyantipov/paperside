@@ -2,6 +2,7 @@
 
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 
 #include <atomic>
@@ -12,6 +13,7 @@
 #include "Icons.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "paperside/util/RustText.h"
 #include "util/QrUtils.h"
 
@@ -26,6 +28,7 @@ struct PsStyle {
   bool bold;
   uint8_t align;
   uint8_t lines;
+  bool white;
 };
 }
 
@@ -43,8 +46,13 @@ fui::Rect rect(const PsRect& area) { return {area.x, area.y, area.width, area.he
 
 Surface& surfaceOf(void* host) { return *static_cast<Surface*>(host); }
 
+// The last one of `Font` in ../../../ui/src/canvas.rs. Nothing else of a screen in Rust has the font for labels.
+constexpr uint8_t LARGE = 3;
+
 fui::TextStyle textStyle(const fui::ThemeTokens& theme, const PsStyle& style) {
   fui::TextStyle result = style.font == 0 ? theme.smallText : style.font == 1 ? theme.bodyText : theme.titleText;
+  if (style.font == LARGE) result.font = fui::GfxRendererTarget::FONT_LABEL;
+  result.color = style.white ? fui::Color::White : fui::Color::Black;
   result.bold = result.bold || style.bold;
   result.align = static_cast<fui::TextAlign>(style.align);
   result.maxLines = style.lines;
@@ -100,7 +108,7 @@ void ps_clear(void* host, const PsRect* area, const uint8_t radius) {
 }
 
 void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y, const bool white) {
-  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon, &homeIcon};
+  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon, &homeIcon, &lightIcon, &backIcon, &plusIcon, &moreIcon};
   if (icon >= std::size(ICONS)) return;
   const auto& image = *ICONS[icon];
   const fui::Rect area{static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(image.w),
@@ -150,6 +158,7 @@ namespace paperside {
 
 void Surface::openSurface() {
   resetUi();
+  uiTarget.setFont(fui::GfxRendererTarget::FONT_LABEL, NOTOSANS_18_FONT_ID);
   app.on(
       TOUCH,
       [](const fui::ActionEvent& event, void* user) {
@@ -192,6 +201,16 @@ void Surface::paint(const bool over) {
   GUI.drawHeader(gfx, header, nullptr);
   shownBattery = powerManager.getBatteryPercentage();
   shownSigns = signs::count();
+  shownPower = gpio.isUsbConnected();
+  shownAt = millis();
+}
+
+bool Surface::isStatusOld() const {
+  // While it charges, it is worth to see that it does.
+  constexpr uint32_t PAUSE = 60000;
+  const bool hasPower = gpio.isUsbConnected();
+  if (shownSigns != signs::count() || shownPower != hasPower) return true;
+  return hasPower && millis() - shownAt > PAUSE && powerManager.getBatteryPercentage() != shownBattery;
 }
 
 uint8_t Surface::battery() {

@@ -14,6 +14,8 @@ void* ps_desktop_new(void* host);
 void ps_desktop_free(void* desktop);
 bool ps_desktop_input(const void* desktop, void* host, uint8_t kind, size_t value);
 void ps_desktop_draw(const void* desktop, void* host, const PsRect* area);
+// Of ../../src/device/clock.rs.
+uint32_t ps_today();
 
 void ps_open_app(const size_t app) {
   // In the order of `open_app` there.
@@ -32,6 +34,7 @@ HomeActivity::HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInpu
 
 void HomeActivity::onEnter() {
   Activity::onEnter();
+  today = ps_today();
   desktop = ps_desktop_new(host());
   open();
 }
@@ -54,7 +57,10 @@ void HomeActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) return send(Press::Back);
   buttons.onNext([this] { send(Press::Next); });
   buttons.onPrevious([this] { send(Press::Previous); });
-  if (link.takeChange() != Link::Change::None) return send(Press::Changed);
+  // An icon can show which day it is.
+  const bool isNextDay = ps_today() != today;
+  today = ps_today();
+  if (link.takeChange() != Link::Change::None || isNextDay) return send(Press::Changed);
   if (isStatusOld()) requestUpdate();
 }
 

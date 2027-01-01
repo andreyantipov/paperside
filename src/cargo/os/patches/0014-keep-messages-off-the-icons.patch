@@ -1,0 +1,11 @@
+--- a/src/components/themes/lyra/LyraTheme.h
++++ b/src/components/themes/lyra/LyraTheme.h
+@@ -52,7 +52,7 @@
+                                  .keyboardCenteredText = false,
+                                  .keyboardVerticalOffset = -7,
+                                  .keyboardTextFieldWidthPercent = 85,
+-                                 .popupTopOffsetRatio = 0.165f,
++                                 .popupTopOffsetRatio = 0.74f,
+                                  .popupMarginX = 16,
+                                  .popupMarginY = 12,
+                                  .popupFrameThickness = 2,
