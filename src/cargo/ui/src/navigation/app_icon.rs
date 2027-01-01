@@ -1,8 +1,8 @@
 use super::badge;
+use crate::FOCUS;
 use crate::app::App;
 use crate::canvas::{Canvas, Font, Icon, Rect, Style};
 use crate::tokens::{radii, sizes, spacing};
-use crate::{FOCUS, LINE};
 
 /// An app on the desktop: what it looks like and what it is called.
 pub struct AppIcon<'a> {
@@ -34,12 +34,13 @@ impl AppIcon<'_> {
             canvas.stroke(around, FOCUS, radii::TILE + spacing::XS as u8);
         }
         // The name is as wide as what shows the focus, and stands on paper of its own, since there are dots behind it.
+        // That paper has no outline, and among the dots only square corners look clean.
         let style = Style::new(Font::Footnote).centered();
         let width = canvas.text_width(name, style).min(around.width);
         let height = canvas.text_height(name, style, width);
         let y = tile.bottom() + spacing::S;
         let text = Rect::new(middle - width / 2, y + (Self::NAME - height) / 2, width, height);
-        canvas.clear(Rect::new(text.x - spacing::XS, y, width + 2 * spacing::XS, Self::NAME), 2 * LINE);
+        canvas.clear(Rect::new(text.x - spacing::XS, y, width + 2 * spacing::XS, Self::NAME), 0);
         canvas.text(text, name, style);
     }
 }

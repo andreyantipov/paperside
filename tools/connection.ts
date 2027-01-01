@@ -2,7 +2,7 @@
 /// <reference lib="dom" />
 import assert from "node:assert/strict"
 import { Effect, Exit, FileSystem, Scope } from "effect"
-import { devices, webkit, type Page } from "playwright-core"
+import { devices, webkit, type BrowserContext, type Page } from "playwright-core"
 import { browser, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
 
@@ -10,6 +10,8 @@ const port = 8152
 const app = `http://localhost:${port}/`
 
 const textOf = (page: Page) => page.locator("body").innerText()
+/** Tells this test where a page goes. */
+declare const goesTo: (url: string) => void
 const isOpen = async (page: Page) => (await page.getByRole("dialog").count()) > 0
 const spins = async (page: Page) => (await page.getByRole("status").count()) > 0
 
@@ -62,6 +64,37 @@ export const testConnection = Effect.gen(function* () {
     await shows(secure, "Open the Share menu")
     assert.ok(!(await textOf(secure)).includes("Download the certificate"))
     await syncs(secure, "Connected")
+  })
+
+  // An icon from before, without HTTPS. iOS opens Safari for `x-safari-https:` only, `x-safari-http:` is an error.
+  yield* Effect.promise(async () => {
+    const onHomeScreen = () => {
+      const ask = globalThis.matchMedia.bind(globalThis)
+      globalThis.matchMedia = (query) => (query.includes("standalone") ? ask("all") : ask(query))
+      navigation.addEventListener("navigate", ({ destination }) => goesTo(destination.url))
+    }
+    const toSafari = async (context: BrowserContext, step: string) => {
+      const icon = await context.newPage()
+      const left: Array<string> = []
+      await icon.exposeFunction("goesTo", (url: string) => void (url.startsWith("x-safari") && left.push(url)))
+      await icon.addInitScript(onHomeScreen)
+      await icon.goto(`${app}#/settings/status`)
+      await syncs(icon, "Connected")
+      await press(icon, step)
+      return { icon, left }
+    }
+    const old = await toSafari(phone, "Install the certificate")
+    await shows(old.icon, "Download the certificate")
+    await press(old.icon, "Continue")
+    await shows(old.icon, "Then tap Continue, and Safari opens")
+    await press(old.icon, "Continue")
+    await shows(old.icon, "is not turned on yet")
+    assert.deepEqual(old.left, [], "Safari has nothing to open without HTTPS")
+    await old.icon.close()
+    const { icon, left } = await toSafari(trusting, "Continue in Safari")
+    await until("Safari opens the installation", async () => left.length > 0)
+    assert.match(left[0]!, /^x-safari-https:.*#\/install$/)
+    await icon.close()
   })
   yield* Scope.close(first, Exit.void)
 
