@@ -18,8 +18,7 @@ export const textStyles = {
   body: text(tokens.text.body),
   subheadline: text(tokens.text.subheadline),
   footnote: text(tokens.text.footnote),
-  tab: { value: { fontSize: "10px", lineHeight: "12px", fontWeight: "600" } },
-  stepper: { value: { fontSize: "22px", lineHeight: "1" } }
+  tab: { value: { fontSize: "10px", lineHeight: "12px", fontWeight: "600" } }
 }
 
 /** The weights of the symbols of iOS. */

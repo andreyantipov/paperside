@@ -7,7 +7,7 @@
 +// Paperside's own reader and library do without them.
 +inline bool isWithoutEffect(const SettingInfo& setting) {
 +  constexpr const char* KEYS[] = {"readerMenuStyle", "libraryRecentOpenedOnly", "removeReadBooksFromRecents",
-+                                  "moveFinishedToReadFolder", "longPressMenuFunction"};
++                                  "moveFinishedToReadFolder", "longPressMenuFunction", "uiTheme"};
 +  const auto isIt = [&](const char* key) { return std::strcmp(key, setting.key) == 0; };
 +  return setting.category == StrId::STR_KOREADER_SYNC ||
 +         (setting.key && std::any_of(std::begin(KEYS), std::end(KEYS), isIt));

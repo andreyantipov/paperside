@@ -28,6 +28,7 @@ struct RawSetting {
     step: i32,
     most: i32,
     kind: u8,
+    locked: bool,
 }
 
 /// `PsCatalog` of the bridge.
@@ -101,6 +102,7 @@ extern "C" fn each_setting(context: *mut c_void, handle: *const c_void, setting:
             key: raw.key.read(),
             name: raw.name.read(),
             category: raw.category.read(),
+            locked: raw.locked,
             value: match raw.kind {
                 0 => Value::Toggle(value),
                 1 => Value::Choice { value, options: options.iter().map(|option| option.read()).collect() },

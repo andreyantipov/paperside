@@ -270,6 +270,7 @@ fn changes_only_what_a_setting_can_be() {
         r#""type":"value""#,
         r#""max":40"#,
         r#""value":"Ann""#,
+        r#""locked":true"#,
     ] {
         assert!(list.contains(part), "{part} in {list}");
     }
@@ -283,6 +284,7 @@ fn changes_only_what_a_setting_can_be() {
         (r#"{"margin":"5"}"#, "Margin: this value cannot be used"),
         (r#"{"nightMode":true}"#, "Night mode: this value cannot be used"),
         (r#"{"owner":"Nine char"}"#, "Owner: this value cannot be used"),
+        (r#"{"light":0}"#, "Frontlight: the side switch sets it"),
         (r#"{"unknown":1}"#, "There is no such setting"),
         ("[1]", "Bad request"),
         ("{", "Bad request"),
@@ -294,8 +296,14 @@ fn changes_only_what_a_setting_can_be() {
     let values: Vec<_> = reader.host.lock().unwrap().settings.iter().map(|setting| setting.value.clone()).collect();
     assert!(matches!(
         &values[..],
-        [Value::Toggle(1), Value::Choice { value: 2, .. }, Value::Number { value: 40, .. }, Value::Text { value, .. }]
-            if value == "Eightlet"
+        [
+            Value::Toggle(1),
+            Value::Choice { value: 2, .. },
+            Value::Number { value: 40, .. },
+            Value::Toggle(1),
+            Value::Number { value: 50, .. },
+            Value::Text { value, .. }
+        ] if value == "Eightlet"
     ));
 }
 
