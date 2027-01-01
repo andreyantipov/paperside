@@ -33,7 +33,6 @@ import {
   Select,
   SettingsIcon,
   Slider,
-  Stepper,
   Jacket,
   Switch,
   SyncIcon,
@@ -112,10 +111,7 @@ function Gallery() {
           <Row label title="Switch">
             <Switch on={on()} onChange={setOn} />
           </Row>
-          <Row title="Stepper">
-            <Stepper label="Stepper" value={5} min={0} max={10} step={1} onChange={nothing} />
-          </Row>
-          <Row title="Slider">
+          <Row title="Slider" wide>
             <Slider label="Slider" value={40} min={0} max={100} onChange={nothing} />
           </Row>
           <Row label title="Select">

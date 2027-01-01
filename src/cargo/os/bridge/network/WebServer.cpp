@@ -1,5 +1,6 @@
 #include "WebServer.h"
 
+#include <HalFrontlight.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -37,6 +38,7 @@ struct PsSetting {
   // The longest text in bytes, or -1.
   int32_t most;
   uint8_t kind;
+  bool locked;
 };
 
 using PsEach = bool (*)(void* context, const uint8_t* name, size_t length, uint64_t size, bool folder, bool hidden);
@@ -89,7 +91,7 @@ void describe(const SettingInfo& setting, const PsEachSetting each, void* contex
   std::string value;
   std::vector<std::string> labels;
   std::vector<PsText> options;
-  PsSetting shown{view(key), view(name), view(category), {}, nullptr, 0, 0, 0, 0, 0, -1, TOGGLE};
+  PsSetting shown{view(key), view(name), view(category), {}, nullptr, 0, 0, 0, 0, 0, -1, TOGGLE, isSetBySwitch(setting)};
   if (setting.type == SettingType::STRING) {
     shown.kind = TEXT;
     value = setting.stringGetter ? setting.stringGetter() : std::string(textValue(setting));
@@ -121,6 +123,14 @@ void describe(const SettingInfo& setting, const PsEachSetting each, void* contex
     }
   }
   each(context, &setting, &shown);
+}
+
+// The rest is looked up when it is needed, or the main loop takes care of it.
+void applyLight(const SettingInfo& setting) {
+  using S = CrossPointSettings;
+  if (setting.valuePtr == &S::frontlightBrightness) Frontlight.setBrightness(SETTINGS.frontlightBrightness);
+  if (setting.valuePtr == &S::frontlightWarmth) Frontlight.setWarmth(SETTINGS.frontlightWarmth);
+  if (setting.valuePtr == &S::frontlightOn) Frontlight.setOn(SETTINGS.frontlightOn != 0);
 }
 
 bool visit(HalFile& entry, const PsEach each, void* context) {
@@ -201,12 +211,12 @@ void ps_set_setting(const void* handle, const int32_t number, const uint8_t* val
   } else {
     setting.valueSetter(static_cast<uint8_t>(number));
   }
-}
-
-void ps_save_settings() {
-  SETTINGS.saveToFile();
+  // Light needs no new page.
+  if (setting.category == StrId::STR_FRONTLIGHT) return applyLight(setting);
   paperside::link.settingsChanged();
 }
+
+void ps_save_settings() { SETTINGS.saveToFile(); }
 
 void ps_networks(const PsEachNetwork each, void* context) {
   for (const auto& network : WIFI_STORE.getCredentialSummaries()) {

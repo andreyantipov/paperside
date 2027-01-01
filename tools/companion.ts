@@ -159,8 +159,9 @@ const testMeetings = Effect.gen(function* () {
     await page.goto(app)
     await press(page, "Read")
     await until("the app opens where Picco stopped", async () => (await progress(page)) > before)
-    const now = await progress(page)
     await page.waitForTimeout(3500)
+    // While the pages are laid out, it can be one less for a moment.
+    const now = await progress(page)
     assert.deepEqual(await place(), { chapter: 0, offset: further }, "Opening a book is not reading")
     await page.goto(app)
     await shows(page, "Never opened")
@@ -227,6 +228,21 @@ const testMeetings = Effect.gen(function* () {
     await syncs(page, "Connected, synced")
   })
   assert.ok(Buffer.from(newBook).equals(yield* files.readFile(`${card}/New.epub`)))
+
+  // The light follows the slider, and what the switch on the side sets is locked.
+  yield* Effect.promise(async () => {
+    await page.goto(`http://localhost:${port}/#/settings/reader/Frontlight`)
+    await shows(page, "Set by the side switch")
+    assert.ok(await page.getByRole("switch").isDisabled())
+    const line = await page.getByRole("slider", { name: "Brightness" }).locator("xpath=../..").boundingBox()
+    assert.ok(line)
+    await page.mouse.click(line.x + line.width * 0.8, line.y + line.height / 2)
+    await until("Picco has the new brightness", async () => {
+      const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json()
+      return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 80)
+    })
+    await page.goto(app)
+  })
 
   // What is deleted on Picco leaves the iPhone too, but a new card gets everything back.
   yield* files.remove(`${card}/Never opened.epub`)

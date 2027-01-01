@@ -35,6 +35,7 @@ impl Folder {
             key: key.into(),
             name: name.into(),
             category: category.into(),
+            locked: key == "light",
             value,
         };
         let sizes = ["Small", "Medium", "Large"].map(String::from).into();
@@ -51,6 +52,13 @@ impl Folder {
                 setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
                 setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
                 setting("margin", "Margin", "Reader", Value::Number { value: 10, min: 0, max: 40, step: 5 }),
+                setting("light", "Frontlight", "Frontlight", Value::Toggle(1)),
+                setting(
+                    "brightness",
+                    "Brightness",
+                    "Frontlight",
+                    Value::Number { value: 50, min: 0, max: 100, step: 5 },
+                ),
                 setting("owner", "Owner", "System", Value::Text { value: "Ann".into(), most: Some(8) }),
             ],
             networks: vec![Network { ssid: "Home".into(), has_password: true }],

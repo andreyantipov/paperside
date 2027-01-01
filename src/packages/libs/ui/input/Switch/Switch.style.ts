@@ -12,7 +12,8 @@ export const switchStyle = sva({
       background: "fill.track",
       cursor: "pointer",
       transition: "switch",
-      "&[data-checked]": { background: "tint.green" }
+      "&[data-checked]": { background: "tint.green" },
+      "&[data-disabled]": { opacity: "disabled", cursor: "default" }
     },
     thumb: {
       display: "block",

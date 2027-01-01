@@ -40,7 +40,6 @@ export const sizes = {
   },
   grip: { width: { value: "36px" }, height: { value: "5px" } },
   slider: { width: { value: "38px" }, height: { value: "24px" } },
-  stepper: { width: { value: "47px" }, height: { value: "32px" }, value: { value: "56px" } },
   switch: {
     width: { value: "64px" },
     height: { value: "28px" },

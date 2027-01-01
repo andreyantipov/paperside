@@ -19,7 +19,9 @@ export const selectStyle = sva({
       textAlignLast: "end",
       textOverflow: "ellipsis",
       cursor: "pointer",
-      fieldSizing: "content"
+      fieldSizing: "content",
+      // Safari draws the line also after a touch, under the menu. A keyboard on the iPhone has one of its own.
+      "@media (hover: none)": { outline: "none" }
     }
   }
 })

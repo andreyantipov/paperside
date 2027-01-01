@@ -31,6 +31,8 @@ pub struct Setting {
     pub key: String,
     pub name: String,
     pub category: String,
+    /// The switch on the side of the reader sets it, and nothing else can.
+    pub locked: bool,
     pub value: Value,
 }
 

@@ -54,6 +54,7 @@ export const rowStyle = sva({
         }
       }
     },
+    wide: { true: { body: { flexWrap: "wrap", rowGap: "0", paddingBottom: "0", paddingTop: "m" } } },
     color: { label: {}, blue: { root: { color: "tint.blue" } }, red: { root: { color: "tint.red" } } }
   }
 })

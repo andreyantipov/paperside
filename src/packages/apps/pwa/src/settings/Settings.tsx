@@ -9,7 +9,7 @@ import {
   Row,
   Select,
   SettingsIcon,
-  Stepper,
+  Slider,
   Switch as Toggle,
   SyncIcon,
   TextField,
@@ -18,14 +18,16 @@ import {
   WifiIcon
 } from "@paperside/ui"
 import { useParams } from "@solidjs/router"
-import { createMemo, For, Match, Show, Switch } from "solid-js"
+import { createMemo, For, Match, onSettled, Show, Switch } from "solid-js"
 import { reader } from "@pwa/companion/settings.ts"
 import { Connection } from "@pwa/companion/Connection.tsx"
 import { update } from "@pwa/picco/firmware.ts"
-import { near } from "@pwa/picco/presence.ts"
+import { away, near } from "@pwa/picco/presence.ts"
 import type { Setting } from "@pwa/picco/schema.ts"
 import { FromPicco } from "./FromPicco.tsx"
 import { isSetUp } from "./Status.tsx"
+
+const AGAIN = 5000
 
 /** Shows what the iPhone knows, so it opens at once, with or without Picco. */
 export function Settings() {
@@ -88,14 +90,27 @@ const CategoryTile = (props: { name: string }) => (
 export function Category() {
   const params = useParams()
   const category = () => params["category"] ?? ""
+  // They can be changed on Picco too, where its switch is.
+  onSettled(() => {
+    const read = () => void (away() || document.hidden || reader.exchange().catch(() => {}))
+    read()
+    const timer = setInterval(read, AGAIN)
+    return () => clearInterval(timer)
+  })
   return (
     <Page title={category()} back="/settings" action={<Connection />}>
       <FromPicco>
         <Group>
           <For each={reader.settings().filter((setting) => setting.category === category())} keyed={(item) => item.key}>
             {(setting) => (
-              // A label presses its first button, which must not happen to a stepper.
-              <Row title={setting().name} label={setting().type !== "value"} error={reader.refused(setting().key)}>
+              // A label would hand every touch in it to the slider.
+              <Row
+                title={setting().name}
+                note={setting().locked ? "Set by the side switch" : undefined}
+                label={setting().type !== "value"}
+                wide={setting().type === "value"}
+                error={reader.refused(setting().key)}
+              >
                 <Control setting={setting()} onSave={(value) => void reader.set(setting().key, value)} />
               </Row>
             )}
@@ -114,7 +129,13 @@ function Control(props: { setting: Setting; onSave: (value: number | string) => 
   return (
     <Switch>
       <Match when={as("toggle")}>
-        {(setting) => <Toggle on={setting().value !== 0} onChange={(on) => props.onSave(on ? 1 : 0)} />}
+        {(setting) => (
+          <Toggle
+            on={setting().value !== 0}
+            disabled={setting().locked ?? false}
+            onChange={(on) => props.onSave(on ? 1 : 0)}
+          />
+        )}
       </Match>
       <Match when={as("enum")}>
         {(setting) => (
@@ -123,7 +144,7 @@ function Control(props: { setting: Setting; onSave: (value: number | string) => 
       </Match>
       <Match when={as("value")}>
         {(setting) => (
-          <Stepper
+          <Slider
             label={props.setting.name}
             value={setting().value}
             min={setting().min}

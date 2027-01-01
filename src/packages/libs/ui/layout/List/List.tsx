@@ -33,6 +33,8 @@ export type RowProps = {
   readonly onHold?: () => void
   /** The whole row belongs to the control inside it. */
   readonly label?: boolean
+  /** The control goes on below the title, over the whole width. */
+  readonly wide?: boolean
   readonly color?: "label" | "blue" | "red"
   readonly error?: unknown
 }
@@ -41,7 +43,12 @@ export type RowProps = {
 export const Row: ParentComponent<RowProps> = (props) => {
   const element = () => (props.href ? "a" : props.onPress ? "button" : props.label ? "label" : "div")
   const hold = Primitive.createHold(() => props.onHold)
-  const styles = () => rowStyle({ press: element() === "a" || element() === "button", color: props.color ?? "label" })
+  const styles = () =>
+    rowStyle({
+      press: element() === "a" || element() === "button",
+      color: props.color ?? "label",
+      wide: props.wide ?? false
+    })
   return (
     <div>
       <Dynamic
