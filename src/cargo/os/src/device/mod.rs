@@ -9,10 +9,12 @@ mod books;
 mod canvas;
 mod controls;
 mod desktop;
-mod dock;
 mod encryption;
+mod files;
 mod gesture;
+mod memory;
 mod networks;
+mod program;
 mod reader;
 mod sync_screen;
 mod webserver;
@@ -25,16 +27,9 @@ use paperside_ui::app::Input;
 /// The `Screen` in the bridge that is being shown.
 struct Device(*mut c_void);
 
-/// As `Press` in `bridge/components/Screen.h`.
-fn input(kind: u8, value: usize) -> Input {
-    match kind {
-        0 => Input::Tap(value),
-        1 => Input::Next,
-        2 => Input::Previous,
-        3 => Input::Confirm,
-        4 => Input::Back,
-        _ => Input::Turn { forward: value != 0 },
-    }
+/// `Press` in `bridge/components/Screen.h` has the same numbers as the input of an app.
+fn input(kind: u8, value: usize) -> Option<Input> {
+    Input::from_wire(kind.into(), value as i32)
 }
 
 /// A piece of text that both sides can keep in a list. No text is a null pointer or a length of 0.

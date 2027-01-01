@@ -15,6 +15,8 @@ export const globalCss = defineGlobalStyles({
     WebkitTextSizeAdjust: "100%",
     WebkitTapHighlightColor: "transparent",
     WebkitFontSmoothing: "antialiased",
+    // Scrolls, but is not made larger with two fingers: it is an app, and its text follows the settings of the iPhone.
+    touchAction: "pan-x pan-y",
     // The size of the text that is chosen in the settings of the iPhone.
     "@supports (-webkit-touch-callout: none)": { font: "-apple-system-body" }
   },

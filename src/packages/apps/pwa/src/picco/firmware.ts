@@ -2,6 +2,7 @@
 import { Schema } from "effect"
 import { createSignal } from "solid-js"
 import { recall } from "@pwa/recall.ts"
+import { fetchFile } from "./fetching.ts"
 
 /** The branch that `.github/workflows/release.yml` writes. */
 const SOURCE = "https://raw.githubusercontent.com/andreyantipov/paperside/firmware"
@@ -50,18 +51,5 @@ export const checkForUpdate = async (now = false) => {
   nextCheck = Date.now() + HOUR
 }
 
-export const download = async (release: Release, onProgress: (part: number) => void) => {
-  const reply = await fetch(`${SOURCE}/${encodeURIComponent(release.file)}`)
-  if (!reply.ok || !reply.body) throw new Error("The update could not be downloaded.")
-  const parts: Array<Uint8Array<ArrayBuffer>> = []
-  let size = 0
-  for (const reader = reply.body.getReader(); ;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    parts.push(value)
-    size += value.length
-    onProgress(size / release.size)
-  }
-  if (size !== release.size) throw new Error("The update did not arrive completely. Try again.")
-  return new Blob(parts)
-}
+export const download = (release: Release, onProgress: (part: number) => void) =>
+  fetchFile(`${SOURCE}/${encodeURIComponent(release.file)}`, release.size, onProgress)

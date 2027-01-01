@@ -1,5 +1,4 @@
 import {
-  CatalogIcon,
   ControlsIcon,
   Detail,
   DisplayIcon,
@@ -7,6 +6,7 @@ import {
   LockIcon,
   Page,
   Row,
+  RowsIcon,
   Select,
   SettingsIcon,
   Slider,
@@ -18,7 +18,7 @@ import {
   WifiIcon
 } from "@paperside/ui"
 import { useParams } from "@solidjs/router"
-import { createMemo, For, Match, onSettled, Show, Switch } from "solid-js"
+import { For, Match, onSettled, Show, Switch } from "solid-js"
 import { reader } from "@pwa/companion/settings.ts"
 import { Connection } from "@pwa/companion/Connection.tsx"
 import { update } from "@pwa/picco/firmware.ts"
@@ -29,9 +29,14 @@ import { isSetUp } from "./Status.tsx"
 
 const AGAIN = 5000
 
+/** The names that CrossPoint gives to what has to do with reading. They stand with the app Books. */
+const READING = new Set(["Reader", "Customise Status Bar"])
+const categories = () => [...new Set(reader.settings().map((setting) => setting.category))]
+export const ofBooks = () => categories().filter((category) => READING.has(category))
+const ofPicco = () => categories().filter((category) => !READING.has(category))
+
 /** Shows what the iPhone knows, so it opens at once, with or without Picco. */
 export function Settings() {
-  const categories = createMemo(() => [...new Set(reader.settings().map((setting) => setting.category))])
   return (
     <Page title="Settings" action={<Connection />}>
       <Group>
@@ -50,14 +55,9 @@ export function Settings() {
         </Group>
         <Group>
           <Row href="/settings/wifi" title="Wi-Fi" icon={<Tile color="blue" children={<WifiIcon />} />} />
-          <Row
-            href="/settings/catalogs"
-            title="Book Catalogs"
-            icon={<Tile color="orange" children={<CatalogIcon />} />}
-          />
         </Group>
         <Group>
-          <For each={categories()}>
+          <For each={ofPicco()}>
             {(category) => (
               <Row
                 href={`/settings/reader/${encodeURIComponent(category)}`}
@@ -72,13 +72,16 @@ export function Settings() {
   )
 }
 
-const CategoryTile = (props: { name: string }) => (
+export const CategoryTile = (props: { name: string }) => (
   <Switch fallback={<Tile color="gray" children={<SettingsIcon />} />}>
     <Match when={props.name === "Display"}>
       <Tile color="blue" children={<DisplayIcon />} />
     </Match>
     <Match when={props.name === "Reader"}>
       <Tile color="indigo" children={<TextIcon />} />
+    </Match>
+    <Match when={props.name === "Customise Status Bar"}>
+      <Tile color="gray" children={<RowsIcon />} />
     </Match>
     <Match when={props.name === "Controls"}>
       <Tile color="green" children={<ControlsIcon />} />
@@ -87,7 +90,7 @@ const CategoryTile = (props: { name: string }) => (
 )
 
 /** One category of the reader's own settings. */
-export function Category() {
+export function Category(props: { back: string }) {
   const params = useParams()
   const category = () => params["category"] ?? ""
   // They can be changed on Picco too, where its switch is.
@@ -98,7 +101,7 @@ export function Category() {
     return () => clearInterval(timer)
   })
   return (
-    <Page title={category()} back="/settings" action={<Connection />}>
+    <Page title={category()} back={props.back} action={<Connection />}>
       <FromPicco>
         <Group>
           <For each={reader.settings().filter((setting) => setting.category === category())} keyed={(item) => item.key}>

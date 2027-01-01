@@ -1,9 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["src/cargo/apps/*", "src/cargo/launcher", "src/cargo/os", "src/cargo/ui", "src/cargo/webserver"]
+members = [
+  "src/cargo/apps/*",
+  "src/cargo/launcher",
+  "src/cargo/os",
+  "src/cargo/runtime",
+  "src/cargo/sdk",
+  "src/cargo/ui",
+  "src/cargo/webserver"
+]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -11,6 +19,8 @@ publish = false
 [workspace.dependencies]
 books-app = { path = "src/cargo/apps/books" }
 launcher = { path = "src/cargo/launcher" }
+paperside-runtime = { path = "src/cargo/runtime" }
+paperside-sdk = { path = "src/cargo/sdk" }
 paperside-ui = { path = "src/cargo/ui" }
 paperside-webserver = { path = "src/cargo/webserver" }
 serde_json = "1"
@@ -21,3 +31,7 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The tests run apps until their time is up.
+[profile.dev.package.wasmi]
+opt-level = 2

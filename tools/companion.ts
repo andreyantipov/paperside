@@ -7,6 +7,7 @@ import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
 import { booksOn, choose, buildServer, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
+import { testApps } from "./apps.ts"
 import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
@@ -234,12 +235,12 @@ const testMeetings = Effect.gen(function* () {
     await page.goto(`http://localhost:${port}/#/settings/reader/Frontlight`)
     await shows(page, "Set by the side switch")
     assert.ok(await page.getByRole("switch").isDisabled())
-    const line = await page.getByRole("slider", { name: "Brightness" }).locator("xpath=../..").boundingBox()
-    assert.ok(line)
-    await page.mouse.click(line.x + line.width * 0.8, line.y + line.height / 2)
+    // Not with the mouse, which WebKit loses on a Mac whose screen is off.
+    await page.getByRole("slider", { name: "Brightness" }).focus()
+    await page.keyboard.press("End")
     await until("Picco has the new brightness", async () => {
       const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json()
-      return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 80)
+      return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 100)
     })
     await page.goto(app)
   })
@@ -292,5 +293,5 @@ const testMeetings = Effect.gen(function* () {
 
 export const testCompanion = Effect.andThen(
   buildServer,
-  Effect.all([testMeetings, testUpdate, testSilence, testConnection], { concurrency: 4, discard: true })
+  Effect.all([testMeetings, testUpdate, testSilence, testConnection, testApps], { concurrency: 5, discard: true })
 )

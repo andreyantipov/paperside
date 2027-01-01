@@ -31,6 +31,8 @@ export const colors = {
     indigo: mode("#6155f5", "#6d7cff"),
     gray: mode("#8e8e93", "#8e8e93")
   },
+  /** What Picco draws looks the same in the dark. */
+  picco: { paper: mode("#ececea", "#ececea"), ink: mode("#000000", "#000000") },
   glass: {
     regular: mode("rgb(255 255 255 / 60%)", "rgb(50 50 54 / 52%)"),
     /** Under words that have to be read, like those of an alert. */

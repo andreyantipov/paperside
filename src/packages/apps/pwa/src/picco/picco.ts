@@ -2,7 +2,7 @@
 import { Duration, Effect, ManagedRuntime, Schedule, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { meet } from "./presence.ts"
-import { Catalog, Entry, Network, Part, Place, Setting, Status, Library } from "./schema.ts"
+import { Catalog, Entry, Installed, Library, Network, Part, Place, Setting, Status, Tag } from "./schema.ts"
 
 /** Its message is written for the person who holds the phone. */
 export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
@@ -108,8 +108,9 @@ const savePlace = (path: string, { chapter, offset, part }: Place) =>
 
 type Upload = {
   readonly file: Blob
-  /** Firmware has none: Picco installs it. */
+  /** Firmware and an app have none: Picco installs them. */
   readonly path?: string
+  readonly isApp?: boolean
   readonly replace?: boolean
   /** Names what is in the file. */
   readonly id: string
@@ -117,11 +118,11 @@ type Upload = {
 }
 
 /** `fetch` cannot tell how much it has sent, so this one uses XMLHttpRequest. */
-const sendFrom = (from: number, { file, path, replace, id, onProgress }: Upload) =>
+const sendFrom = (from: number, { file, path, isApp, replace, id, onProgress }: Upload) =>
   Effect.callback<void, PiccoError>((resume) => {
     const request = new XMLHttpRequest()
     const part = query({ id, from: `${from}`, ...(replace ? { replace: "1" } : {}) })
-    request.open("PUT", path === undefined ? `/api/part?${part}` : `${fileUrl(path)}&${part}`)
+    request.open("PUT", path === undefined ? `/api/${isApp ? "apps" : "part"}?${part}` : `${fileUrl(path)}&${part}`)
     let silence: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
       clearTimeout(silence)
@@ -150,6 +151,27 @@ const upload = Effect.fn("upload")(function* (upload: Upload) {
 
 const install = (id: string) => change("POST", `/api/update?${query({ id })}`, undefined, within("2 minutes"))
 
+const apps = get(Schema.Array(Installed), "/api/apps")
+/** Before it is installed, it has come as an upload with this id. */
+const installApp = (id: string) => change("POST", `/api/apps?${query({ id })}`)
+const removeApp = (app: string) => change("DELETE", `/api/apps?${query({ app })}`, undefined, within("30 seconds"))
+
+const texts = (app: string) => get(Schema.Array(Tag), `/api/texts?${query({ app })}`)
+const textUrl = (app: string, name: string, tag = "") => `/api/text?${query({ app, name, tag })}`
+const text = (app: string, name: string) => send(HttpClientRequest.get(textUrl(app, name))).pipe(inTime)
+const Saved = Schema.fromJsonString(Schema.Struct({ tag: Schema.String }))
+/** `tag` is that of the text which this one replaces. Picco refuses if it has another one by now. */
+const saveText = (app: string, name: string, tag: string, text: string) =>
+  send(HttpClientRequest.bodyText(HttpClientRequest.make("PUT")(textUrl(app, name, tag)), text)).pipe(
+    inTime,
+    Effect.flatMap(Schema.decodeUnknownEffect(Saved)),
+    Effect.map((saved) => saved.tag),
+    Effect.catchTag("SchemaError", () =>
+      Effect.fail(new PiccoError({ message: "The reader sent something unexpected.", status: 500 }))
+    )
+  )
+const removeText = (app: string, name: string, tag: string) => change("DELETE", textUrl(app, name, tag))
+
 const settings = get(Schema.Array(Setting), "/api/settings")
 const changeSetting = (key: string, value: number | string) => change("POST", "/api/settings", { [key]: value })
 
@@ -176,6 +198,13 @@ export const picco = {
   install,
   place,
   savePlace,
+  apps,
+  installApp,
+  removeApp,
+  texts,
+  text,
+  saveText,
+  removeText,
   settings,
   changeSetting,
   networks,

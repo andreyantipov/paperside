@@ -6,4 +6,4 @@ use paperside_ui::canvas::Icon;
 pub mod networks;
 pub mod screen;
 
-pub const APP: App = App { name: "Sync", icon: Icon::Sync };
+pub const APP: App = App::built_in("sync", "Sync", Icon::Sync);

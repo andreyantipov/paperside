@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 
 use super::Device;
-use paperside_ui::canvas::{Canvas, Icon, Rect, Style};
+use paperside_ui::canvas::{Canvas, Icon, Picture, Rect, Style};
 
 unsafe extern "C" {
     fn ps_draw_text(host: *mut c_void, area: *const Rect, text: *const u8, length: usize, style: *const Style);
@@ -12,9 +12,11 @@ unsafe extern "C" {
     fn ps_fill(host: *mut c_void, area: *const Rect, radius: u8);
     fn ps_clear(host: *mut c_void, area: *const Rect, radius: u8);
     fn ps_draw_icon(host: *mut c_void, icon: u8, x: i32, y: i32, white: bool);
+    fn ps_draw_picture(host: *mut c_void, rows: *const u32, x: i32, y: i32, white: bool);
     fn ps_draw_cover(host: *mut c_void, slot: usize, path: *const u8, length: usize, area: *const Rect) -> bool;
     fn ps_draw_code(host: *mut c_void, area: *const Rect, text: *const u8, length: usize);
     fn ps_touchable(host: *mut c_void, area: *const Rect, value: usize);
+    fn ps_holdable(host: *mut c_void, area: *const Rect, value: usize);
     fn ps_slidable(host: *mut c_void, area: *const Rect, value: usize);
 }
 
@@ -45,6 +47,9 @@ impl Canvas for Device {
     fn icon(&mut self, icon: Icon, x: i16, y: i16, white: bool) {
         unsafe { ps_draw_icon(self.0, icon as u8, x.into(), y.into(), white) }
     }
+    fn picture(&mut self, rows: &Picture, x: i16, y: i16, white: bool) {
+        unsafe { ps_draw_picture(self.0, rows.as_ptr(), x.into(), y.into(), white) }
+    }
     fn cover(&mut self, slot: usize, path: &str, area: Rect) -> bool {
         unsafe { ps_draw_cover(self.0, slot, path.as_ptr(), path.len(), &area) }
     }
@@ -53,6 +58,9 @@ impl Canvas for Device {
     }
     fn touchable(&mut self, area: Rect, value: usize) {
         unsafe { ps_touchable(self.0, &area, value) }
+    }
+    fn holdable(&mut self, area: Rect, value: usize) {
+        unsafe { ps_holdable(self.0, &area, value) }
     }
     fn slidable(&mut self, area: Rect, value: usize) {
         unsafe { ps_slidable(self.0, &area, value) }

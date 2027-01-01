@@ -3,6 +3,7 @@
 use std::io;
 use std::net::Ipv4Addr;
 
+use crate::apps;
 use crate::assets::ASSETS;
 use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
@@ -13,26 +14,26 @@ const JSON: &str = "application/json";
 const MAX_JSON: u64 = 16 * 1024;
 const BLOCK: usize = 8 * 1024;
 
-type Failure = (&'static str, String);
+pub type Failure = (&'static str, String);
 
-const BAD: &str = "400 Bad Request";
+pub const BAD: &str = "400 Bad Request";
 const FORBIDDEN: &str = "403 Forbidden";
-const MISSING: &str = "404 Not Found";
-const CONFLICT: &str = "409 Conflict";
+pub const MISSING: &str = "404 Not Found";
+pub const CONFLICT: &str = "409 Conflict";
 /// The app tries these two again by itself.
 const OPEN: &str = "423 Locked";
 const BUSY: &str = "503 Service Unavailable";
 const ELSEWHERE: &str = "416 Range Not Satisfiable";
-const FAILED: &str = "500 Internal Server Error";
+pub const FAILED: &str = "500 Internal Server Error";
 /// Uploads stay here until they are complete, so what a lost connection leaves is not among the books.
 const PARTS: &str = "/.paperside";
 
-fn fail<T>(status: &'static str, message: &str) -> Result<T, Failure> {
+pub fn fail<T>(status: &'static str, message: &str) -> Result<T, Failure> {
     Err((status, message.into()))
 }
 
 /// Does what must not meet the reader in the middle of its own work. The file at `path` is not open meanwhile.
-fn held<T>(
+pub fn held<T>(
     path: Option<&str>,
     host: &mut dyn Host,
     work: impl FnOnce(&mut dyn Host) -> Result<T, Failure>,
@@ -74,6 +75,9 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         return reply_error(connection, FORBIDDEN, "Another site cannot change this reader", host);
     }
 
+    if let Some(answered) = apps::answer(request, connection, host) {
+        return answered;
+    }
     let result = match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/api/files") => return list(request, connection, host),
         ("GET", "/api/file") => return download(request, connection, host),
@@ -95,6 +99,9 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         ("DELETE", "/api/file") => remove(request, host),
         ("PUT", "/api/part") => receive_firmware(request, connection, host),
         ("POST", "/api/update") => update(request, host),
+        // Nothing on Picco tells of it, as it does of new firmware.
+        ("PUT", "/api/apps") => receive_part(request, connection, host).map(drop),
+        ("POST", "/api/apps") => install_app(request, host),
         ("POST", "/api/folder") => create_folder(request, host),
         ("POST", "/api/move") => rename(request, host),
         (method, address) => {
@@ -148,7 +155,7 @@ fn quote(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
-fn reply_error(connection: &mut Connection, status: &str, message: &str, host: &mut dyn Host) -> io::Result<()> {
+pub fn reply_error(connection: &mut Connection, status: &str, message: &str, host: &mut dyn Host) -> io::Result<()> {
     connection.reply(status, JSON, format!("{{\"error\":{}}}", quote(message)).as_bytes(), host)
 }
 
@@ -181,13 +188,34 @@ fn change(
 }
 
 fn read_json(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<Vec<u8>, Failure> {
+    let json = receive_body(request, MAX_JSON, connection, host)?;
+    if json.is_empty() { fail(BAD, "Bad request") } else { Ok(json) }
+}
+
+/// Something small, which has room in the memory.
+pub fn receive_body(
+    request: &Request,
+    most: u64,
+    connection: &mut Connection,
+    host: &mut dyn Host,
+) -> Result<Vec<u8>, Failure> {
     let length = request.length.unwrap_or(0);
-    if request.chunked || length == 0 || length > MAX_JSON {
+    if request.chunked || length > most {
         return fail(BAD, "Bad request");
     }
-    let mut json = vec![0; length as usize];
-    connection.read_body(&mut json, host).map_err(|_| (BAD, "The connection was lost".into()))?;
-    Ok(json)
+    let mut body = vec![0; length as usize];
+    let mut read = 0;
+    while read < body.len() {
+        match connection.read_body(&mut body[read..], host) {
+            Ok(count @ 1..) => read += count,
+            _ => return fail(BAD, "The connection was lost"),
+        }
+    }
+    Ok(body)
+}
+
+pub fn reply_json(connection: &mut Connection, json: &serde_json::Value, host: &mut dyn Host) -> io::Result<()> {
+    connection.reply("200 OK", JSON, json.to_string().as_bytes(), host)
 }
 
 fn allowed(request: &Request, name: &str, host: &mut dyn Host) -> Result<String, Failure> {
@@ -379,6 +407,25 @@ fn update(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
         let installed = host.install(&part).map_err(|message| (BAD, message));
         // A broken one must not come up again.
         host.remove_file(&part);
+        installed
+    })
+}
+
+/// Installs the app that came before this as a part, in place of an older one.
+fn install_app(request: &Request, host: &mut dyn Host) -> Result<(), Failure> {
+    let part = part(request)?;
+    if size_of(&part, host) == 0 {
+        return fail(MISSING, "The app is gone");
+    }
+    held(None, host, |host| {
+        if host.find(apps::FOLDER).is_none() && !host.create_folder(apps::FOLDER) {
+            return fail(FAILED, "The card could not be written");
+        }
+        let installed = host.install_app(&part).map_err(|message| (BAD, message));
+        if installed.is_err() {
+            host.remove_file(&part);
+        }
+        host.apps_changed();
         installed
     })
 }

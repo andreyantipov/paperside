@@ -1,18 +1,19 @@
-//! Whether a phone is connected, and the two codes for its camera while none is. Both are there all the time, since a
-//! phone that has left the network needs the first one again, and Picco cannot tell.
+//! How a phone gets here, one step at a time. Each step is over by itself once the phone has done it, so there is nothing
+//! to press, and the last one says that the phone is there.
 
 use std::sync::{Mutex, PoisonError};
 
+use paperside_ui::app::Input;
 use paperside_ui::canvas::{Canvas, Font, Rect, Style};
-use paperside_ui::input::button::Button;
-use paperside_ui::layout::notice::Notice;
+use paperside_ui::input::switch::Switch;
+use paperside_ui::layout::{line::Line, notice::Notice};
 use paperside_ui::navigation::page::page;
 use paperside_ui::tokens::{sizes, spacing};
 
 /// The iPhone keeps the app under the address where it was opened, so it is one that never changes.
 const ADDRESS: &str = "http://paperside.local";
 /// A code of this length has 33 squares on each side. With a whole number of pixels for each, it fills its place.
-const CODE: i16 = 33 * spacing::XS;
+const CODE: i16 = 33 * (spacing::XS + spacing::XXS);
 
 /// The one that Picco opens itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +28,10 @@ pub enum Link {
     Off,
     /// It takes a moment to open the network.
     Starting,
-    Ready(Network),
+    /// No phone is in the network.
+    Alone(Network),
+    /// One is, but without the app.
+    Joined(Network),
     /// The app is there.
     Connected,
 }
@@ -38,14 +42,26 @@ pub trait Device {
     fn close(&mut self);
 }
 
+#[derive(Clone)]
+struct State {
+    link: Link,
+    /// The step that somebody has turned to. Another phone than the one in the network needs the first one.
+    step: Option<Step>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Join,
+    Open,
+}
+
 /// Input and drawing come from different tasks.
 pub struct Screen {
-    link: Mutex<Link>,
+    state: Mutex<State>,
 }
 
 /// What a touch means.
-const DONE: usize = 0;
-const TURN: usize = 1;
+const TURN: usize = 0;
 
 /// These characters mean something in the code of a network.
 fn escape(text: &str) -> String {
@@ -54,70 +70,112 @@ fn escape(text: &str) -> String {
 
 impl Screen {
     pub fn new(device: &mut dyn Device) -> Self {
-        Self { link: Mutex::new(device.link()) }
+        Self { state: Mutex::new(State { link: device.link(), step: None }) }
     }
 
-    fn link(&self) -> Link {
-        self.link.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    fn state(&self) -> State {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Looks how things are. Returns whether the screen must be drawn again.
     pub fn update(&self, device: &mut dyn Device) -> bool {
-        let next = device.link();
-        let mut shown = self.link.lock().unwrap_or_else(PoisonError::into_inner);
-        let changed = *shown != next;
-        *shown = next;
+        let link = device.link();
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let changed = state.link != link;
+        if changed {
+            *state = State { link, step: None };
+        }
         changed
     }
 
     /// Returns whether the screen must be drawn again.
-    pub fn touch(&self, value: usize, device: &mut dyn Device) -> bool {
-        match value {
-            DONE => device.close(),
-            TURN => device.turn(self.link() == Link::Off),
-            _ => {}
+    pub fn input(&self, input: Input, device: &mut dyn Device) -> bool {
+        match input {
+            Input::Tap(TURN) => {
+                device.turn(self.state().link == Link::Off);
+                self.update(device)
+            }
+            Input::Turn { forward } => {
+                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                let step = if forward { Step::Open } else { Step::Join };
+                let changed = state.shown().is_some_and(|(shown, _)| shown != step);
+                if changed {
+                    state.step = Some(step);
+                }
+                changed
+            }
+            Input::Back => {
+                device.close();
+                false
+            }
+            _ => false,
         }
-        value == TURN && self.update(device)
     }
 
     pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
-        let link = self.link();
+        let state = self.state();
         let area = page(screen);
         let bottom = Rect::new(area.x, area.bottom() - sizes::TOUCH, area.width, sizes::TOUCH);
-        let turn = if link == Link::Off { "Turn On" } else { "Turn Off" };
-        for (place, (title, value)) in bottom.columns(2, spacing::S).zip([(turn, TURN), ("Done", DONE)]) {
-            Button { title, value }.draw(canvas, place);
+        Switch { title: "Sync", on: state.link != Link::Off, value: TURN }.draw(canvas, bottom);
+        let line = Rect { y: bottom.y - spacing::S, ..area };
+        Line.draw(canvas, line);
+        let space = Rect { height: line.y - spacing::L - area.y, ..area };
+        if let Some((step, network)) = state.shown() {
+            return draw_step(canvas, space, step, network);
         }
-        let space = Rect { height: bottom.y - spacing::L - area.y, ..area };
-        let (title, text) = match link {
+        let (title, text) = match state.link {
             Link::Off => ("Sync is off", "Turn it on to connect your phone"),
-            Link::Starting => ("One moment", "Sync is starting"),
-            Link::Connected => ("Connected", "Your books are in sync"),
-            Link::Ready(network) => return draw_codes(canvas, space, &network),
+            Link::Connected => ("Connected", "Books and places stay the same on both"),
+            _ => ("One moment", "Sync is starting"),
         };
         Notice { title, text }.draw(canvas, space);
     }
 }
 
-fn draw_codes(canvas: &mut dyn Canvas, space: Rect, Network { name, password }: &Network) {
-    // As far from each other as it goes, so that the camera sees one at a time.
-    let row = (space.height - spacing::XXL) / 2;
-    let code = format!("WIFI:T:WPA;S:{};P:{};;", escape(name), escape(password));
-    let first = Rect { height: row, ..space };
-    draw_step(canvas, first, "1. Connect", "Scan to join the network of Picco", &code, &[name, password]);
-    let second = Rect { y: space.bottom() - row, height: row, ..space };
-    draw_step(canvas, second, "2. Open", "Then scan this one to get the app", ADDRESS, &["paperside.local"]);
+impl State {
+    /// The step that is on the screen, if there is one.
+    fn shown(&self) -> Option<(Step, &Network)> {
+        let (step, network) = match &self.link {
+            Link::Alone(network) => (Step::Join, network),
+            Link::Joined(network) => (Step::Open, network),
+            _ => return None,
+        };
+        Some((self.step.unwrap_or(step), network))
+    }
 }
 
-/// The code, and beside it what it is for.
-fn draw_step(canvas: &mut dyn Canvas, area: Rect, title: &str, text: &str, code: &str, notes: &[&str]) {
-    let top = area.y + (area.height - CODE) / 2;
-    canvas.code(Rect::new(area.x, top, CODE, CODE), code);
-    let left = area.x + CODE + spacing::L;
-    let width = area.right() - left;
-    let y = canvas.paragraph(left, top, width, title, Style::new(Font::Title).bold());
-    let mut y = canvas.paragraph(left, y + spacing::S, width, text, Style::new(Font::Body).lines(4)) + spacing::L;
+/// One code in the middle, and around it what it is for.
+fn draw_step(canvas: &mut dyn Canvas, area: Rect, step: Step, Network { name, password }: &Network) {
+    let join = format!("WIFI:T:WPA;S:{};P:{};;", escape(name), escape(password));
+    let (number, title, text, code, notes) = match step {
+        Step::Join => {
+            ("1 of 2", "Connect your phone", "Point its camera at this code", &*join, [name, password.as_str()])
+        }
+        Step::Open => {
+            ("2 of 2", "Open Paperside", "Tap it on your phone, or get it here", ADDRESS, ["paperside.local", ""])
+        }
+    };
+    let footnote = Style::new(Font::Footnote).centered();
+    let texts = [
+        (number, footnote, spacing::XS),
+        (title, Style::new(Font::Title).bold().centered().lines(2), spacing::XS),
+        (text, Style::new(Font::Body).centered().lines(2), spacing::XL),
+    ];
+    let notes = notes.iter().filter(|note| !note.is_empty());
+    let mut height = CODE + spacing::L - spacing::XS;
+    for (text, style, gap) in texts {
+        height += canvas.text_height(text, style, area.width) + gap;
+    }
+    for note in notes.clone() {
+        height += canvas.text_height(note, footnote.lines(2), area.width) + spacing::XS;
+    }
+    let mut y = area.y + (area.height - height) / 2;
+    for (text, style, gap) in texts {
+        y = canvas.paragraph(area.x, y, area.width, text, style) + gap;
+    }
+    canvas.code(Rect::new(area.x + (area.width - CODE) / 2, y, CODE, CODE), code);
+    y += CODE + spacing::L;
     for note in notes {
-        y = canvas.paragraph(left, y, width, note, Style::new(Font::Footnote).lines(2)) + spacing::XS;
+        y = canvas.paragraph(area.x, y, area.width, note, footnote.lines(2)) + spacing::XS;
     }
 }

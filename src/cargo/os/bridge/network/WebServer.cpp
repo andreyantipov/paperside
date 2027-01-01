@@ -174,6 +174,10 @@ bool ps_install(const uint8_t* path, const size_t length, const PsOut out, void*
   return problem == nullptr;
 }
 
+void ps_apps_changed() { paperside::link.cardChanged(paperside::Link::Change::Apps); }
+
+void ps_texts_changed() { paperside::link.cardChanged(paperside::Link::Change::Texts); }
+
 void ps_reading(const PsOut out, void* context) { paperside::send(out, context, paperside::link.reading()); }
 
 void ps_version(const PsOut out, void* context) { paperside::send(out, context, CROSSPOINT_VERSION); }

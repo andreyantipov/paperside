@@ -32,6 +32,8 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 | `src/cargo/launcher`       | What Picco starts with: the desktop, the dock and the controls                        |
 | `src/cargo/apps/books`     | The library and the reader                                                            |
 | `src/cargo/apps/sync`      | How Picco and a phone find each other                                                 |
+| `src/cargo/sdk`            | What an app that is released apart is written with                                    |
+| `src/cargo/runtime`        | Runs such an app in WebAssembly, with limits                                          |
 | `src/cargo/ui`             | What their screens are made of: components and a canvas, without the firmware         |
 | `src/cargo/webserver`      | The web server on the reader                                                          |
 | `src/cargo/os`             | Connects all this to the firmware: a C++ bridge, and patches to CrossPoint            |
@@ -44,12 +46,12 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
 ## On Picco
 
-Picco starts with its apps: Books, Sync and Settings. Books has the book that is being read, and below it the library, with
-covers or as a dense list.
+Picco starts with its desktop: Books, Sync, Settings, and the apps that were added. Books has the book that is being read,
+and below it the library, with covers or as a dense list.
 
-- A short swipe from the bottom brings the dock with the same apps over any of them. A long one, to the middle of the
-  screen, leads home. A swipe from the left edge leads back.
-- A swipe from the top brings the controls: brightness and warmth of the light, night, rotation, touch and the remote.
+- A swipe up from the bottom leads to the desktop, a swipe from the left edge leads back.
+- A long touch on an app opens its menu: what it can do at once, and Pin or Unpin. Pinned apps, up to five, are in the dock.
+- A swipe from the top brings the controls: brightness and warmth of the light, night and the remote.
 - In a book a swipe turns the page, and a touch in the middle opens the contents and the size, lines and margins of the
   text. After a link it also leads back.
 
@@ -71,6 +73,16 @@ After a break they go on where they were. Without Picco the app works as well: b
 passed on when Picco is near. Nothing of this needs the internet.
 
 The key of the certificate never leaves the reader, and it is good for `paperside.local` only.
+
+## Apps
+
+Apps in the app lists what there is for Picco, from
+[paperside-apps](https://github.com/andreyantipov/paperside-apps). They are released apart from the firmware. The iPhone
+gets one from GitHub and brings it to Picco when it is near, so the two do not have to be there at once. The first is
+Notes: what is written on the iPhone is on Picco a moment later, and boxes that are checked there are checked here.
+
+An app is one WebAssembly file. It can draw, and read and write its own folder. It has no network, and sees no books and
+no settings. If it stops or takes too long, Picco closes it and goes on.
 
 ## Releases
 

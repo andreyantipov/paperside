@@ -4,7 +4,6 @@
 
 #include "MappedInputManager.h"
 #include "paperside/home/ControlsActivity.h"
-#include "paperside/home/DockActivity.h"
 
 // The other half of ../../src/device/gesture.rs.
 extern "C" uint8_t ps_meaning(uint8_t place, int32_t sx, int32_t sy, int32_t ex, int32_t ey, int32_t width,
@@ -14,7 +13,6 @@ namespace paperside {
 
 Place placeOf(const std::string_view screen) {
   if (screen == "Home") return Place::Desktop;
-  if (screen == DockActivity::NAME) return Place::Dock;
   return screen == ControlsActivity::NAME ? Place::Controls : Place::App;
 }
 

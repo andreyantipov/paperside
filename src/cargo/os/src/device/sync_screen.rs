@@ -3,10 +3,10 @@ use std::ffi::c_void;
 use paperside_ui::canvas::Rect;
 use sync_app::screen::{self, Link, Network, Screen};
 
-use super::{Device, Out, text};
+use super::{Device, Out, input, text};
 
 unsafe extern "C" {
-    /// 0 while it is off, 1 while it starts, 2 while its own network is there, 3 with a phone.
+    /// 0 while it is off, 1 while it starts, 2 while its own network is there, 3 with a phone in it, 4 with the app.
     fn ps_link() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
     fn ps_network_password(out: Out, context: *mut c_void);
@@ -23,13 +23,18 @@ fn read(call: unsafe extern "C" fn(Out, *mut c_void)) -> String {
     .1
 }
 
+fn network() -> Network {
+    Network { name: read(ps_network), password: read(ps_network_password) }
+}
+
 // SAFETY of every call below: nothing is passed that could be gone.
 impl screen::Device for Device {
     fn link(&mut self) -> Link {
         match unsafe { ps_link() } {
             0 => Link::Off,
             1 => Link::Starting,
-            2 => Link::Ready(Network { name: read(ps_network), password: read(ps_network_password) }),
+            2 => Link::Alone(network()),
+            3 => Link::Joined(network()),
             _ => Link::Connected,
         }
     }
@@ -63,8 +68,8 @@ pub unsafe extern "C" fn ps_sync_idle(screen: *const Screen, host: *mut c_void) 
 /// # Safety
 /// As for [`ps_sync_idle`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_sync_touch(screen: *const Screen, host: *mut c_void, value: usize) -> bool {
-    unsafe { &*screen }.touch(value, &mut Device(host))
+pub unsafe extern "C" fn ps_sync_input(screen: *const Screen, host: *mut c_void, kind: u8, value: usize) -> bool {
+    input(kind, value).is_some_and(|input| unsafe { &*screen }.input(input, &mut Device(host)))
 }
 
 /// # Safety

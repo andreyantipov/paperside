@@ -8,7 +8,9 @@ use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 
 use encryption::Encryption;
-use paperside_webserver::{BookFiles, Catalog, Entry, Hold, Host, Network, NewValue, Session, Setting, Value};
+use paperside_webserver::{
+    APPS, BookFiles, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Session, Setting, Value,
+};
 
 pub struct Folder {
     root: PathBuf,
@@ -27,6 +29,8 @@ pub struct Folder {
     pub last_book: String,
     pub installed: Vec<u8>,
     pub receiving: bool,
+    /// The files of apps that a phone has changed.
+    pub texts: Vec<String>,
 }
 
 impl Folder {
@@ -72,6 +76,7 @@ impl Folder {
             last_book: String::new(),
             installed: Vec::new(),
             receiving: false,
+            texts: Vec::new(),
         }
     }
 
@@ -134,6 +139,24 @@ impl Host for Folder {
         }
         self.installed = bytes;
         Ok(())
+    }
+    /// An app in the tests is a file with its id, its name and its version.
+    fn apps(&mut self) -> Vec<Installed> {
+        let Ok(files) = fs::read_dir(self.at(APPS)) else { return Vec::new() };
+        let files = files.flatten().filter(|file| file.path().extension().is_some_and(|kind| kind == "wasm"));
+        let mut apps: Vec<_> = files.filter_map(|file| installed(&fs::read_to_string(file.path()).ok()?)).collect();
+        apps.sort_by(|one, other| one.id.cmp(&other.id));
+        apps
+    }
+    fn install_app(&mut self, file: &str) -> Result<(), String> {
+        let app = fs::read_to_string(self.at(file)).ok().and_then(|text| installed(&text));
+        let app = app.ok_or("This is no app for Picco")?;
+        self.changes(APPS);
+        fs::rename(self.at(file), self.at(&format!("{APPS}/{}.wasm", app.id))).map_err(|error| error.to_string())
+    }
+    fn apps_changed(&mut self) {}
+    fn text_changed(&mut self, app: &str, name: &str) {
+        self.texts.push(format!("{app}/{name}"));
     }
     fn battery(&mut self) -> u8 {
         82
@@ -244,6 +267,13 @@ impl Host for Folder {
 /// What is kept about a book is in the hidden folder, under its path with other separators.
 fn kept(kind: &str, path: &str) -> Option<String> {
     path.ends_with(".epub").then(|| format!("/.crosspoint/{kind}{}", path.replace('/', "_")))
+}
+
+fn installed(text: &str) -> Option<Installed> {
+    let [id, name, version] = text.split(' ').collect::<Vec<_>>().try_into().ok()?;
+    let mut icon = [0; 32];
+    icon[0] = 1;
+    Some(Installed { id: id.into(), name: name.into(), version: version.into(), icon, has_texts: id == "notes" })
 }
 
 fn entry(name: String, data: &fs::Metadata) -> Entry {

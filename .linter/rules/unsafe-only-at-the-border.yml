@@ -1,10 +1,10 @@
 id: unsafe-only-at-the-border
 language: Rust
 severity: error
-message: "unsafe code belongs in `os/src/device`, which talks to the C++ of the firmware"
+message: "unsafe code belongs in `os/src/device`, which talks to the C++ of the firmware, or in `sdk/src/device.rs`"
 note: "Everything else then runs, and is tested, on a computer."
 files: ["src/cargo/**/src/**"]
-ignores: ["src/cargo/os/src/device/**"]
+ignores: ["src/cargo/os/src/device/**", "src/cargo/sdk/src/device.rs"]
 rule:
   any:
     - kind: unsafe_block

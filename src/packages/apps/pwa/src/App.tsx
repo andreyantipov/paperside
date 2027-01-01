@@ -1,9 +1,14 @@
-import { BooksIcon, SettingsIcon, TabBar } from "@paperside/ui"
+import { AppsIcon, BooksIcon, SettingsIcon, TabBar } from "@paperside/ui"
 import { createRouter, hashHistory, useLocation, useNavigate } from "@solidjs/router"
 import { Show, type ParentComponent } from "solid-js"
 import { update } from "./picco/firmware.ts"
 import { COLLECTIONS, LIBRARY } from "./books/addresses.ts"
 import { Shelf } from "./books/Books.tsx"
+import { AppPage } from "./apps/AppPage.tsx"
+import { Apps } from "./apps/Apps.tsx"
+import { BooksPage } from "./apps/BooksPage.tsx"
+import { TextPage } from "./apps/TextPage.tsx"
+import { apps } from "./companion/apps.ts"
 import { useCompanion } from "./companion/companion.ts"
 import { ConnectSheet } from "./companion/Connection.tsx"
 import { Install, Trust } from "./install/Install.tsx"
@@ -28,8 +33,13 @@ const Router = createRouter({
     { path: "/settings/status", component: Status },
     { path: "/settings", component: Settings },
     { path: "/settings/wifi", component: Networks },
-    { path: "/settings/catalogs", component: Catalogs },
-    { path: "/settings/reader/:category", component: Category }
+    { path: "/settings/reader/:category", component: () => <Category back="/settings" /> },
+    { path: "/apps", component: Apps },
+    { path: "/apps/books", component: BooksPage },
+    { path: "/apps/books/catalogs", component: Catalogs },
+    { path: "/apps/books/:category", component: () => <Category back="/apps/books" /> },
+    { path: "/apps/:app", component: AppPage },
+    { path: "/apps/:app/:name", component: TextPage }
   ]
 })
 
@@ -47,6 +57,7 @@ const Shell: ParentComponent = (props) => {
         <TabBar
           tabs={[
             { title: "Books", href: LIBRARY, icon: BooksIcon },
+            { title: "Apps", href: "/apps", icon: AppsIcon, isNew: apps.hasUpdates() },
             { title: "Settings", href: "/settings", icon: SettingsIcon, isNew: update() !== undefined }
           ]}
           covered={location.query["read"] !== undefined}

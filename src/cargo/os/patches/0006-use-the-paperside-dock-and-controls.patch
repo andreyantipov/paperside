@@ -1,11 +1,10 @@
 --- a/src/activities/ActivityManager.cpp
 +++ b/src/activities/ActivityManager.cpp
-@@ -27,9 +27,12 @@
+@@ -27,9 +27,11 @@
  #include "library/LibraryListActivity.h"
  #include "network/CrossPointWebServerActivity.h"
  #include "network/UsbDriveActivity.h"
 +#include "paperside/home/ControlsActivity.h"
-+#include "paperside/home/DockActivity.h"
  #include "paperside/home/HomeActivity.h"
  #include "paperside/network/Link.h"
  #include "paperside/network/SyncActivity.h"
@@ -13,24 +12,22 @@
  #include "plugins/PluginCatalogActivity.h"
  #include "reader/ReaderActivity.h"
  #include "reader/RemoteTurnGate.h"
-@@ -174,7 +177,15 @@
+@@ -174,7 +176,13 @@
      }
  #endif
  
 -    if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
 +    // The same on every screen, also on those of CrossPoint.
 +    const auto meant = paperside::meaningOf(mappedInput, renderer, paperside::placeOf(currentActivity->name));
-+    if (meant == paperside::Meaning::Dock || meant == paperside::Meaning::Home) {
-+      if (currentActivity->handleHomeGesture()) return;
-+      if (meant == paperside::Meaning::Home) return goHome();
-+      const std::string under = currentActivity->name;
-+      return pushActivity(std::make_unique<paperside::DockActivity>(renderer, mappedInput, under));
++    if (meant == paperside::Meaning::Home) {
++      if (!currentActivity->handleHomeGesture()) goHome();
++      return;
 +    }
 +    if (meant == paperside::Meaning::Nothing && !currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
        if (currentActivity->handleHomeGesture()) {
          return;
        }
-@@ -198,7 +209,7 @@
+@@ -198,7 +206,7 @@
      if (mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
          (statusBarTap || mappedInput.wasLightPanelGesture())) {
        haptic_feedback::touchAction();

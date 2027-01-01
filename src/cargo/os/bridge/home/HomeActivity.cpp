@@ -5,13 +5,23 @@
 #include <utility>
 
 #include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
+#include "paperside/network/Link.h"
 
 // The other half of ../../src/device/desktop.rs.
 extern "C" {
-void* ps_desktop_new();
+void* ps_desktop_new(void* host);
 void ps_desktop_free(void* desktop);
 bool ps_desktop_input(const void* desktop, void* host, uint8_t kind, size_t value);
 void ps_desktop_draw(const void* desktop, void* host, const PsRect* area);
+
+void ps_open_app(const size_t app) {
+  // In the order of `open_app` there.
+  enum BuiltIn : uint8_t { BOOKS, SYNC, SETTINGS_APP };
+  if (app == SYNC) return activityManager.goToFileTransfer();
+  if (app == SETTINGS_APP) return activityManager.goToSettings();
+  activityManager.goToLibrary();
+}
 }
 
 namespace paperside {
@@ -22,7 +32,7 @@ HomeActivity::HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInpu
 
 void HomeActivity::onEnter() {
   Activity::onEnter();
-  desktop = ps_desktop_new();
+  desktop = ps_desktop_new(host());
   open();
 }
 
@@ -39,10 +49,12 @@ void HomeActivity::send(const Press press, const size_t value) {
 }
 
 void HomeActivity::loop() {
-  if (const auto value = tapped()) return send(Press::Tap, *value);
+  if (const auto value = tapped()) return send(wasHeld() ? Press::Hold : Press::Tap, *value);
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) return send(Press::Confirm);
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) return send(Press::Back);
   buttons.onNext([this] { send(Press::Next); });
   buttons.onPrevious([this] { send(Press::Previous); });
+  if (link.takeChange() != Link::Change::None) return send(Press::Changed);
   if (isStatusOld()) requestUpdate();
 }
 

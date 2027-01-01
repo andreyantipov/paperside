@@ -193,6 +193,7 @@ impl Library {
             Input::Tap(VIEW) => return self.change_view(reader),
             Input::Tap(NUMBER) => return self.go((page + 1) % pages, None, reader),
             Input::Tap(value) => Some(value - BOOK),
+            Input::Hold(_) | Input::Action(_) | Input::Changed => None,
             Input::Confirm => cursor,
             Input::Back if page > 0 => return self.go(0, None, reader),
             Input::Back => {
@@ -255,7 +256,8 @@ impl Library {
         let has_shelf = state.page == 0 && state.latest.is_some();
         // What a touch makes of it.
         let icon = if state.view == View::Covers { Icon::List } else { Icon::Covers };
-        let heading = Heading { title: "Library", page: state.page, pages: state.pages(), icon, value: VIEW };
+        let heading =
+            Heading { title: "Library", page: state.page, pages: state.pages(), icon: Some(icon), value: VIEW };
         let mut y = area.y;
         if !has_shelf {
             heading.draw(canvas, Rect { height: Heading::HEIGHT, ..area });

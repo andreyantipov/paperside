@@ -17,6 +17,7 @@ import { FromPicco } from "./FromPicco.tsx"
 
 export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   title: string
+  back: string
   empty: string
   entries: ReadonlyArray<A>
   row: (entry: A) => { title: string; note?: string }
@@ -27,7 +28,7 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   return (
     <Page
       title={props.title}
-      back="/settings"
+      back={props.back}
       action={
         <>
           <Connection />

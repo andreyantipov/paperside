@@ -4,6 +4,7 @@
 //! card and the settings, is behind [`Host`].
 
 mod api;
+mod apps;
 mod assets;
 mod documents;
 mod files;
@@ -17,6 +18,7 @@ use std::io;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+pub use apps::{FOLDER as APPS, Installed};
 pub use session::{Session, State};
 
 /// Browsers open spare connections and leave them silent, so requests wait here until they talk.
@@ -116,6 +118,14 @@ pub trait Host: BookFiles {
     fn receiving(&mut self, comes: bool);
     /// Checks the firmware in this file and starts it soon after the answer, or tells what is wrong with it.
     fn install(&mut self, firmware: &str) -> Result<(), String>;
+    /// The apps that did not come with the reader.
+    fn apps(&mut self) -> Vec<Installed>;
+    /// Checks the app in this file and puts it where the others are, or tells what is wrong with it.
+    fn install_app(&mut self, file: &str) -> Result<(), String>;
+    /// Another app is there, or one is gone.
+    fn apps_changed(&mut self);
+    /// A phone has written or removed this file of an app.
+    fn text_changed(&mut self, app: &str, name: &str);
     /// In percent.
     fn battery(&mut self) -> u8;
     /// The Wi-Fi network that the reader is in.

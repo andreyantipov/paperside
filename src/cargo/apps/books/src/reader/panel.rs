@@ -1,8 +1,11 @@
 //! What lies over the page: where in the book it is, the contents, and how the text looks.
 
 use super::{Book, Cover, Entry, Reader, Scene, Setting};
-use paperside_ui::canvas::{Canvas, Font, Rect, Style};
-use paperside_ui::input::{button::Button, stepper::Stepper};
+use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
+use paperside_ui::input::{
+    button::{Button, IconButton},
+    stepper::Stepper,
+};
 use paperside_ui::layout::{list::Row, notice::Notice};
 use paperside_ui::navigation::page::page;
 use paperside_ui::presentation::sheet::Sheet;
@@ -23,8 +26,9 @@ const CONTENTS: usize = 1;
 const TEXT: usize = 2;
 const BACK: usize = 3;
 const TURN: usize = 4;
+const HOME: usize = 5;
 /// Two for each setting: less and more.
-const CHANGE: usize = 5;
+const CHANGE: usize = 6;
 const ENTRY: usize = CHANGE + 2 * SETTINGS.len();
 
 const SETTINGS: [(Setting, &str); 3] =
@@ -60,6 +64,10 @@ pub fn press(reader: &mut Reader, value: usize, book: &mut dyn Book) -> bool {
             reader.go_back(book);
         }
         TURN => return reader.turn_panel(true, book),
+        HOME => {
+            book.go_home();
+            return false;
+        }
         CHANGE..ENTRY => {
             let Some((setting, _)) = SETTINGS.get((value - CHANGE) / 2) else { return false };
             // The pages of the chapter are made for the old value.
@@ -121,6 +129,9 @@ fn draw_controls(reader: &Reader, canvas: &mut dyn Canvas, screen: Rect, book: &
         Button { title: "Back to Where You Were", value: BACK }.draw(canvas, back);
     }
     let row = Rect { y: top + way_back, height: sizes::TOUCH, ..area };
+    let home = Rect { width: sizes::TOUCH, ..row };
+    IconButton { icon: Icon::Home, value: HOME }.draw(canvas, home);
+    let row = Rect { x: home.right() + spacing::S, width: row.right() - home.right() - spacing::S, ..row };
     for (place, (title, value)) in row.columns(2, spacing::S).zip([("Contents", CONTENTS), ("Text", TEXT)]) {
         Button { title, value }.draw(canvas, place);
     }

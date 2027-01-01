@@ -114,7 +114,7 @@ pub unsafe extern "C" fn ps_books_free(books: *mut Library) {
 /// `books` comes from [`ps_books_new`] and is not freed yet.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_books_input(books: *const Library, host: *mut c_void, kind: u8, value: usize) -> bool {
-    unsafe { &*books }.input(input(kind, value), &mut Device(host))
+    input(kind, value).is_some_and(|input| unsafe { &*books }.input(input, &mut Device(host)))
 }
 
 /// # Safety

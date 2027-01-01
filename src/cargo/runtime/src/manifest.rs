@@ -1,0 +1,113 @@
+//! What an app says of itself. It is in the file of the app, in a section of its own, so that one file is all there is
+//! to an app, and nothing of it has to run to show it on the desktop.
+
+use paperside_ui::app::{App, Badge};
+use paperside_ui::canvas::{Image, Picture};
+use serde_json::Value;
+
+const SECTION: &str = "paperside";
+const MAGIC: &[u8] = b"\0asm\x01\0\0\0";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Manifest {
+    /// Names its file and its folder: small letters, digits and hyphens.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub icon: Picture,
+    /// What it offers in its menu, at most three.
+    pub actions: Vec<String>,
+    /// Its files are texts that are written on a phone as well.
+    pub has_texts: bool,
+}
+
+impl Manifest {
+    /// Of an app, or nothing if this is none.
+    pub fn of(wasm: &[u8]) -> Option<Self> {
+        Self::parse(section(wasm)?)
+    }
+
+    /// How it stands on the desktop.
+    pub fn app(&self) -> App {
+        App {
+            id: self.id.clone().into(),
+            name: self.name.clone().into(),
+            icon: Image::Picture(self.icon),
+            actions: self.actions.clone(),
+            badge: Badge::None,
+        }
+    }
+
+    fn parse(json: &[u8]) -> Option<Self> {
+        let json: Value = serde_json::from_slice(json).ok()?;
+        let word = |value: &Value, most: usize| {
+            let text = value.as_str()?.trim();
+            (!text.is_empty() && text.chars().count() <= most && !text.contains(char::is_control)).then(|| text.into())
+        };
+        let text = |name: &str, most: usize| word(&json[name], most);
+        let actions = match &json["actions"] {
+            Value::Null => Vec::new(),
+            actions => actions.as_array()?.iter().map(|action| word(action, 12)).collect::<Option<Vec<_>>>()?,
+        };
+        let has_texts = match &json["texts"] {
+            Value::Null => false,
+            texts => texts.as_bool()?,
+        };
+        let manifest = Self {
+            id: text("id", 32)?,
+            name: text("name", 12)?,
+            version: text("version", 16)?,
+            icon: picture(&json["icon"])?,
+            actions,
+            has_texts,
+        };
+        (is_id(&manifest.id) && manifest.actions.len() <= 3).then_some(manifest)
+    }
+}
+
+pub fn is_id(id: &str) -> bool {
+    let fits = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
+    (1..=32).contains(&id.len()) && id.bytes().all(fits)
+}
+
+/// Rows of text, in which `#` is black.
+fn picture(rows: &Value) -> Option<Picture> {
+    let rows = rows.as_array().filter(|rows| rows.len() == 32)?;
+    let mut picture = [0; 32];
+    for (bits, row) in picture.iter_mut().zip(rows) {
+        let row = row.as_str().filter(|row| row.len() == 32)?;
+        *bits = row.bytes().fold(0, |bits, letter| bits << 1 | u32::from(letter == b'#'));
+    }
+    Some(picture)
+}
+
+/// The bytes of our section. Each one is its kind, its length and its content; ours begins with its name.
+fn section(wasm: &[u8]) -> Option<&[u8]> {
+    let mut rest = wasm.strip_prefix(MAGIC)?;
+    while let Some((kind, after)) = rest.split_first() {
+        let (length, after) = number(after)?;
+        let (content, next) = after.split_at_checked(length)?;
+        if *kind == 0 {
+            let (length, after) = number(content)?;
+            let (name, json) = after.split_at_checked(length)?;
+            if name == SECTION.as_bytes() {
+                return Some(json);
+            }
+        }
+        rest = next;
+    }
+    None
+}
+
+/// Seven bits in each byte, the lowest first.
+fn number(bytes: &[u8]) -> Option<(usize, &[u8])> {
+    let mut value = 0;
+    for at in 0..5 {
+        let byte = *bytes.get(at)?;
+        value |= u64::from(byte & 0x7f) << (7 * at);
+        if byte & 0x80 == 0 {
+            return Some((usize::try_from(value).ok()?, &bytes[at + 1..]));
+        }
+    }
+    None
+}

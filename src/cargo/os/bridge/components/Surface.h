@@ -18,6 +18,8 @@ class Surface : protected UiAppHost {
  public:
   // For the functions that Rust calls. `shown` is set only while it draws.
   UiScreen* shown = nullptr;
+  // Whether a long touch means something on this screen. Elsewhere it is a touch like any other.
+  std::atomic<bool> canHold{false};
   // Draws the image of a cover. `slot` is its place on the screen.
   virtual bool cover(size_t slot, const std::string& path, const freeink::ui::Rect& area) { return false; }
   GfxRenderer& target() { return gfx; }
@@ -36,6 +38,8 @@ class Surface : protected UiAppHost {
   void openSurface();
   // The value of what was tapped in this pass.
   std::optional<size_t> tapped(const MappedInputManager& input);
+  // Whether that was a long touch.
+  bool wasHeld() const { return isHeld; }
   // Fills the screen, which is not shown yet. Only what is drawn covers what was there if this lies `over` it.
   void paint(bool over = false);
   // Whether something else would stand beside the battery now.
@@ -44,6 +48,7 @@ class Surface : protected UiAppHost {
  private:
   GfxRenderer& gfx;
   std::optional<size_t> touched;
+  bool isHeld = false;
   std::atomic<uint8_t> shownSigns{0};
 };
 

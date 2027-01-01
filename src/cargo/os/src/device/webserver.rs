@@ -2,10 +2,13 @@ use std::ffi::c_void;
 use std::net::{Ipv4Addr, TcpStream};
 use std::slice;
 
-use paperside_webserver::{Catalog, Entry, Hold, Host, Network, NewValue, Server, Session, Setting, Value};
+use paperside_runtime::manifest::Manifest;
+use paperside_webserver::{
+    APPS, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Server, Session, Setting, Value,
+};
 
 use super::encryption::Encrypted;
-use super::{Out, Text, collect, string, text};
+use super::{Out, Text, apps, collect, files, string, text};
 
 type Each =
     extern "C" fn(context: *mut c_void, name: *const u8, length: usize, size: u64, folder: bool, hidden: bool) -> bool;
@@ -52,6 +55,8 @@ unsafe extern "C" {
     fn ps_network(out: Out, context: *mut c_void);
     fn ps_receiving(comes: bool);
     fn ps_install(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
+    fn ps_apps_changed();
+    fn ps_texts_changed();
     fn ps_reading(out: Out, context: *mut c_void);
     fn ps_settings(each: EachSetting, context: *mut c_void);
     fn ps_set_setting(handle: *const c_void, number: i32, text: *const u8, length: usize);
@@ -192,6 +197,24 @@ impl Host for Device {
         let (path, length) = (firmware.as_ptr(), firmware.len());
         let (installed, problem) = text(|out, context| unsafe { ps_install(path, length, out, context) });
         if installed { Ok(()) } else { Err(problem) }
+    }
+    fn apps(&mut self) -> Vec<Installed> {
+        let installed =
+            |Manifest { id, name, version, icon, has_texts, .. }| Installed { id, name, version, icon, has_texts };
+        apps::manifests().into_iter().map(installed).collect()
+    }
+    fn install_app(&mut self, file: &str) -> Result<(), String> {
+        let id = apps::id_of(file).ok_or("This is no app for Picco")?;
+        let done = self.replace_file(file, &format!("{APPS}/{id}.wasm"));
+        if done { Ok(()) } else { Err("The app could not be saved".into()) }
+    }
+    fn apps_changed(&mut self) {
+        apps::forget();
+        unsafe { ps_apps_changed() }
+    }
+    fn text_changed(&mut self, app: &str, name: &str) {
+        apps::note_new(app, name);
+        unsafe { ps_texts_changed() }
     }
     fn reading(&mut self) -> String {
         let write = |out, context| {

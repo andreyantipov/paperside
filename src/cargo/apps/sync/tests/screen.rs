@@ -1,3 +1,4 @@
+use paperside_ui::app::Input;
 use paperside_ui::testing::{Page, SCREEN};
 use sync_app::screen::{Device, Link, Network, Screen};
 
@@ -25,38 +26,67 @@ fn draw(screen: &Screen) -> Page {
     page
 }
 
-/// Touches the button with this title.
-fn touch(screen: &Screen, title: &str, device: &mut Fake) -> bool {
-    let page = draw(screen);
-    let at = page.texts.iter().position(|text| text == title).expect("it is there");
-    screen.touch(page.touch[at].1, device)
+/// The codes that are shown.
+fn codes(screen: &Screen) -> Vec<String> {
+    draw(screen).codes
 }
 
+/// Touches the switch, which is all there is to touch.
+fn turn(screen: &Screen, device: &mut Fake) -> bool {
+    let touch = draw(screen).touch;
+    assert_eq!(touch.len(), 1);
+    screen.input(Input::Tap(touch[0].1), device)
+}
+
+fn network() -> Network {
+    Network { name: "Paperside; 1".into(), password: "secret".into() }
+}
+
+const JOIN: &str = r"WIFI:T:WPA;S:Paperside\; 1;P:secret;;";
+const OPEN: &str = "http://paperside.local";
+
 #[test]
-fn it_goes_from_off_to_the_codes_to_a_phone() {
+fn each_step_is_over_once_the_phone_has_done_it() {
     let mut device = Fake { link: Link::Off, closed: false };
     let screen = Screen::new(&mut device);
     assert!(draw(&screen).texts.contains(&"Sync is off".into()));
-    assert!(touch(&screen, "Turn On", &mut device));
-    assert!(draw(&screen).codes.is_empty());
+    assert!(turn(&screen, &mut device));
+    assert!(codes(&screen).is_empty());
 
-    device.link = Link::Ready(Network { name: "Paperside; 1".into(), password: "secret".into() });
+    device.link = Link::Alone(network());
     assert!(screen.update(&mut device));
     assert!(!screen.update(&mut device));
-    assert_eq!(draw(&screen).codes, [r"WIFI:T:WPA;S:Paperside\; 1;P:secret;;", "http://paperside.local"]);
-
+    assert_eq!(codes(&screen), [JOIN]);
+    device.link = Link::Joined(network());
+    assert!(screen.update(&mut device));
+    assert_eq!(codes(&screen), [OPEN]);
     device.link = Link::Connected;
     assert!(screen.update(&mut device));
+    assert!(codes(&screen).is_empty());
     assert!(draw(&screen).texts.contains(&"Connected".into()));
-    assert!(touch(&screen, "Turn Off", &mut device));
+
+    assert!(turn(&screen, &mut device));
     assert!(draw(&screen).texts.contains(&"Sync is off".into()));
-    assert!(!touch(&screen, "Done", &mut device));
+    assert!(!screen.input(Input::Back, &mut device));
     assert!(device.closed);
+}
+
+#[test]
+fn a_swipe_shows_the_other_step() {
+    let mut device = Fake { link: Link::Joined(network()), closed: false };
+    let screen = Screen::new(&mut device);
+    let mut swipe = |forward| screen.input(Input::Turn { forward }, &mut device);
+    assert!(!swipe(true));
+    assert!(swipe(false));
+    assert_eq!(codes(&screen), [JOIN], "for another phone");
+    assert!(!swipe(false));
+    assert!(swipe(true));
+    assert_eq!(codes(&screen), [OPEN]);
 }
 
 #[test]
 fn a_long_name_of_a_network_fits() {
     let long = "The longest name that one may have".to_owned();
-    let link = Link::Ready(Network { name: long.clone(), password: long });
+    let link = Link::Alone(Network { name: long.clone(), password: long });
     draw(&Screen::new(&mut Fake { link, closed: false }));
 }

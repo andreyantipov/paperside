@@ -7,6 +7,7 @@ import { Effect, FileSystem, Layer, Schema } from "effect"
 import { HttpRouter, HttpStaticServer } from "effect/http"
 import type { Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
+import { GITHUB, registryOf } from "./apps.ts"
 import { browser, buildServer, epub, runServer } from "./browser.ts"
 import { cache, root, run } from "./project.ts"
 
@@ -295,6 +296,9 @@ const makeCard = Effect.gen(function* () {
     `${card}/Fiction/Read.epub`,
     epub([long, ...Array.from({ length: 40 }, (_, at) => `Chapter ${at + 1}`)])
   )
+  yield* files.makeDirectory(`${card}/.paperside/apps/notes`, { recursive: true })
+  yield* files.writeFileString(`${card}/.paperside/apps/notes.wasm`, "notes Notes 0.0.1")
+  yield* files.writeFileString(`${card}/.paperside/apps/notes/long.txt`, `${long}\n\n- [ ] ${"Word".repeat(30)}\n`)
   return { card, long }
 })
 
@@ -345,8 +349,13 @@ export const testGrid = Effect.gen(function* () {
     ["Status", `${app}/#/settings/status`],
     ["Software Update", `${app}/#/settings/update`],
     ["Wi-Fi", `${app}/#/settings/wifi`],
-    ["Book Catalogs", `${app}/#/settings/catalogs`],
-    ["Reader settings", `${app}/#/settings/reader/Reader`],
+    ["Apps", `${app}/#/apps`],
+    ["App Books", `${app}/#/apps/books`],
+    ["Book Catalogs", `${app}/#/apps/books/catalogs`],
+    ["Reader settings", `${app}/#/apps/books/Reader`],
+    ["App with texts", `${app}/#/apps/notes`],
+    ["Text", `${app}/#/apps/notes/long.txt`],
+    ["Missing app", `${app}/#/apps/gone`],
     ["Display settings", `${app}/#/settings/reader/Display`],
     ["Frontlight", `${app}/#/settings/reader/Frontlight`]
   ]
@@ -355,7 +364,17 @@ export const testGrid = Effect.gen(function* () {
   const opened = yield* browser
   const openPage = (width: number) =>
     Effect.acquireRelease(
-      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 }, hasTouch: true })),
+      Effect.tryPromise(async () => {
+        const view = await opened.newPage({ viewport: { width, height: 874 }, hasTouch: true })
+        // The same on every computer, whatever there is for Picco today.
+        const body = registryOf("0.1.0").list
+        await view.route(GITHUB, (route) =>
+          route.request().url().endsWith("/registry.json")
+            ? route.fulfill({ body, headers: { "access-control-allow-origin": "*" } })
+            : route.abort()
+        )
+        return view
+      }),
       (view) => Effect.promise(() => view.close())
     )
   const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
