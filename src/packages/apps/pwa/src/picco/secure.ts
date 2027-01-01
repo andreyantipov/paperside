@@ -20,17 +20,14 @@ export const nameOfAuthority = async () => {
   return /Paperside [0-9A-F]{4}/.exec(text)?.[0]
 }
 
-/** Only Safari can add an app to the Home Screen, and this is how another app opens an address in it. */
-export const installInSafari = async () => {
+/** Nothing if the iPhone does not trust the certificate. */
+export const trustedAddress = async () => {
   const { secure } = await run(picco.status)
-  const address = secure !== null && (await isTrusted(secure)) ? secure : location.origin
-  location.assign(`x-safari-${address}/#/install`)
+  return secure !== null && (await isTrusted(secure)) ? secure : undefined
 }
 
-/** Goes on with HTTPS. Returns `false` if the iPhone does not trust the certificate. */
-export const goOnSecurely = async () => {
-  const { secure } = await run(picco.status)
-  if (secure === null || !(await isTrusted(secure))) return false
-  location.replace(`${secure}/`)
-  return true
-}
+/**
+ * Only Safari can add an app to the Home Screen, and this is how another app opens an address in it. iOS knows this for
+ * HTTPS only: `x-safari-http:` is an error. The certificate needs no Safari, an app on the Home Screen gets it as well.
+ */
+export const installInSafari = (address: string) => location.assign(`x-safari-${address}/#/install`)

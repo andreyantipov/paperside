@@ -3,7 +3,8 @@ import { useNavigate } from "@solidjs/router"
 import { createSignal, onSettled, Show } from "solid-js"
 import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
 import { near } from "@pwa/picco/presence.ts"
-import { getCertificate, goOnSecurely, isSecure, nameOfAuthority } from "@pwa/picco/secure.ts"
+import { getCertificate, installInSafari, isSecure, nameOfAuthority, trustedAddress } from "@pwa/picco/secure.ts"
+import { isOnHomeScreen } from "./safari.ts"
 import { Step } from "@pwa/Step.tsx"
 
 /**
@@ -19,7 +20,7 @@ export const Install = () => (
 function Certificate() {
   const navigate = useNavigate()
   return (
-    <Page title="Install Paperside" action={<Connection />}>
+    <Page title="Install Paperside" back={isOnHomeScreen() ? "/settings/status" : undefined} action={<Connection />}>
       <Group
         title="Step 1 of 3: Certificate"
         note="With it, nobody else in your Wi-Fi can read what you send to Picco. Your Picco has made it, and it is good for this reader only."
@@ -27,7 +28,7 @@ function Certificate() {
         <Step
           number={1}
           title="Download the certificate"
-          note="Tap Allow when Safari asks."
+          note="Tap Allow when the iPhone asks."
           onPress={() => (near() ? getCertificate() : askToConnect())}
         />
         <Step number={2} title="Install the profile" note="Open Settings and tap Profile Downloaded at the top." />
@@ -47,14 +48,21 @@ export function Trust() {
   const [refused, setRefused] = createSignal(false)
   const look = async () => {
     setAuthority((await nameOfAuthority()) ?? "Paperside")
-    return goOnSecurely()
+    const address = await trustedAddress()
+    // An icon keeps the address it was made with, so this app stays what it is, and Safari adds another.
+    if (address && !isOnHomeScreen()) location.replace(`${address}/`)
+    return address
   }
   const goOn = async () => {
     setBusy(true)
-    const isThere = await look().catch(() => undefined)
+    await look().then(
+      (address) => {
+        setRefused(address === undefined)
+        if (address && isOnHomeScreen()) installInSafari(address)
+      },
+      () => askToConnect()
+    )
     setBusy(false)
-    setRefused(isThere === false)
-    if (isThere === undefined) askToConnect()
   }
   onSettled(() => {
     const lookAgain = () => void (!document.hidden && look().catch(() => {}))
@@ -64,7 +72,12 @@ export function Trust() {
   })
   return (
     <Page title="Install Paperside" back="/install" action={<Connection />}>
-      <Group title="Step 2 of 3: Trust" note="Then Paperside goes on with HTTPS by itself.">
+      <Group
+        title="Step 2 of 3: Trust"
+        note={
+          isOnHomeScreen() ? "Then tap Continue, and Safari opens." : "Then Paperside goes on with HTTPS by itself."
+        }
+      >
         <Step number={1} title="Open Settings, General, About" />
         <Step number={2} title="Tap Certificate Trust Settings" note="It is at the very bottom." />
         <Step
