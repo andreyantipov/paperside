@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use encryption::Encryption;
 use paperside_webserver::{
-    APPS, BookFiles, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Session, Setting, Value,
+    APPS, BookFiles, Catalog, Entry, Hold, Host, Installed, Network, NewValue, OwnNetwork, Session, Setting, Value,
 };
 
 pub struct Folder {
@@ -22,6 +22,7 @@ pub struct Folder {
     held: bool,
     pub secure_address: Option<String>,
     encryption: Encryption,
+    pub own_network: Option<OwnNetwork>,
     pub settings: Vec<Setting>,
     pub networks: Vec<Network>,
     pub catalogs: Vec<Catalog>,
@@ -52,6 +53,7 @@ impl Folder {
             held: false,
             secure_address: None,
             encryption: Encryption::new(),
+            own_network: None,
             settings: vec![
                 setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
                 setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
@@ -117,6 +119,9 @@ impl Host for Folder {
     fn certificate(&mut self) -> Option<Vec<u8>> {
         Some(self.encryption.certificate.clone())
     }
+    fn own_network(&mut self, _: Ipv4Addr) -> Option<OwnNetwork> {
+        self.own_network.clone()
+    }
     fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
         self.encryption.open(stream)
     }
@@ -157,6 +162,9 @@ impl Host for Folder {
     fn apps_changed(&mut self) {}
     fn text_changed(&mut self, app: &str, name: &str) {
         self.texts.push(format!("{app}/{name}"));
+    }
+    fn set_clock(&mut self, seconds: i64, offset: i32, later: i32) {
+        fs::write(self.root.join("clock"), format!("{seconds} {offset} {later}")).unwrap();
     }
     fn battery(&mut self) -> u8 {
         82

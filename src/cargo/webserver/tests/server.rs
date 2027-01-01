@@ -11,7 +11,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::{env, fs, process};
 
-use paperside_webserver::{Server, Value};
+use paperside_webserver::{OwnNetwork, Server, Value};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use support::{Folder, encryption};
 
@@ -169,6 +169,17 @@ fn shares_the_place_in_a_book_with_the_reader() {
     }
     assert_eq!(reader.ask("GET", "/api/place?path=/b.epub", b"").0, 404);
     assert_eq!(reader.ask("GET", "/api/place?path=/a.txt", b"").0, 400);
+}
+
+#[test]
+fn a_phone_sets_the_clock() {
+    let reader = Reader::start();
+    let time = br#"{"now":1798761600,"offset":60,"later":120}"#;
+    assert_eq!(reader.ask("POST", "/api/clock", time).0, 200);
+    assert_eq!(fs::read_to_string(reader.root.join("clock")).unwrap(), "1798761600 60 120");
+    for wrong in [&br#"{"now":1}"#[..], br#"{"now":1,"offset":60,"later":9999}"#, b"[]", b"?"] {
+        assert_eq!(reader.ask("POST", "/api/clock", wrong).0, 400);
+    }
 }
 
 #[test]
@@ -492,7 +503,10 @@ fn an_upload_goes_on_where_it_was_cut() {
 
     let from = |from: usize| format!("/api/file?path=/a.epub&id=7f&from={from}");
     assert_eq!(reader.ask("PUT", &from(there + 1), &book[there + 1..]).0, 416);
-    assert_eq!(reader.ask("PUT", &from(there), &book[there..]).0, 200);
+    // Safari sends nothing of a file that it has lost, and calls that a success.
+    let whole = format!("{}&size={}", from(there), book.len());
+    assert_eq!(reader.ask("PUT", &whole, b"").0, 416);
+    assert_eq!(reader.ask("PUT", &whole, &book[there..]).0, 200);
     assert_eq!(fs::read(reader.root.join("a.epub")).unwrap(), book);
     assert_eq!(size("7f"), r#"{"size":0}"#);
 
@@ -591,6 +605,27 @@ fn answers_with_https_to_a_phone_that_trusts_its_certificate() {
 
     let (_, status) = reader.ask("GET", "/api/status", b"");
     assert!(status.contains(&format!(r#""secure":"{own}""#)), "{status}");
+}
+
+#[test]
+fn only_a_phone_in_the_network_of_picco_gets_its_password() {
+    let reader = Reader::start();
+    let (status, reply) = reader.ask("GET", "/paperside.mobileconfig", b"");
+    assert_eq!(status, 200);
+    assert!(reply.contains("Content-Type: application/x-apple-aspen-config\r\n"), "{reply}");
+    assert!(reply.contains("com.apple.security.root") && !reply.contains("com.apple.wifi.managed"), "{reply}");
+    assert!(reader.ask("GET", "/api/status", b"").1.contains(r#""direct":false"#));
+
+    let network = OwnNetwork { name: "Picco & <I>".into(), password: "a&b<c>d".into() };
+    reader.host.lock().unwrap().own_network = Some(network);
+    let (_, with_network) = reader.ask("GET", "/paperside.mobileconfig", b"");
+    assert!(with_network.contains("<key>SSID_STR</key><string>Picco &amp; &lt;I&gt;</string>"), "{with_network}");
+    assert!(with_network.contains("<key>Password</key><string>a&amp;b&lt;c&gt;d</string>"), "{with_network}");
+    assert!(reader.ask("GET", "/api/status", b"").1.contains(r#""direct":true"#));
+    // It takes the place of the one before.
+    let id = |reply: &str| reply.rsplit("<key>PayloadUUID</key>").next().map(|rest| rest[..44].to_owned());
+    let first = |reply: &str| id(reply.split("<array>").next().unwrap());
+    assert_eq!(first(&reply), first(&with_network));
 }
 
 #[test]
@@ -720,14 +755,14 @@ fn shares_the_texts_of_an_app_and_loses_none() {
     fs::write(apps.join("clock.wasm"), "clock Clock 0.1.0").unwrap();
     let text = "/api/text?app=notes&name=Liste%20%C3%A9.txt";
     let list = || body(reader.ask("GET", "/api/texts?app=notes", b""));
-    assert_eq!(list(), "[]");
+    assert_eq!(list(), r#"{"gone":[],"texts":[]}"#);
 
     let tag = |reply: (u16, String)| {
         assert_eq!(reply.0, 200, "{}", reply.1);
         reply.1.split("\"tag\":\"").nth(1).unwrap()[..16].to_owned()
     };
     let first = tag(reader.ask("PUT", text, "Milk".as_bytes()));
-    assert_eq!(list(), format!(r#"[{{"name":"Liste é.txt","tag":"{first}"}}]"#));
+    assert_eq!(list(), format!(r#"{{"gone":[],"texts":[{{"name":"Liste é.txt","tag":"{first}"}}]}}"#));
     assert_eq!(body(reader.ask("GET", text, b"")), "Milk");
 
     // Who does not know the text that is there cannot write over it, or delete it.
@@ -741,7 +776,10 @@ fn shares_the_texts_of_an_app_and_loses_none() {
     assert_eq!(body(reader.ask("GET", text, b"")), "");
     assert_eq!(reader.ask("DELETE", &format!("{text}&tag={third}"), b"").0, 200);
     assert_eq!(reader.ask("DELETE", text, b"").0, 200, "it is already gone");
+    assert_eq!(list(), r#"{"gone":["Liste é.txt"],"texts":[]}"#);
     assert_eq!(reader.host.lock().unwrap().texts, ["notes/Liste é.txt"; 3]);
+    tag(reader.ask("PUT", text, b"Back"));
+    assert!(list().starts_with(r#"{"gone":[],"#), "{}", list());
 
     for name in ["..%2Fnotes.txt", ".new", ".a.txt", "a.wasm", "a%5Cb.txt", "", "a%0A.txt"] {
         assert_eq!(reader.ask("PUT", &format!("/api/text?app=notes&name={name}"), b"A").0, 400, "{name}");

@@ -12,6 +12,16 @@ use crate::http::{Connection, Request};
 /// Each app is `<id>.wasm` here, with its own files in `<id>`.
 pub const FOLDER: &str = "/.paperside/apps";
 const MOST: u64 = 256 * 1024;
+/// In the folder of an app, the names of its texts that were deleted, one in a line. Without it nobody could tell a text
+/// that is gone from one that a new card never had.
+pub const GONE: &str = ".gone";
+
+/// The same list after this text was written, or deleted.
+pub fn gone(list: &[u8], name: &str, is_gone: bool) -> Vec<u8> {
+    let list = String::from_utf8_lossy(list);
+    let names = list.lines().filter(|other| *other != name).chain(is_gone.then_some(name));
+    names.fold(String::new(), |list, name| list + name + "\n").into_bytes()
+}
 
 /// What an app says of itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +147,10 @@ fn texts(request: &Request, host: &mut dyn Host) -> Result<Value, Failure> {
             let tag = tag(&read(&format!("{folder}/{name}"), host)?);
             Some(json!({ "name": name, "tag": tag }))
         });
-        Ok(tags.collect())
+        let tags: Value = tags.collect();
+        let gone = read(&format!("{folder}/{GONE}"), host).unwrap_or_default();
+        let gone: Value = String::from_utf8_lossy(&gone).lines().collect();
+        Ok(json!({ "texts": tags, "gone": gone }))
     })
 }
 
@@ -155,6 +168,26 @@ fn check_tag(request: &Request, path: &str, host: &mut dyn Host) -> Result<(), F
     if request.query("tag").unwrap_or_default() == there { Ok(()) } else { fail(CONFLICT, "Picco has another text") }
 }
 
+/// All of it, or nothing.
+fn write(path: &str, bytes: &[u8], host: &mut dyn Host) -> bool {
+    let part = format!("{path}.part");
+    // `close` always follows, so that no file stays open.
+    let written = host.create(&part, true) && {
+        let written = host.write(bytes);
+        host.close() && written
+    };
+    written && host.replace_file(&part, path)
+}
+
+fn note_gone(folder: &str, name: &str, is_gone: bool, host: &mut dyn Host) {
+    let path = format!("{folder}/{GONE}");
+    let before = read(&path, host).unwrap_or_default();
+    let after = gone(&before, name, is_gone);
+    if after != before {
+        write(&path, &after, host);
+    }
+}
+
 fn write_text(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<Value, Failure> {
     let name = name(request)?;
     let text = receive_body(request, MOST, connection, host)?;
@@ -165,16 +198,11 @@ fn write_text(request: &Request, connection: &mut Connection, host: &mut dyn Hos
         let (folder, id) = folder(request, host)?;
         let path = format!("{folder}/{name}");
         check_tag(request, &path, host)?;
-        let part = format!("{path}.part");
         let has_folder = host.find(&folder).is_some() || host.create_folder(&folder);
-        // `close` always follows, so that no file stays open.
-        let written = has_folder && host.create(&part, true) && {
-            let written = host.write(&text);
-            host.close() && written
-        };
-        if !written || !host.replace_file(&part, &path) {
+        if !has_folder || !write(&path, &text, host) {
             return fail(FAILED, "The text could not be saved");
         }
+        note_gone(&folder, name, false, host);
         host.text_changed(&id, name);
         Ok(json!({ "tag": tag(&text) }))
     })
@@ -192,6 +220,7 @@ fn remove_text(request: &Request, host: &mut dyn Host) -> Result<Value, Failure>
         if !host.remove_file(&path) {
             return fail(FAILED, "The text could not be deleted");
         }
+        note_gone(&folder, name, true, host);
         host.text_changed(&id, name);
         Ok(json!({}))
     })
