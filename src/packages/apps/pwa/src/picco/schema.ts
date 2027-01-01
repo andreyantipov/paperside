@@ -39,6 +39,20 @@ export type Library = typeof Library.Type
 /** What Picco has of an upload that was cut. */
 export const Part = Schema.Struct({ size: Schema.Number })
 
+/** An app that did not come with Picco, as the server lists it. */
+export const Installed = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  icon: Schema.Array(Schema.String),
+  /** Its texts are the same here and there. */
+  texts: Schema.Boolean
+})
+export type Installed = typeof Installed.Type
+
+/** The name of a text, and what tells it from another one under this name. */
+export const Tag = Schema.Struct({ name: Schema.String, tag: Schema.String })
+
 const common = {
   key: Schema.String,
   name: Schema.String,

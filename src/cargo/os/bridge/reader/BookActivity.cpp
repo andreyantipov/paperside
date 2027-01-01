@@ -343,7 +343,7 @@ void BookActivity::loop() {
   rememberBookOnceRendered();
   clearEndOfBookOptionsIfNeeded();
   handleEndOfBookReached();
-  // The screen was turned in the control center.
+  // The screen was turned in the settings of the app.
   if (orientation != SETTINGS.orientation) {
     RenderLock lock;
     orientation = SETTINGS.orientation;

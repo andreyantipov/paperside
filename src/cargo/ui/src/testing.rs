@@ -1,6 +1,6 @@
 //! A screen that remembers what was drawn and finds what is wrong with its grid.
 
-use crate::canvas::{Align, Canvas, Icon, Rect, Style};
+use crate::canvas::{Align, Canvas, Icon, Picture, Rect, Style};
 use crate::navigation::page::page;
 use crate::tokens::{sizes, spacing};
 
@@ -20,6 +20,9 @@ pub struct Page {
     lines: Vec<Rect>,
     /// Smaller than a finger, as an icon is: their edges say nothing about the grid.
     signs: Vec<Rect>,
+    /// What was wrong with what something else lies over by now, and how much of it could be touched.
+    below: Vec<String>,
+    touch_below: usize,
     /// If it is not `SCREEN`.
     screen: Option<Rect>,
 }
@@ -30,11 +33,11 @@ impl Canvas for Page {
         if style.align == Align::Center { self.centered.push(area) } else { self.words.push(area) }
     }
     fn text_height(&mut self, text: &str, style: Style, width: i16) -> i16 {
-        let lines = (text.chars().count() as i16 * 12 + width - 1) / width;
-        24 * lines.clamp(1, style.lines.into())
+        let lines = (text.chars().count() * 12).div_ceil(width as usize);
+        24 * lines.clamp(1, style.lines.into()) as i16
     }
     fn text_width(&mut self, text: &str, _: Style) -> i16 {
-        text.chars().count() as i16 * 10
+        (text.chars().count() * 10).try_into().unwrap_or(i16::MAX)
     }
     fn pattern(&mut self, area: Rect) {
         self.sheets.push(area);
@@ -46,13 +49,25 @@ impl Canvas for Page {
         self.shape(area);
     }
     fn clear(&mut self, area: Rect, _: u8) {
+        self.cover_with(area);
         self.sheets.push(area);
     }
+    fn lift(&mut self) {
+        self.below = self.problems();
+        self.touch_below = self.touch.len();
+        for shapes in [&mut self.words, &mut self.centered, &mut self.lines, &mut self.signs] {
+            shapes.clear();
+        }
+    }
     fn raise(&mut self, area: Rect, _: u8) {
+        self.cover_with(area);
         self.shape(area);
     }
     fn icon(&mut self, _: Icon, x: i16, y: i16, _: bool) {
         self.centered.push(Rect::new(x, y, Icon::SIZE, Icon::SIZE));
+    }
+    fn picture(&mut self, _: &Picture, x: i16, y: i16, white: bool) {
+        self.icon(Icon::Books, x, y, white);
     }
     fn cover(&mut self, _: usize, path: &str, area: Rect) -> bool {
         self.covers.push(path.into());
@@ -66,6 +81,9 @@ impl Canvas for Page {
     fn touchable(&mut self, area: Rect, value: usize) {
         self.touch.push((area, value));
     }
+    fn holdable(&mut self, area: Rect, value: usize) {
+        self.touchable(area, value);
+    }
     fn slidable(&mut self, area: Rect, value: usize) {
         self.touchable(area, value);
     }
@@ -75,6 +93,12 @@ impl Page {
     /// For a screen that is turned, for example.
     pub fn on(screen: Rect) -> Self {
         Self { screen: Some(screen), ..Self::default() }
+    }
+
+    fn cover_with(&mut self, area: Rect) {
+        if self.words.iter().chain(&self.centered).any(|below| overlap(*below, area)) {
+            self.lift();
+        }
     }
 
     fn shape(&mut self, area: Rect) {
@@ -87,8 +111,8 @@ impl Page {
     }
 
     pub fn problems(&self) -> Vec<String> {
-        let mut problems = Vec::new();
-        let touch: Vec<Rect> = self.touch.iter().map(|(area, _)| *area).collect();
+        let mut problems = self.below.clone();
+        let touch: Vec<Rect> = self.touch[self.touch_below..].iter().map(|(area, _)| *area).collect();
         let words: Vec<Rect> = self.words.iter().chain(&self.centered).copied().collect();
 
         // The line around what the buttons are on is outside of it.
@@ -109,7 +133,7 @@ impl Page {
         }
         for (what, areas) in [("buttons", &touch), ("texts", &words)] {
             for (one, other) in pairs(areas) {
-                if one.x < other.right() && other.x < one.right() && one.y < other.bottom() && other.y < one.bottom() {
+                if overlap(one, other) {
                     problems.push(format!("{what} on top of each other: {one:?} {other:?}"));
                 }
             }
@@ -132,6 +156,10 @@ impl Page {
         }
         problems
     }
+}
+
+const fn overlap(one: Rect, other: Rect) -> bool {
+    one.x < other.right() && other.x < one.right() && one.y < other.bottom() && other.y < one.bottom()
 }
 
 fn pairs(areas: &[Rect]) -> impl Iterator<Item = (Rect, Rect)> {

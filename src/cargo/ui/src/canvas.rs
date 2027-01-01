@@ -49,16 +49,25 @@ pub enum Icon {
     Settings = 0,
     Night = 1,
     Sync = 2,
-    Rotate = 3,
-    Touch = 4,
-    Bluetooth = 5,
-    Books = 6,
-    List = 7,
-    Covers = 8,
+    Bluetooth = 3,
+    Books = 4,
+    List = 5,
+    Covers = 6,
+    Home = 7,
 }
 
 impl Icon {
     pub const SIZE: i16 = 32;
+}
+
+/// As large as an icon: 32 rows of 32 from the top left, and black where a bit is set.
+pub type Picture = [u32; Icon::SIZE as usize];
+
+/// An icon of Picco, or one that an app brings along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Image {
+    Icon(Icon),
+    Picture(Picture),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +119,8 @@ pub trait Canvas {
     fn clear(&mut self, area: Rect, radius: u8);
     /// Dots, which stand for gray. They are behind something, never under a text.
     fn pattern(&mut self, area: Rect);
+    /// What is drawn from here on lies over everything that is there, and has a grid of its own.
+    fn lift(&mut self) {}
     /// A plate that lies over the page. Its shadow is hard, as in the first black and white systems: Picco has no gray
     /// that comes as fast.
     fn raise(&mut self, area: Rect, radius: u8) {
@@ -119,13 +130,22 @@ pub trait Canvas {
         self.stroke(area, 2, radius);
     }
     fn icon(&mut self, icon: Icon, x: i16, y: i16, white: bool);
+    fn picture(&mut self, picture: &Picture, x: i16, y: i16, white: bool);
+    fn image(&mut self, image: &Image, x: i16, y: i16) {
+        match image {
+            Image::Icon(icon) => self.icon(*icon, x, y, false),
+            Image::Picture(picture) => self.picture(picture, x, y, false),
+        }
+    }
     /// Draws a cover image. `slot` names its place in the cache. `false` if it cannot be read.
     fn cover(&mut self, slot: usize, path: &str, area: Rect) -> bool;
     /// Draws a QR code in the middle of a square.
     fn code(&mut self, area: Rect, text: &str);
     /// A tap in this area arrives at the screen as `value`.
     fn touchable(&mut self, area: Rect, value: usize);
-    /// The same, and a finger that moves in it tells all the time how far to the right it is.
+    /// The same, and a long touch arrives as well.
+    fn holdable(&mut self, area: Rect, value: usize);
+    /// As `touchable`, and a finger that moves in it tells all the time how far to the right it is.
     fn slidable(&mut self, area: Rect, value: usize);
 
     /// Draws a text at the top of a column and returns where the next one starts.

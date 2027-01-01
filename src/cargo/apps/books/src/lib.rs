@@ -6,4 +6,4 @@ use paperside_ui::canvas::Icon;
 pub mod library;
 pub mod reader;
 
-pub const APP: App = App { name: "Books", icon: Icon::Books };
+pub const APP: App = App::built_in("books", "Books", Icon::Books);

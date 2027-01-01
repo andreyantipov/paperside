@@ -60,4 +60,8 @@ export const CloudIcon = icon(
 )
 export const RowsIcon = icon("M4 6.500h16M4 12h16M4 17.500h16")
 export const GridIcon = icon("M4.500 4.500h6v6h-6ZM13.500 4.500h6v6h-6ZM4.500 13.500h6v6h-6ZM13.500 13.500h6v6h-6Z")
+export const AppsIcon = icon(
+  "M5.500 4.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM14.500 4.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM5.500 13.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM16.500 13.500v6M13.500 16.500h6"
+)
+export const ChecklistIcon = icon("m3.500 7 1.500 1.500 3-3.500M3.500 16.500 5 18l3-3.500M11.500 7H20M11.500 16.500H20")
 export const SearchIcon = icon("M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20")

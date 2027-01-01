@@ -16,6 +16,7 @@ class SyncActivity final : public Screen {
 
  private:
   void draw(const PsRect& area) override;
+  void send(Press press, size_t value = 0);
 
   void* screen = nullptr;
   uint32_t lastLook = 0;

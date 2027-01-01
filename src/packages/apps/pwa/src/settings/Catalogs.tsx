@@ -4,6 +4,7 @@ import { EntriesPage } from "./EntriesPage.tsx"
 export const Catalogs = () => (
   <EntriesPage
     title="Book Catalogs"
+    back="/apps/books"
     empty="Add an OPDS catalog to download books on Picco itself."
     entries={reader.catalogs()}
     row={({ name, url }) => ({ title: name || url, note: url })}

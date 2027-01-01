@@ -36,7 +36,30 @@ export type KeptCover = {
 /** Some bytes of a book that is not here as a whole. Its path is that of the book, its size and where they begin. */
 type KeptPiece = { readonly path: string; readonly bytes: ArrayBuffer }
 
-type Stores = { books: KeptBook; places: KeptPlace; covers: KeptCover; pieces: KeptPiece }
+/** An app on its way to Picco. Its path is its id. */
+export type KeptApp = { readonly path: string; readonly version: string; readonly file: Blob }
+
+/** A text of an app. Its path is the id of the app and the name of the text. */
+export type KeptText = {
+  readonly path: string
+  readonly text: string
+  /** What both had last, and its tag on Picco. Without a tag Picco never had it. */
+  readonly shared: string
+  readonly tag: string
+  /** What went to Picco last. It may have it although its answer never came. */
+  readonly sent?: string
+  /** It was deleted here, and Picco still has it. */
+  readonly removed: boolean
+}
+
+type Stores = {
+  books: KeptBook
+  places: KeptPlace
+  covers: KeptCover
+  pieces: KeptPiece
+  apps: KeptApp
+  texts: KeptText
+}
 
 const answer = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -44,12 +67,14 @@ const answer = <T>(request: IDBRequest<T>) =>
     request.addEventListener("error", () => reject(request.error))
   })
 
-const names = ["books", "places", "covers", "pieces"] as const
+/** What belongs to books goes with them when they are renamed or deleted. */
+const ofBooks = ["books", "places", "covers", "pieces"] as const
+const names = [...ofBooks, "apps", "texts"] as const
 
 let opened: Promise<IDBDatabase> | undefined
 const database = () => {
   opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("paperside", 4)
+    const request = indexedDB.open("paperside", 5)
     request.addEventListener("upgradeneeded", ({ oldVersion }) => {
       const { result } = request
       // Older ones were kept as files. They are drawn again from the books.
@@ -121,7 +146,7 @@ const move = async (from: string, to: string) => {
     pieces: mine(await all("pieces")())
   }
   await change((store) => {
-    for (const name of names) {
+    for (const name of ofBooks) {
       for (const item of found[name]) {
         store(name).delete(item.path)
         store(name).put({ ...item, path: `${to}${item.path.slice(from.length)}` })
@@ -132,7 +157,7 @@ const move = async (from: string, to: string) => {
 
 const remove = (path: string) =>
   change(async (store) => {
-    for (const name of names) {
+    for (const name of ofBooks) {
       for (const key of await answer(store(name).getAllKeys())) {
         if (within(String(key), path)) store(name).delete(key)
       }
@@ -176,6 +201,12 @@ export const iphone = {
   place: reader("places"),
   places: all("places"),
   keepPlace: (place: KeptPlace) => change((store) => void store("places").put(place)),
+  apps: all("apps"),
+  keepApp: (app: KeptApp) => change((store) => void store("apps").put(app)),
+  dropApp: (path: string) => change((store) => void store("apps").delete(path)),
+  texts: all("texts"),
+  keepText: (text: KeptText) => change((store) => void store("texts").put(text)),
+  dropText: (path: string) => change((store) => void store("texts").delete(path)),
   move,
   remove
 }

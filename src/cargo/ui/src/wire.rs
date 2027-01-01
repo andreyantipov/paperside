@@ -29,17 +29,8 @@ impl Style {
 }
 
 impl Icon {
-    const ALL: [Self; 9] = [
-        Self::Settings,
-        Self::Night,
-        Self::Sync,
-        Self::Rotate,
-        Self::Touch,
-        Self::Bluetooth,
-        Self::Books,
-        Self::List,
-        Self::Covers,
-    ];
+    const ALL: [Self; 8] =
+        [Self::Settings, Self::Night, Self::Sync, Self::Bluetooth, Self::Books, Self::List, Self::Covers, Self::Home];
     pub fn from_wire(wire: i32) -> Option<Self> {
         Self::ALL.into_iter().find(|icon| *icon as i32 == wire)
     }
@@ -54,6 +45,9 @@ impl Input {
             Self::Confirm => (3, 0),
             Self::Back => (4, 0),
             Self::Turn { forward } => (5, forward as i32),
+            Self::Hold(value) => (6, value as i32),
+            Self::Action(action) => (7, action as i32),
+            Self::Changed => (8, 0),
         }
     }
     pub const fn from_wire(kind: i32, value: i32) -> Option<Self> {
@@ -64,6 +58,9 @@ impl Input {
             3 => Self::Confirm,
             4 => Self::Back,
             5 => Self::Turn { forward: value != 0 },
+            6 if value >= 0 => Self::Hold(value as usize),
+            7 if value >= 0 => Self::Action(value as usize),
+            8 => Self::Changed,
             _ => return None,
         })
     }

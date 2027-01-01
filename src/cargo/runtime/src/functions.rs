@@ -1,6 +1,6 @@
 //! What an app can ask of the system, as `src/cargo/sdk/src/device.rs` names it.
 
-use paperside_ui::canvas::{Canvas, Icon, Rect, Style};
+use paperside_ui::canvas::{Canvas, Icon, Picture, Rect, Style};
 use paperside_ui::wire::SYSTEM;
 use wasmi::errors::LinkerError;
 use wasmi::{Caller, Error, Linker, Memory};
@@ -110,6 +110,15 @@ pub fn define<C: Canvas + 'static>(linker: &mut Linker<Host<C>>) -> Result<(), L
             }
             Ok::<_, Error>(())
         })?
+        .func_wrap(SYSTEM, "picture", |mut app: App<C>, at: u32, x: i32, y: i32, white: i32| {
+            let bytes = bytes(&app, at, size_of::<Picture>() as u32, TEXT)?;
+            let mut picture = Picture::default();
+            for (row, bytes) in picture.iter_mut().zip(bytes.as_chunks().0) {
+                *row = u32::from_le_bytes(*bytes);
+            }
+            canvas(&mut app)?.picture(&picture, short(x), short(y), white != 0);
+            Ok::<_, Error>(())
+        })?
         .func_wrap(SYSTEM, "code", |mut app: App<C>, x: i32, y: i32, width: i32, height: i32, at: u32, length: u32| {
             let text = string(&app, at, length)?;
             canvas(&mut app)?.code(rect(x, y, width, height), &text);
@@ -117,6 +126,10 @@ pub fn define<C: Canvas + 'static>(linker: &mut Linker<Host<C>>) -> Result<(), L
         })?
         .func_wrap(SYSTEM, "touchable", |mut app: App<C>, x: i32, y: i32, width: i32, height: i32, value: u32| {
             canvas(&mut app)?.touchable(rect(x, y, width, height), value as usize);
+            Ok::<_, Error>(())
+        })?
+        .func_wrap(SYSTEM, "holdable", |mut app: App<C>, x: i32, y: i32, width: i32, height: i32, value: u32| {
+            canvas(&mut app)?.holdable(rect(x, y, width, height), value as usize);
             Ok::<_, Error>(())
         })?
         .func_wrap(SYSTEM, "slidable", |mut app: App<C>, x: i32, y: i32, width: i32, height: i32, value: u32| {

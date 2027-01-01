@@ -1,15 +1,17 @@
-use crate::LINE;
+use super::badge;
+use crate::app::App;
 use crate::canvas::{Canvas, Icon, Rect};
 use crate::tokens::{radii, sizes, spacing};
+use crate::{FOCUS, LINE};
 
-/// The icons of the apps, as at the bottom of a phone. It is as wide as they need.
+/// The apps that are always at hand, as at the bottom of a phone. It is as wide as they need.
 pub struct Dock<'a> {
     /// From one to `MOST`.
-    pub icons: &'a [Icon],
-    /// The app that is on the screen.
-    pub open: usize,
-    /// The value of a touch on the first icon. The others follow.
-    pub value: usize,
+    pub apps: &'a [App],
+    /// The value of a touch on the first icon. The others follow. Without one, something lies over it.
+    pub value: Option<usize>,
+    /// The icon that the buttons are on.
+    pub focus: Option<usize>,
 }
 
 impl Dock<'_> {
@@ -20,21 +22,28 @@ impl Dock<'_> {
     const TILE: i16 = sizes::FIELD;
 
     /// In the middle of `area`.
+    fn plate(&self, area: Rect) -> Rect {
+        let width = Self::HEIGHT * self.apps.len() as i16;
+        Rect { x: area.x + (area.width - width) / 2, width, ..area }
+    }
+
+    /// Where the icon with this number is.
+    pub fn tile(&self, at: usize, area: Rect) -> Rect {
+        let plate = self.plate(area);
+        Rect { x: plate.x + at as i16 * Self::HEIGHT, width: Self::HEIGHT, ..plate }.inset(spacing::S)
+    }
+
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let width = Self::HEIGHT * self.icons.len() as i16;
-        let plate = Rect { x: area.x + (area.width - width) / 2, width, ..area };
-        canvas.raise(plate, radii::TILE);
-        for (at, (icon, place)) in self.icons.iter().zip(plate.columns(self.icons.len() as i16, 0)).enumerate() {
-            let tile = place.inset(spacing::S);
-            canvas.touchable(tile.inset(-spacing::XS), self.value + at);
-            canvas.stroke(tile, LINE, radii::TILE);
-            let inset = (Self::TILE - Icon::SIZE) / 2;
-            canvas.icon(*icon, tile.x + inset, tile.y + inset, false);
-            if self.open == at {
-                const DOT: i16 = spacing::XS;
-                let dot = Rect::new(tile.x + (tile.width - DOT) / 2, tile.bottom() + (spacing::S - DOT) / 2, DOT, DOT);
-                canvas.fill(dot, (DOT / 2) as u8);
+        canvas.raise(self.plate(area), radii::TILE);
+        for (at, app) in self.apps.iter().enumerate() {
+            let tile = self.tile(at, area);
+            if let Some(value) = self.value {
+                canvas.holdable(tile.inset(-spacing::XS), value + at);
             }
+            canvas.stroke(tile, if self.focus == Some(at) { FOCUS } else { LINE }, radii::TILE);
+            let inset = (Self::TILE - Icon::SIZE) / 2;
+            canvas.image(&app.icon, tile.x + inset, tile.y + inset);
+            badge::draw(app.badge, canvas, tile);
         }
     }
 }

@@ -25,7 +25,7 @@ void ps_controls_draw(void* host, const PsRect* area);
 namespace {
 
 enum Level : uint8_t { BRIGHTNESS, WARMTH };
-enum Control : uint8_t { NIGHT, REFRESH, ROTATE, TOUCH, BLUETOOTH };
+enum Control : uint8_t { NIGHT, REFRESH, BLUETOOTH };
 
 constexpr int NONE = -1;
 
@@ -61,10 +61,6 @@ int32_t ps_control(const uint8_t control) {
   switch (control) {
     case NIGHT:
       return slideSwitchOwns(Settings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
-    case TOUCH:
-      return slideSwitchOwns(Settings::SLIDE_SWITCH_TOUCH_CONTROLS)
-                 ? NONE
-                 : SETTINGS.touchReaderControls != Settings::TOUCH_READER_OFF;
     case BLUETOOTH:
       return bleturner::status().compiledIn ? SETTINGS.ble.enabled != 0 : NONE;
     default:
@@ -99,12 +95,6 @@ void ControlsActivity::press(const uint8_t control) {
   } else if (control == REFRESH) {
     renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
     finish();
-  } else if (control == ROTATE) {
-    // The reader turns its page once this is gone.
-    SETTINGS.orientation = (SETTINGS.orientation + 1) % Settings::ORIENTATION_COUNT;
-  } else if (control == TOUCH) {
-    SETTINGS.touchReaderControls =
-        SETTINGS.touchReaderControls == Settings::TOUCH_READER_OFF ? Settings::TOUCH_READER_ON : Settings::TOUCH_READER_OFF;
   } else if (control == BLUETOOTH) {
     SETTINGS.ble.enabled = !SETTINGS.ble.enabled;
     if (!SETTINGS.ble.enabled) bleturner::switchOff();

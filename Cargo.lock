@@ -287,6 +287,8 @@ version = "0.4.0"
 dependencies = [
  "books-app",
  "launcher",
+ "paperside-runtime",
+ "paperside-sdk",
  "paperside-ui",
  "paperside-webserver",
  "sync-app",

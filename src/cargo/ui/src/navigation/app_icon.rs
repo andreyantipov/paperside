@@ -1,30 +1,35 @@
+use super::badge;
 use crate::app::App;
 use crate::canvas::{Canvas, Font, Icon, Rect, Style};
 use crate::tokens::{radii, sizes, spacing};
 use crate::{FOCUS, LINE};
 
 /// An app on the desktop: what it looks like and what it is called.
-pub struct AppIcon {
-    pub app: App,
-    pub value: usize,
+pub struct AppIcon<'a> {
+    pub app: &'a App,
+    /// Of a touch on it. Without one, something lies over it.
+    pub value: Option<usize>,
     pub focus: bool,
 }
 
-impl AppIcon {
+impl AppIcon<'_> {
     pub const HEIGHT: i16 = Self::TILE + spacing::S + Self::NAME;
     pub const TILE: i16 = sizes::ROW;
     const NAME: i16 = sizes::ICON;
 
     /// In the middle of the width of `area`.
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let App { name, icon } = self.app;
+        let App { name, icon, .. } = self.app;
         let middle = area.x + area.width / 2;
         let tile = Rect::new(middle - Self::TILE / 2, area.y, Self::TILE, Self::TILE);
         let around = tile.inset(-spacing::XS);
-        canvas.touchable(Rect { height: Self::HEIGHT + spacing::XS, ..around }, self.value);
+        if let Some(value) = self.value {
+            canvas.holdable(Rect { height: Self::HEIGHT + spacing::XS, ..around }, value);
+        }
         canvas.raise(tile, radii::TILE);
         let inset = (Self::TILE - Icon::SIZE) / 2;
-        canvas.icon(icon, tile.x + inset, tile.y + inset, false);
+        canvas.image(icon, tile.x + inset, tile.y + inset);
+        badge::draw(self.app.badge, canvas, tile);
         if self.focus {
             canvas.stroke(around, FOCUS, radii::TILE + spacing::XS as u8);
         }

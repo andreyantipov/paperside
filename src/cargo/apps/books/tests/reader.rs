@@ -8,8 +8,9 @@ const LETTERS: u32 = 1000;
 const CONTENTS: usize = 1;
 const TEXT: usize = 2;
 const BACK: usize = 3;
-const LARGER: usize = 6;
-const FIRST_ENTRY: usize = 11;
+const HOME: usize = 5;
+const LARGER: usize = 7;
+const FIRST_ENTRY: usize = 12;
 
 /// A book whose chapters have so many letters. A page has 100 of them, and fewer if they are larger.
 struct Fake {
@@ -26,6 +27,7 @@ struct Fake {
     built: usize,
     size: u16,
     entries: usize,
+    left: bool,
 }
 
 impl Fake {
@@ -41,6 +43,7 @@ impl Fake {
             built: 0,
             size: 10,
             entries: pages.len(),
+            left: false,
         }
     }
     fn at(pages: &[u32], chapter: usize, page: usize, text: Option<u32>) -> Self {
@@ -58,6 +61,9 @@ impl Fake {
 }
 
 impl Book for Fake {
+    fn go_home(&mut self) {
+        self.left = true;
+    }
     fn title(&mut self) -> String {
         "A Book with a Rather Long Title That Goes On and On".into()
     }
@@ -497,4 +503,15 @@ fn a_book_without_chapters_is_over_at_once() {
     assert!(reader.is_at_end());
     assert!(!reader.turn(false, &mut book));
     assert!(!reader.turn(true, &mut book));
+}
+
+#[test]
+fn the_menu_leads_home() {
+    let mut book = Fake::new(&[3]);
+    let mut reader = Reader::new(&mut book);
+    show(&mut reader, &mut book);
+    reader.open_panel();
+    show(&mut reader, &mut book);
+    assert!(!reader.press(HOME, &mut book));
+    assert!(book.left);
 }

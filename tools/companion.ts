@@ -7,6 +7,7 @@ import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
 import { booksOn, choose, buildServer, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
+import { testApps } from "./apps.ts"
 import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
@@ -292,5 +293,5 @@ const testMeetings = Effect.gen(function* () {
 
 export const testCompanion = Effect.andThen(
   buildServer,
-  Effect.all([testMeetings, testUpdate, testSilence, testConnection], { concurrency: 4, discard: true })
+  Effect.all([testMeetings, testUpdate, testSilence, testConnection, testApps], { concurrency: 5, discard: true })
 )

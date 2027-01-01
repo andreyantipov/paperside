@@ -4,6 +4,7 @@ import { EntriesPage } from "./EntriesPage.tsx"
 export const Networks = () => (
   <EntriesPage
     title="Wi-Fi"
+    back="/settings"
     empty="Picco joins the networks that you add here."
     entries={reader.networks()}
     row={({ ssid }) => ({ title: ssid })}

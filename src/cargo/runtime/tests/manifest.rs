@@ -16,13 +16,15 @@ fn app(manifest: &Value) -> Vec<u8> {
 fn notes() -> Value {
     let mut icon = vec![".".repeat(32); 32];
     icon[1] = format!("#{}#", ".".repeat(30));
-    json!({ "id": "notes", "name": "Notes", "version": "0.1.0", "icon": icon })
+    json!({ "id": "notes", "name": "Notes", "version": "0.1.0", "icon": icon, "actions": ["Latest"], "texts": true })
 }
 
 #[test]
 fn is_read_from_the_file_of_the_app() {
     let manifest = Manifest::of(&app(&notes())).unwrap();
     assert_eq!((&*manifest.id, &*manifest.name, &*manifest.version), ("notes", "Notes", "0.1.0"));
+    assert!(manifest.has_texts);
+    assert_eq!(manifest.actions, ["Latest"]);
     assert_eq!(manifest.icon[..3], [0, 0x8000_0001, 0]);
 }
 
@@ -35,6 +37,9 @@ fn is_refused_if_anything_is_wrong_with_it() {
         ("name", json!("A name that is too long")),
         ("name", json!("No\ntes")),
         ("version", json!(1)),
+        ("actions", json!("Latest")),
+        ("actions", json!(["1", "2", "3", "4"])),
+        ("texts", json!("yes")),
         ("icon", json!(["#"])),
         ("icon", Value::Null),
     ] {

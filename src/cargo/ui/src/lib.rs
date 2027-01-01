@@ -11,13 +11,17 @@ pub mod wire;
 
 pub mod input {
     pub mod button;
+    pub mod check;
     pub mod slider;
     pub mod stepper;
+    pub mod switch;
     pub mod toggle;
 }
 pub mod layout {
     pub mod book_row;
     pub mod cover;
+    pub mod entry;
+    pub mod flow;
     pub mod heading;
     pub mod line;
     pub mod list;
@@ -25,10 +29,12 @@ pub mod layout {
 }
 pub mod navigation {
     pub mod app_icon;
+    mod badge;
     pub mod dock;
     pub mod page;
 }
 pub mod presentation {
+    pub mod menu;
     pub mod sheet;
 }
 pub mod status {

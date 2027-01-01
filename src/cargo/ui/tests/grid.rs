@@ -1,3 +1,4 @@
+use paperside_ui::app::App;
 use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
 use paperside_ui::navigation::dock::Dock;
 use paperside_ui::testing::Page;
@@ -41,8 +42,9 @@ fn a_dock_has_room_for_one_to_five_apps() {
     for count in 1..=Dock::MOST {
         let mut page = Page::default();
         let icons = [Icon::Books, Icon::Sync, Icon::Settings, Icon::List, Icon::Night];
+        let apps = icons.map(|icon| App::built_in("app", "App", icon));
         let area = Rect::new(24, 698, 432, Dock::HEIGHT);
-        Dock { icons: &icons[..count], open: 0, value: 0 }.draw(&mut page, area);
+        Dock { apps: &apps[..count], value: Some(0), focus: Some(0) }.draw(&mut page, area);
         assert_eq!(page.touch.len(), count);
         assert_eq!(page.problems(), [""; 0]);
     }

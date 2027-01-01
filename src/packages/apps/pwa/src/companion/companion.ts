@@ -6,16 +6,21 @@ import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
 import { away, miss } from "@pwa/picco/presence.ts"
 import { renew } from "@pwa/picco/renew.ts"
 import { recall } from "@pwa/recall.ts"
+import { checkForApps } from "@pwa/picco/registry.ts"
+import { apps } from "./apps.ts"
 import { exchangePlace, exchangePlaces } from "./places.ts"
 import { reader } from "./settings.ts"
 import { library } from "./library.ts"
 import { canRead } from "./paths.ts"
+import { texts } from "./texts.ts"
 import { transfer } from "./uploads.ts"
 
 /** How often it tries again while Picco is away. */
 const PAUSE = 3000
 /** How often it looks otherwise: somebody may read on Picco, or carry it away. The app says so soon after. */
 const REST = 6000
+/** How often it asks for the texts of apps. Picco has to read all of them for that. */
+const TEXTS = 30_000
 
 /** Since they met, everything was exchanged that Picco had time for. */
 const [done, setDone] = createSignal(false)
@@ -42,8 +47,9 @@ const unlessRefused = async (work: () => Promise<unknown>) => {
 
 export const useCompanion = () => {
   /** What was exchanged since they met. */
-  let had = { books: false, settings: false, places: false, files: false }
-  const forget = () => void (had = { books: false, settings: false, places: false, files: false })
+  let had = { books: false, settings: false, places: false, files: false, apps: false, texts: 0 }
+  const forget = () =>
+    void (had = { books: false, settings: false, places: false, files: false, apps: false, texts: 0 })
   let due = 0
   // Any answer of Picco shows that it is back, but only `look` does what waits for that.
   createEffect(away, (isAway) => {
@@ -62,6 +68,7 @@ export const useCompanion = () => {
     }
     const meet = async () => {
       void checkForUpdate().catch(() => {})
+      void checkForApps().catch(() => {})
       let isThere = false
       try {
         const status = await run(picco.knock).catch(async (error: unknown) => {
@@ -80,6 +87,12 @@ export const useCompanion = () => {
           had.files = false
         }
         if (!had.settings || reader.waiting() > 0) had.settings = await unlessRefused(reader.exchange)
+        if (!had.apps || apps.waiting() > 0) had.apps = await unlessRefused(apps.exchange)
+        if (texts.waiting() > 0 || Date.now() - had.texts > TEXTS) {
+          for (const { id, texts: hasTexts } of apps.installed())
+            if (hasTexts) await unlessRefused(() => texts.exchange(id))
+          had.texts = Date.now()
+        }
         await transfer.sendWaiting()
         const wasNew = !had.places
         had.places = await exchangePlaces(wasNew)

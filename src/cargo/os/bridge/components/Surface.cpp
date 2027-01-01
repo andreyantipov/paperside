@@ -100,13 +100,23 @@ void ps_clear(void* host, const PsRect* area, const uint8_t radius) {
 }
 
 void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y, const bool white) {
-  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &rotateIcon, &touchIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon};
+  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon, &homeIcon};
   if (icon >= std::size(ICONS)) return;
   const auto& image = *ICONS[icon];
   const fui::Rect area{static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(image.w),
                        static_cast<int16_t>(image.h)};
   surfaceOf(host).shown->target().bitmap(area, fui::bitmapFromIcon(image), fui::BitmapMode::Center,
                                          fui::Paint::solid(white ? fui::Color::White : fui::Color::Black));
+}
+
+void ps_draw_picture(void* host, const uint32_t* rows, const int32_t x, const int32_t y, const bool white) {
+  constexpr int SIZE = 32;
+  auto& target = surfaceOf(host).target();
+  for (int row = 0; row < SIZE; ++row) {
+    for (int column = 0; column < SIZE; ++column) {
+      if (rows[row] >> (SIZE - 1 - column) & 1) target.drawPixel(x + column, y + row, !white);
+    }
+  }
 }
 
 bool ps_draw_cover(void* host, const size_t slot, const uint8_t* path, const size_t length, const PsRect* area) {
@@ -120,6 +130,13 @@ void ps_draw_code(void* host, const PsRect* area, const uint8_t* value, const si
 void ps_touchable(void* host, const PsRect* area, const size_t value) {
   surfaceOf(host).shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value), fui::InputTouch,
                                      fui::StateNormal);
+}
+
+void ps_holdable(void* host, const PsRect* area, const size_t value) {
+  auto& surface = surfaceOf(host);
+  surface.canHold = true;
+  surface.shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value), fui::InputTouch | fui::InputLongPress,
+                             fui::StateNormal);
 }
 
 void ps_slidable(void* host, const PsRect* area, const size_t value) {
@@ -138,6 +155,7 @@ void Surface::openSurface() {
       [](const fui::ActionEvent& event, void* user) {
         auto& self = *static_cast<Surface*>(user);
         self.touched = event.value;
+        self.isHeld = event.longPress;
         self.app.clearTapFlash();
       },
       this);
@@ -147,6 +165,7 @@ void Surface::openSurface() {
         const PsRect area{0, BAR, static_cast<int16_t>(self.gfx.getScreenWidth()),
                           static_cast<int16_t>(self.gfx.getScreenHeight() - BAR)};
         self.shown = &screen;
+        self.canHold = false;
         self.draw(area);
         self.shown = nullptr;
       },
@@ -155,7 +174,7 @@ void Surface::openSurface() {
 
 std::optional<size_t> Surface::tapped(const MappedInputManager& input) {
   touched.reset();
-  if (!routeTouch(input).snap.touchReleased || !touched) return std::nullopt;
+  if (!routeTouch(input, canHold).snap.touchReleased || !touched) return std::nullopt;
   haptic_feedback::touchAction();
   return std::exchange(touched, std::nullopt);
 }

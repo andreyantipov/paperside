@@ -12,13 +12,15 @@ extern "C" {
 void* ps_sync_new(void* host);
 void ps_sync_free(void* screen);
 bool ps_sync_idle(const void* screen, void* host);
-bool ps_sync_touch(const void* screen, void* host, size_t value);
+bool ps_sync_input(const void* screen, void* host, uint8_t kind, size_t value);
+size_t ps_radio_phones();
 void ps_sync_draw(const void* screen, void* host, const PsRect* area);
 
 uint8_t ps_link() {
   if (!paperside::link.isOn()) return 0;
-  if (paperside::link.isConnected()) return 3;
-  return paperside::link.isOpen() && paperside::link.hasOwnNetwork() ? 2 : 1;
+  if (paperside::link.isConnected()) return 4;
+  if (!paperside::link.isOpen() || !paperside::link.hasOwnNetwork()) return 1;
+  return ps_radio_phones() > 0 ? 3 : 2;
 }
 
 void ps_network_password(const PsOut out, void* context) {
@@ -46,13 +48,16 @@ void SyncActivity::onExit() {
   ps_sync_free(std::exchange(screen, nullptr));
 }
 
+void SyncActivity::send(const Press press, const size_t value) {
+  if (ps_sync_input(screen, host(), static_cast<uint8_t>(press), value)) requestUpdate();
+}
+
 void SyncActivity::loop() {
-  using Button = MappedInputManager::Button;
-  if (const auto value = tapped()) {
-    if (ps_sync_touch(screen, host(), *value)) requestUpdate();
-    return;
-  }
-  if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasReleased(Button::Back)) return ps_close_sync();
+  const auto meant = gesture();
+  if (meant == Meaning::Next) return send(Press::Turn, 1);
+  if (meant == Meaning::Previous) return send(Press::Turn, 0);
+  if (const auto value = tapped()) return send(Press::Tap, *value);
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) return send(Press::Back);
   if (millis() - lastLook < 500) return;
   lastLook = millis();
   // The codes are not on the screen once a phone is there.

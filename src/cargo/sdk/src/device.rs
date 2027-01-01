@@ -1,6 +1,6 @@
 //! The functions of the system, as `src/cargo/runtime` gives them to an app.
 
-use paperside_ui::canvas::{Canvas, Icon, Rect, Style};
+use paperside_ui::canvas::{Canvas, Icon, Picture, Rect, Style};
 
 use crate::System;
 
@@ -15,8 +15,10 @@ unsafe extern "C" {
     safe fn clear(x: i32, y: i32, width: i32, height: i32, radius: i32);
     safe fn pattern(x: i32, y: i32, width: i32, height: i32);
     safe fn icon(icon: i32, x: i32, y: i32, white: i32);
+    safe fn picture(rows: *const u32, x: i32, y: i32, white: i32);
     safe fn code(x: i32, y: i32, width: i32, height: i32, text: *const u8, length: usize);
     safe fn touchable(x: i32, y: i32, width: i32, height: i32, value: i32);
+    safe fn holdable(x: i32, y: i32, width: i32, height: i32, value: i32);
     safe fn slidable(x: i32, y: i32, width: i32, height: i32, value: i32);
     /// These two return the number of bytes, or -1, and write as many as there is room for.
     safe fn files(to: *mut u8, room: usize) -> i32;
@@ -54,6 +56,9 @@ impl Canvas for Device {
     fn icon(&mut self, sign: Icon, x: i16, y: i16, white: bool) {
         icon(sign as i32, x.into(), y.into(), white.into());
     }
+    fn picture(&mut self, rows: &Picture, x: i16, y: i16, white: bool) {
+        picture(rows.as_ptr(), x.into(), y.into(), white.into());
+    }
     /// The covers belong to the books of the system.
     fn cover(&mut self, _: usize, _: &str, _: Rect) -> bool {
         false
@@ -64,6 +69,9 @@ impl Canvas for Device {
     }
     fn touchable(&mut self, area: Rect, value: usize) {
         touchable(area.x.into(), area.y.into(), area.width.into(), area.height.into(), value as i32);
+    }
+    fn holdable(&mut self, area: Rect, value: usize) {
+        holdable(area.x.into(), area.y.into(), area.width.into(), area.height.into(), value as i32);
     }
     fn slidable(&mut self, area: Rect, value: usize) {
         slidable(area.x.into(), area.y.into(), area.width.into(), area.height.into(), value as i32);

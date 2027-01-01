@@ -20,12 +20,8 @@ pub enum Control {
     Night = 0,
     /// Draws everything anew, without traces of what was there.
     Refresh = 1,
-    /// Turns the page of a book.
-    Rotate = 2,
-    /// Whether a touch does something while somebody reads.
-    Touch = 3,
     /// For a remote control that turns pages.
-    Bluetooth = 4,
+    Bluetooth = 2,
 }
 
 /// What the device has of all this, and what it is now.
@@ -40,11 +36,9 @@ pub trait Controls {
 }
 
 const LEVELS: [(Level, &str); 2] = [(Level::Brightness, "Brightness"), (Level::Warmth, "Warmth")];
-const CONTROLS: [(Control, &str, Icon); 5] = [
+const CONTROLS: [(Control, &str, Icon); 3] = [
     (Control::Night, "Night", Icon::Night),
     (Control::Refresh, "Refresh", Icon::Sync),
-    (Control::Rotate, "Rotate", Icon::Rotate),
-    (Control::Touch, "Touch", Icon::Touch),
     (Control::Bluetooth, "Remote", Icon::Bluetooth),
 ];
 

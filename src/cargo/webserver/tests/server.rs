@@ -678,3 +678,80 @@ fn survives_requests_that_are_not_http() {
     }
     assert_eq!(reader.ask("GET", "/", b"").0, 200);
 }
+
+#[test]
+fn keeps_an_app_from_installation_to_removal() {
+    let reader = Reader::start();
+    let install = |id: &str, app: &[u8]| {
+        assert_eq!(reader.ask("PUT", &format!("/api/apps?id={id}"), app).0, 200);
+        reader.ask("POST", &format!("/api/apps?id={id}"), b"")
+    };
+    let apps = || body(reader.ask("GET", "/api/apps", b""));
+    assert_eq!(apps(), "[]");
+    fs::create_dir_all(reader.root.join(".paperside")).unwrap();
+    assert_eq!(install("a1", b"notes Notes 0.1.0").0, 200);
+    let (icon, blank) = (format!("\"{}#\"", ".".repeat(31)), format!(",\"{}\"", ".".repeat(32)));
+    let expected = |version: &str| {
+        let icon = format!("[{icon}{}]", blank.repeat(31));
+        format!(r#"[{{"icon":{icon},"id":"notes","name":"Notes","texts":true,"version":"{version}"}}]"#)
+    };
+    assert_eq!(apps(), expected("0.1.0"));
+
+    // A newer one comes in its place, and a broken one changes nothing.
+    assert_eq!(install("a2", b"notes Notes 0.2.0").0, 200);
+    assert_eq!(install("a3", b"a book").0, 400);
+    assert_eq!(reader.ask("POST", "/api/apps?id=a3", b"").0, 404);
+    assert_eq!(apps(), expected("0.2.0"));
+
+    // What it kept goes with it.
+    assert_eq!(reader.ask("PUT", "/api/text?app=notes&name=a.txt", b"A").0, 200);
+    assert_eq!(reader.ask("DELETE", "/api/apps?app=notes", b"").0, 200);
+    assert_eq!(apps(), "[]");
+    assert_eq!(fs::read_dir(reader.root.join(".paperside/apps")).unwrap().count(), 0);
+    assert_eq!(reader.ask("DELETE", "/api/apps?app=notes", b"").0, 404);
+}
+
+#[test]
+fn shares_the_texts_of_an_app_and_loses_none() {
+    let reader = Reader::start();
+    let apps = reader.root.join(".paperside/apps");
+    fs::create_dir_all(&apps).unwrap();
+    fs::write(apps.join("notes.wasm"), "notes Notes 0.1.0").unwrap();
+    fs::write(apps.join("clock.wasm"), "clock Clock 0.1.0").unwrap();
+    let text = "/api/text?app=notes&name=Liste%20%C3%A9.txt";
+    let list = || body(reader.ask("GET", "/api/texts?app=notes", b""));
+    assert_eq!(list(), "[]");
+
+    let tag = |reply: (u16, String)| {
+        assert_eq!(reply.0, 200, "{}", reply.1);
+        reply.1.split("\"tag\":\"").nth(1).unwrap()[..16].to_owned()
+    };
+    let first = tag(reader.ask("PUT", text, "Milk".as_bytes()));
+    assert_eq!(list(), format!(r#"[{{"name":"Liste é.txt","tag":"{first}"}}]"#));
+    assert_eq!(body(reader.ask("GET", text, b"")), "Milk");
+
+    // Who does not know the text that is there cannot write over it, or delete it.
+    assert_eq!(reader.ask("PUT", text, b"Bread").0, 409);
+    assert_eq!(reader.ask("DELETE", text, b"").0, 409);
+    fs::write(apps.join("notes/Liste é.txt"), "Milk, by Picco").unwrap();
+    assert_eq!(reader.ask("PUT", &format!("{text}&tag={first}"), b"Bread").0, 409);
+    assert_eq!(body(reader.ask("GET", text, b"")), "Milk, by Picco");
+    let second = tag(reader.ask("GET", "/api/texts?app=notes", b""));
+    let third = tag(reader.ask("PUT", &format!("{text}&tag={second}"), b""));
+    assert_eq!(body(reader.ask("GET", text, b"")), "");
+    assert_eq!(reader.ask("DELETE", &format!("{text}&tag={third}"), b"").0, 200);
+    assert_eq!(reader.ask("DELETE", text, b"").0, 200, "it is already gone");
+    assert_eq!(reader.host.lock().unwrap().texts, ["notes/Liste é.txt"; 3]);
+
+    for name in ["..%2Fnotes.txt", ".new", ".a.txt", "a.wasm", "a%5Cb.txt", "", "a%0A.txt"] {
+        assert_eq!(reader.ask("PUT", &format!("/api/text?app=notes&name={name}"), b"A").0, 400, "{name}");
+    }
+    assert_eq!(reader.ask("PUT", "/api/text?app=notes&name=a.txt", b"\xff").0, 400);
+    assert_eq!(reader.ask("PUT", "/api/text?app=clock&name=a.txt", b"A").0, 400);
+    assert_eq!(reader.ask("GET", "/api/texts?app=..", b"").0, 404);
+}
+
+fn body(reply: (u16, String)) -> String {
+    assert_eq!(reply.0, 200, "{}", reply.1);
+    reply.1.split_once("\r\n\r\n").unwrap().1.into()
+}

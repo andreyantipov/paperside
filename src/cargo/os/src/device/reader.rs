@@ -35,6 +35,7 @@ pub struct RawState {
 }
 
 unsafe extern "C" {
+    fn ps_go_home();
     fn ps_book_title(host: *mut c_void, out: Out, context: *mut c_void) -> bool;
     fn ps_book_chapters(host: *mut c_void) -> usize;
     fn ps_book_first_chapter(host: *mut c_void) -> usize;
@@ -74,6 +75,9 @@ fn number(value: i64) -> Option<usize> {
 // SAFETY of every call below: pointers come from live values and are used only during the call,
 // and the host lives longer than its reader.
 impl Book for Device {
+    fn go_home(&mut self) {
+        unsafe { ps_go_home() }
+    }
     fn title(&mut self) -> String {
         text(|out, context| unsafe { ps_book_title(self.0, out, context) }).1
     }

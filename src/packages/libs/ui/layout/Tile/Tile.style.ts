@@ -20,7 +20,9 @@ export const tileStyle = sva({
       green: { root: { background: "tint.green" } },
       orange: { root: { background: "tint.orange" } },
       indigo: { root: { background: "tint.indigo" } },
-      gray: { root: { background: "tint.gray" } }
+      gray: { root: { background: "tint.gray" } },
+      /** As on Picco. */
+      paper: { root: { background: "picco.paper", color: "picco.ink", "& svg": { width: "tile", height: "tile" } } }
     }
   }
 })

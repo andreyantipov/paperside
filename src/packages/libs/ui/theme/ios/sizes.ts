@@ -33,6 +33,8 @@ export const sizes = {
   menu: { value: "248px" },
   alert: { value: "min(320px, calc(100vw - 48px))" },
   choice: { value: "58%" },
+  /** Half of the screen stays free for the keyboard. */
+  textArea: { value: "40vh" },
   progressBar: { value: "30%" },
   sheet: {
     width: { value: "calc(100% - 2 * {spacing.s})" },

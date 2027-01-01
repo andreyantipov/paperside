@@ -1,13 +1,12 @@
 //! What an app says of itself. It is in the file of the app, in a section of its own, so that one file is all there is
 //! to an app, and nothing of it has to run to show it on the desktop.
 
+use paperside_ui::app::{App, Badge};
+use paperside_ui::canvas::{Image, Picture};
 use serde_json::Value;
 
 const SECTION: &str = "paperside";
 const MAGIC: &[u8] = b"\0asm\x01\0\0\0";
-
-/// Black where a bit is set, 32 rows of 32 from the top left.
-pub type Picture = [u32; 32];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
@@ -16,6 +15,10 @@ pub struct Manifest {
     pub name: String,
     pub version: String,
     pub icon: Picture,
+    /// What it offers in its menu, at most three.
+    pub actions: Vec<String>,
+    /// Its files are texts that are written on a phone as well.
+    pub has_texts: bool,
 }
 
 impl Manifest {
@@ -24,19 +27,41 @@ impl Manifest {
         Self::parse(section(wasm)?)
     }
 
+    /// How it stands on the desktop.
+    pub fn app(&self) -> App {
+        App {
+            id: self.id.clone().into(),
+            name: self.name.clone().into(),
+            icon: Image::Picture(self.icon),
+            actions: self.actions.clone(),
+            badge: Badge::None,
+        }
+    }
+
     fn parse(json: &[u8]) -> Option<Self> {
         let json: Value = serde_json::from_slice(json).ok()?;
-        let text = |name: &str, most: usize| {
-            let text = json[name].as_str()?.trim();
+        let word = |value: &Value, most: usize| {
+            let text = value.as_str()?.trim();
             (!text.is_empty() && text.chars().count() <= most && !text.contains(char::is_control)).then(|| text.into())
+        };
+        let text = |name: &str, most: usize| word(&json[name], most);
+        let actions = match &json["actions"] {
+            Value::Null => Vec::new(),
+            actions => actions.as_array()?.iter().map(|action| word(action, 12)).collect::<Option<Vec<_>>>()?,
+        };
+        let has_texts = match &json["texts"] {
+            Value::Null => false,
+            texts => texts.as_bool()?,
         };
         let manifest = Self {
             id: text("id", 32)?,
             name: text("name", 12)?,
             version: text("version", 16)?,
             icon: picture(&json["icon"])?,
+            actions,
+            has_texts,
         };
-        is_id(&manifest.id).then_some(manifest)
+        (is_id(&manifest.id) && manifest.actions.len() <= 3).then_some(manifest)
     }
 }
 

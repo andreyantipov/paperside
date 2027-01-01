@@ -3,10 +3,12 @@ import { Button, createSheet, Group, Row, Sheet, SyncIcon } from "@paperside/ui"
 import { createEffect } from "solid-js"
 import { away, near } from "@pwa/picco/presence.ts"
 import { Step } from "@pwa/Step.tsx"
+import { apps } from "./apps.ts"
 import { sync } from "./companion.ts"
 import { isArriving, partOfAll } from "./downloads.ts"
 import { library } from "./library.ts"
 import { reader } from "./settings.ts"
+import { texts } from "./texts.ts"
 import { transfer } from "./uploads.ts"
 
 const sheet = createSheet()
@@ -16,7 +18,12 @@ export const askToConnect = () => void sheet.open()
 
 /** In words, for who cannot see the button. */
 const state = () => {
-  const waits = transfer.uploads.some((upload) => !upload.error) || library.pending() > 0 || reader.waiting() > 0
+  const waits =
+    transfer.uploads.some((upload) => !upload.error) ||
+    library.pending() > 0 ||
+    reader.waiting() > 0 ||
+    apps.waiting() > 0 ||
+    texts.waiting() > 0
   if (near()) return isSyncing() ? "Connected, syncing" : waits ? "Connected, changes wait" : "Connected, synced"
   if (sync.asked() || !away()) return "Connecting"
   return waits ? "Not connected, changes wait" : "Not connected"

@@ -9,6 +9,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <string_view>
 
 #include "activities/RenderLock.h"
@@ -63,6 +64,12 @@ class Link {
   bool replacePlace(const std::string& pages, const std::string& part, const std::string& file);
   void settingsChanged() { changedSettings = true; }
   void booksChanged() { refreshHome = true; }
+  // What a phone has done to the apps on the card. The screen that shows them takes it in its loop.
+  enum class Change : uint8_t { None, Texts, Apps };
+  void cardChanged(const Change what) {
+    if (change != Change::Apps) change = what;
+  }
+  Change takeChange() { return std::exchange(change, Change::None); }
   std::string reading();
   // New firmware is on its way, or has stopped.
   void receiving(bool comes);
@@ -112,6 +119,7 @@ class Link {
   bool reopenBook = false;
   bool refreshHome = false;
   bool changedSettings = false;
+  Change change = Change::None;
   // Once Picco starts with its new firmware; 0 if there is none.
   std::atomic<uint32_t> restartAt = 0;
   bool leaving = false;

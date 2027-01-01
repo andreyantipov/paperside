@@ -133,6 +133,8 @@ pub trait Book {
     fn setting(&mut self, setting: Setting) -> u16;
     /// The next value of a setting, or the one before. Returns whether there is one.
     fn change(&mut self, setting: Setting, more: bool) -> bool;
+    /// Back to the desktop.
+    fn go_home(&mut self);
 }
 
 enum Goal {

@@ -3,11 +3,11 @@ use std::ffi::c_void;
 use launcher::desktop::Desktop;
 use paperside_ui::canvas::Rect;
 
-use super::{Device, apps::APPS, input};
+use super::{Device, input};
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ps_desktop_new() -> *mut Desktop {
-    Box::into_raw(Box::new(Desktop::new(&APPS)))
+pub extern "C" fn ps_desktop_new(host: *mut c_void) -> *mut Desktop {
+    Box::into_raw(Box::new(Desktop::new(&mut Device(host))))
 }
 
 /// # Safety
@@ -21,7 +21,7 @@ pub unsafe extern "C" fn ps_desktop_free(desktop: *mut Desktop) {
 /// `desktop` comes from [`ps_desktop_new`] and is not freed yet.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_desktop_input(desktop: *const Desktop, host: *mut c_void, kind: u8, value: usize) -> bool {
-    unsafe { &*desktop }.input(input(kind, value), &mut Device(host))
+    input(kind, value).is_some_and(|input| unsafe { &*desktop }.input(input, &mut Device(host)))
 }
 
 /// # Safety
