@@ -42,14 +42,16 @@ class Surface : protected UiAppHost {
   bool wasHeld() const { return isHeld; }
   // Fills the screen, which is not shown yet. Only what is drawn covers what was there if this lies `over` it.
   void paint(bool over = false);
-  // Whether something else would stand beside the battery now.
-  bool isStatusOld() const { return shownSigns != signs::count(); }
+  // Whether the status bar would say something else now.
+  bool isStatusOld() const;
 
  private:
   GfxRenderer& gfx;
   std::optional<size_t> touched;
   bool isHeld = false;
   std::atomic<uint8_t> shownSigns{0};
+  std::atomic<bool> shownPower{false};
+  std::atomic<uint32_t> shownAt{0};
 };
 
 }  // namespace paperside

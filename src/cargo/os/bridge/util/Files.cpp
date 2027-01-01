@@ -15,6 +15,8 @@ constexpr size_t MOST = 1024 * 1024;
 
 extern "C" {
 
+bool ps_file_exists(const uint8_t* path, const size_t length) { return Storage.exists(text(path, length).c_str()); }
+
 bool ps_read_file(const uint8_t* path, const size_t length, const PsOut out, void* context) {
   HalFile file;
   const std::string name = text(path, length);

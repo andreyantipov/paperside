@@ -1,7 +1,8 @@
-use super::badge;
+use super::app_icon::{AppIcon, draw_face};
+use super::page::page;
 use crate::app::App;
-use crate::canvas::{Canvas, Icon, Rect};
-use crate::tokens::{radii, sizes, spacing};
+use crate::canvas::{Canvas, Rect};
+use crate::tokens::{radii, spacing};
 use crate::{FOCUS, LINE};
 
 /// The apps that are always at hand, as at the bottom of a phone. It is as wide as they need.
@@ -15,35 +16,36 @@ pub struct Dock<'a> {
 }
 
 impl Dock<'_> {
-    /// More do not fit on an upright screen.
-    pub const MOST: usize = 5;
+    /// As many as there are next to each other on the desktop.
+    pub const MOST: usize = AppIcon::COLUMNS;
     /// Around each icon there is as much room on all sides.
-    pub const HEIGHT: i16 = Self::TILE + 2 * spacing::S;
-    const TILE: i16 = sizes::FIELD;
+    pub const HEIGHT: i16 = AppIcon::TILE + 2 * spacing::S;
 
-    /// In the middle of `area`.
-    fn plate(&self, area: Rect) -> Rect {
-        let width = Self::HEIGHT * self.apps.len() as i16;
-        Rect { x: area.x + (area.width - width) / 2, width, ..area }
+    /// Where the icon with this number is. They stand as far apart as those on the desktop, so an even number of them
+    /// is in line with those. What is around them reaches into the margin, as on a phone.
+    pub fn tile(&self, at: usize, screen: Rect) -> Rect {
+        let area = page(screen);
+        let step = AppIcon::step(area.width);
+        let width = step * (self.apps.len() as i16 - 1) + AppIcon::TILE;
+        let x = area.x + (area.width - width) / 2 + at as i16 * step;
+        Rect::new(x, area.bottom() - AppIcon::TILE, AppIcon::TILE, AppIcon::TILE)
     }
 
-    /// Where the icon with this number is.
-    pub fn tile(&self, at: usize, area: Rect) -> Rect {
-        let plate = self.plate(area);
-        Rect { x: plate.x + at as i16 * Self::HEIGHT, width: Self::HEIGHT, ..plate }.inset(spacing::S)
+    /// The whole of it.
+    pub fn plate(&self, screen: Rect) -> Rect {
+        let (first, last) = (self.tile(0, screen), self.tile(self.apps.len() - 1, screen));
+        Rect { width: last.right() - first.x, ..first }.inset(-spacing::S)
     }
 
-    pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        canvas.raise(self.plate(area), radii::TILE);
+    pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
+        canvas.raise(self.plate(screen), radii::TILE);
         for (at, app) in self.apps.iter().enumerate() {
-            let tile = self.tile(at, area);
+            let tile = self.tile(at, screen);
             if let Some(value) = self.value {
                 canvas.holdable(tile.inset(-spacing::XS), value + at);
             }
             canvas.stroke(tile, if self.focus == Some(at) { FOCUS } else { LINE }, radii::TILE);
-            let inset = (Self::TILE - Icon::SIZE) / 2;
-            canvas.image(&app.icon, tile.x + inset, tile.y + inset);
-            badge::draw(app.badge, canvas, tile);
+            draw_face(app, canvas, tile);
         }
     }
 }

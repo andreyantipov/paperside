@@ -3,12 +3,14 @@
 #include <BlePageTurner.h>
 #include <GfxRenderer.h>
 #include <HalFrontlight.h>
+#include <HalTiltSensor.h>
 
 #include <algorithm>
 #include <utility>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
 #include "util/SlideSwitch.h"
 
 using paperside::ControlsActivity;
@@ -25,9 +27,15 @@ void ps_controls_draw(void* host, const PsRect* area);
 namespace {
 
 enum Level : uint8_t { BRIGHTNESS, WARMTH };
-enum Control : uint8_t { NIGHT, REFRESH, BLUETOOTH };
+enum Control : uint8_t { NIGHT, REFRESH, BLUETOOTH, LIGHT };
 
 constexpr int NONE = -1;
+
+/// The slide switch can turn the light on and off as well. It only counts when somebody moves it, so the last one wins.
+void turnLight(const bool on) {
+  Frontlight.setOn(on);
+  SETTINGS.frontlightOn = on;
+}
 
 ControlsActivity& controlsOf(void* host) { return static_cast<ControlsActivity&>(*static_cast<Surface*>(host)); }
 
@@ -38,7 +46,7 @@ extern "C" {
 int32_t ps_level(const uint8_t level) {
   if (!Frontlight.present()) return NONE;
   if (level == WARMTH) return Frontlight.hasColorTemperature() ? Frontlight.warmth() : NONE;
-  return Frontlight.isOn() || slideSwitchOwnsLight() ? Frontlight.brightness() : 0;
+  return Frontlight.isOn() ? Frontlight.brightness() : 0;
 }
 
 void ps_set_level(const uint8_t level, const uint8_t percent) {
@@ -47,20 +55,19 @@ void ps_set_level(const uint8_t level, const uint8_t percent) {
     SETTINGS.frontlightWarmth = percent;
     return;
   }
-  // The slide switch turns it off, or else the lowest level does.
-  if (!slideSwitchOwnsLight()) {
-    Frontlight.setOn(percent > 0);
-    SETTINGS.frontlightOn = percent > 0;
-    if (percent == 0) return;
-  }
-  SETTINGS.frontlightBrightness = std::max<uint8_t>(1, percent);
-  Frontlight.setBrightness(SETTINGS.frontlightBrightness);
+  turnLight(percent > 0);
+  // It comes back as bright as it was.
+  if (percent == 0) return;
+  SETTINGS.frontlightBrightness = percent;
+  Frontlight.setBrightness(percent);
 }
 
 int32_t ps_control(const uint8_t control) {
   switch (control) {
     case NIGHT:
       return slideSwitchOwns(Settings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
+    case LIGHT:
+      return Frontlight.present() ? Frontlight.isOn() : NONE;
     case BLUETOOTH:
       return bleturner::status().compiledIn ? SETTINGS.ble.enabled != 0 : NONE;
     default:
@@ -69,6 +76,17 @@ int32_t ps_control(const uint8_t control) {
 }
 
 void ps_press_control(void* host, const uint8_t control) { controlsOf(host).press(control); }
+
+uint8_t ps_side() { return SETTINGS.orientation; }
+
+void ps_set_side(const uint8_t side) { SETTINGS.orientation = side; }
+
+bool ps_can_feel() { return halTiltSensor.isAvailable(); }
+
+// The book turns once it is in front again. Elsewhere nothing is seen of it.
+void ps_controls_turned(void* host) {
+  if (activityManager.isReaderActivity()) controlsOf(host).close();
+}
 
 void ps_close_controls(void* host) { controlsOf(host).close(); }
 
@@ -95,6 +113,8 @@ void ControlsActivity::press(const uint8_t control) {
   } else if (control == REFRESH) {
     renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
     finish();
+  } else if (control == LIGHT) {
+    turnLight(!Frontlight.isOn());
   } else if (control == BLUETOOTH) {
     SETTINGS.ble.enabled = !SETTINGS.ble.enabled;
     if (!SETTINGS.ble.enabled) bleturner::switchOff();

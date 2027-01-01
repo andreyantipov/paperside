@@ -16,6 +16,7 @@ const APPS: [App; 6] = [
 struct Fake {
     apps: Vec<App>,
     dock: Vec<String>,
+    order: Vec<String>,
     log: Vec<String>,
 }
 
@@ -28,6 +29,12 @@ impl Launcher for Fake {
     }
     fn set_dock(&mut self, ids: &[String]) {
         self.dock = ids.into();
+    }
+    fn order(&mut self) -> Vec<String> {
+        self.order.clone()
+    }
+    fn set_order(&mut self, ids: &[String]) {
+        self.order = ids.into();
     }
     fn open_app(&mut self, id: &str) {
         self.log.push(id.into());
@@ -42,7 +49,7 @@ fn ids(apps: &[App]) -> Vec<String> {
 }
 
 fn fake(dock: Vec<String>) -> Fake {
-    Fake { apps: APPS.into(), dock, log: Vec::new() }
+    Fake { apps: APPS.into(), dock, order: Vec::new(), log: Vec::new() }
 }
 
 fn draw(desktop: &Desktop) -> Page {
@@ -54,7 +61,7 @@ fn draw(desktop: &Desktop) -> Page {
 
 #[test]
 fn each_app_is_on_the_desktop_or_in_the_dock() {
-    for (docked, shown) in [(0, 0), (1, 1), (3, 3), (5, 5), (6, 5)] {
+    for (docked, shown) in [(0, 0), (1, 1), (3, 3), (4, 4), (6, 4)] {
         let mut fake = fake(ids(&APPS[..docked]));
         let desktop = Desktop::new(&mut fake);
         let page = draw(&desktop);
@@ -97,15 +104,57 @@ fn an_app_goes_into_the_dock_and_out_of_it() {
 }
 
 #[test]
-fn a_full_dock_takes_no_more() {
-    let mut fake = fake(ids(&APPS[..5]));
+fn an_app_gets_the_place_that_is_touched() {
+    let mut fake = fake(ids(&APPS[..3]));
     let desktop = Desktop::new(&mut fake);
-    assert!(!desktop.input(Input::Hold(0), &mut fake));
+    let names = |page: &Page| page.texts.iter().take(3).cloned().collect::<Vec<_>>();
+    let name = |at: usize| APPS[at].name.to_string();
+
+    choose(&desktop, 0, "Move", &mut fake);
+    // Only where it can go: those in the dock are not touched by mistake.
+    assert_eq!(draw(&desktop).touch.len(), 3);
+    assert!(desktop.input(Input::Tap(2), &mut fake));
+    assert_eq!(names(&draw(&desktop)), [name(4), name(5), name(3)]);
+    assert_eq!(fake.order, ids(&[APPS[4].clone(), APPS[5].clone(), APPS[3].clone()]));
+
+    choose(&desktop, 5, "Move", &mut fake);
+    assert!(desktop.input(Input::Tap(3), &mut fake));
+    assert_eq!(fake.dock, ids(&[APPS[2].clone(), APPS[0].clone(), APPS[1].clone()]));
+
+    // The buttons stay beside it as well.
+    choose(&desktop, 3, "Move", &mut fake);
+    for input in [Input::Previous, Input::Previous, Input::Confirm] {
+        assert!(desktop.input(input, &mut fake));
+        draw(&desktop);
+    }
+    assert_eq!(fake.dock, ids(&[APPS[0].clone(), APPS[2].clone(), APPS[1].clone()]));
+    assert_eq!(fake.log, [""; 0], "nothing was opened");
+}
+
+#[test]
+fn a_move_can_be_given_up() {
+    let mut fake = fake(ids(&APPS[..3]));
+    let desktop = Desktop::new(&mut fake);
+    for input in [Input::Tap(0), Input::Back, Input::Changed] {
+        choose(&desktop, 0, "Move", &mut fake);
+        assert!(desktop.input(input, &mut fake));
+        assert_eq!(draw(&desktop).touch.len(), APPS.len());
+    }
+    assert!(fake.order.is_empty());
+}
+
+#[test]
+fn a_full_dock_takes_no_more() {
+    let mut fake = fake(ids(&APPS[..4]));
+    let desktop = Desktop::new(&mut fake);
+    assert!(desktop.input(Input::Hold(0), &mut fake));
+    let page = draw(&desktop);
+    assert!(page.texts.contains(&"Move".into()) && !page.texts.contains(&"Pin".into()));
 }
 
 #[test]
 fn a_menu_has_the_actions_of_the_app_and_goes_away() {
-    for dock in [1, 5] {
+    for dock in [1, 4] {
         let mut fake = fake(ids(&APPS[..dock]));
         for app in &mut fake.apps {
             app.actions = vec!["One".into(), "Two".into()];

@@ -10,7 +10,7 @@ namespace paperside {
 
 // As in the crate `paperside-ui`, where `gesture.rs` says what a movement of the finger means on each of them.
 enum class Place : uint8_t { Desktop, App, Sheet, Controls };
-enum class Meaning : uint8_t { Nothing, Home, Controls, Back, Close, Next, Previous };
+enum class Meaning : uint8_t { Nothing, Home, Controls, Back, Close, Next, Previous, System };
 
 // `screen` is the name of the activity.
 Place placeOf(std::string_view screen);

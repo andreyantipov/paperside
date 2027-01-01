@@ -1,0 +1,4 @@
+{
+  "builtIn": ["books", "sync", "settings"],
+  "registries": ["andreyantipov/paperside-apps"]
+}

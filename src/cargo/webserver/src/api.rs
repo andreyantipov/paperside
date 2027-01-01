@@ -8,6 +8,7 @@ use crate::assets::ASSETS;
 use crate::documents::{self, Document};
 use crate::http::{Chunks, Connection, Request};
 use crate::place::{self, Place};
+use crate::profile::profile;
 use crate::{Hold, Host, Session, files, library, path};
 
 const JSON: &str = "application/json";
@@ -45,6 +46,19 @@ pub fn held<T>(
     };
     host.release();
     result
+}
+
+/// For the screens of Picco, which do the same with a book as a phone does. Returns whether it was done.
+pub fn delete_book(path: &str, host: &mut dyn Host) -> bool {
+    let remove = |host: &mut dyn Host| if files::remove(path, host) { Ok(()) } else { fail(FAILED, "") };
+    held(Some(path), host, remove).is_ok()
+}
+
+/// The book opens at its beginning again.
+pub fn start_over(path: &str, host: &mut dyn Host) -> bool {
+    let beginning = Place { chapter: 0, offset: Some(0), part: 0.0 };
+    let write = |host: &mut dyn Host| if place::write(path, beginning, host) { Ok(()) } else { fail(FAILED, "") };
+    held(Some(path), host, write).is_ok()
 }
 
 /// Answers one request, and returns the connection if there can be another.
@@ -94,6 +108,14 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
             }
             None => fail(MISSING, "This reader has no certificate"),
         },
+        ("GET", "/paperside.mobileconfig") => match host.certificate() {
+            Some(certificate) => {
+                let network = host.own_network(connection.peer());
+                let profile = profile(&certificate, network.as_ref());
+                return connection.reply("200 OK", "application/x-apple-aspen-config", profile.as_bytes(), host);
+            }
+            None => fail(MISSING, "This reader has no certificate"),
+        },
         ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),
@@ -102,6 +124,7 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         // Nothing on Picco tells of it, as it does of new firmware.
         ("PUT", "/api/apps") => receive_part(request, connection, host).map(drop),
         ("POST", "/api/apps") => install_app(request, host),
+        ("POST", "/api/clock") => set_clock(request, connection, host),
         ("POST", "/api/folder") => create_folder(request, host),
         ("POST", "/api/move") => rename(request, host),
         (method, address) => {
@@ -161,7 +184,11 @@ pub fn reply_error(connection: &mut Connection, status: &str, message: &str, hos
 
 fn read_document(document: Document, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
     let json = match document {
-        Document::Status => Ok(documents::read(document, host)),
+        Document::Status => {
+            let mut status = documents::read(document, host);
+            status["direct"] = host.own_network(connection.peer()).is_some().into();
+            Ok(status)
+        }
         _ => held(None, host, |host| Ok(documents::read(document, host))),
     };
     match json {
@@ -185,6 +212,18 @@ fn change(
         };
         result.map_err(|message| (BAD, message))
     })
+}
+
+/// A phone knows the time everywhere, and Picco only from it.
+fn set_clock(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<(), Failure> {
+    let json = serde_json::from_slice::<serde_json::Value>(&read_json(request, connection, host)?).unwrap_or_default();
+    // No place on earth is further away from UTC.
+    let minutes = |name: &str| json[name].as_i64().filter(|minutes| minutes.abs() <= 15 * 60);
+    let (Some(seconds), Some(offset), Some(later)) = (json["now"].as_i64(), minutes("offset"), minutes("later")) else {
+        return fail(BAD, "Bad request");
+    };
+    host.set_clock(seconds, offset as i32, later as i32);
+    Ok(())
 }
 
 fn read_json(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<Vec<u8>, Failure> {
@@ -373,6 +412,10 @@ fn receive_part(request: &Request, connection: &mut Connection, host: &mut dyn H
     let from = request.query("from").map_or(Some(0), |from| from.parse().ok());
     if from != Some(if from == Some(0) { 0 } else { size_of(&part, host) }) {
         return fail(ELSEWHERE, "The upload goes on from another place");
+    }
+    // Safari can lose what is in a file that it keeps, and then it sends nothing and calls that a success.
+    if request.query("size").is_some_and(|whole| whole.parse().ok() != from.map(|from| from + size)) {
+        return fail(ELSEWHERE, "Part of the file is missing");
     }
     let new = from == Some(0);
     if new && !remove_parts(host) {

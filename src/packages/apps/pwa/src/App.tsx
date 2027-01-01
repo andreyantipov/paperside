@@ -7,6 +7,7 @@ import { Shelf } from "./books/Books.tsx"
 import { AppPage } from "./apps/AppPage.tsx"
 import { Apps } from "./apps/Apps.tsx"
 import { BooksPage } from "./apps/BooksPage.tsx"
+import { Registries } from "./apps/Registries.tsx"
 import { TextPage } from "./apps/TextPage.tsx"
 import { apps } from "./companion/apps.ts"
 import { useCompanion } from "./companion/companion.ts"
@@ -38,6 +39,7 @@ const Router = createRouter({
     { path: "/apps/books", component: BooksPage },
     { path: "/apps/books/catalogs", component: Catalogs },
     { path: "/apps/books/:category", component: () => <Category back="/apps/books" /> },
+    { path: "/apps/registries", component: Registries },
     { path: "/apps/:app", component: AppPage },
     { path: "/apps/:app/:name", component: TextPage }
   ]

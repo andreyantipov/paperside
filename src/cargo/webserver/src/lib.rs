@@ -12,13 +12,16 @@ mod http;
 mod library;
 mod path;
 mod place;
+mod profile;
 mod session;
 
 use std::io;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-pub use apps::{FOLDER as APPS, Installed};
+pub use api::{delete_book, start_over};
+pub use apps::{FOLDER as APPS, GONE, Installed, gone};
+pub use profile::OwnNetwork;
 pub use session::{Session, State};
 
 /// Browsers open spare connections and leave them silent, so requests wait here until they talk.
@@ -110,6 +113,9 @@ pub trait Host: BookFiles {
     fn secure_address(&mut self) -> Option<String>;
     /// The certificate that a phone has to trust before that, in DER.
     fn certificate(&mut self) -> Option<Vec<u8>>;
+    /// The network that the reader has opened itself, if this phone is in it. Then it knows the password already, and
+    /// nobody else may ever get it.
+    fn own_network(&mut self, phone: Ipv4Addr) -> Option<OwnNetwork>;
     /// Starts to encrypt a connection, which does not block.
     fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>>;
 
@@ -128,6 +134,8 @@ pub trait Host: BookFiles {
     fn text_changed(&mut self, app: &str, name: &str);
     /// In percent.
     fn battery(&mut self) -> u8;
+    /// Seconds since 1970, how many minutes the phone is before UTC, and the same in half a year.
+    fn set_clock(&mut self, seconds: i64, offset: i32, later: i32);
     /// The Wi-Fi network that the reader is in.
     fn network(&mut self) -> String;
     /// The book that is read on it, or was last. Asked at any time, so not from what the reader works with.

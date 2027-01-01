@@ -15,11 +15,19 @@ pub struct AppIcon<'a> {
 impl AppIcon<'_> {
     pub const HEIGHT: i16 = Self::TILE + spacing::S + Self::NAME;
     pub const TILE: i16 = sizes::ROW;
+    /// How many stand next to each other.
+    pub const COLUMNS: usize = 4;
     const NAME: i16 = sizes::ICON;
+
+    /// From one to the next. The first and the last one of a row stand at the margins, as everything on every other
+    /// screen.
+    pub const fn step(width: i16) -> i16 {
+        (width - Self::TILE) / (Self::COLUMNS as i16 - 1)
+    }
 
     /// In the middle of the width of `area`.
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let App { name, icon, .. } = self.app;
+        let name = &self.app.name;
         let middle = area.x + area.width / 2;
         let tile = Rect::new(middle - Self::TILE / 2, area.y, Self::TILE, Self::TILE);
         let around = tile.inset(-spacing::XS);
@@ -27,9 +35,7 @@ impl AppIcon<'_> {
             canvas.holdable(Rect { height: Self::HEIGHT + spacing::XS, ..around }, value);
         }
         canvas.raise(tile, radii::TILE);
-        let inset = (Self::TILE - Icon::SIZE) / 2;
-        canvas.image(icon, tile.x + inset, tile.y + inset);
-        badge::draw(self.app.badge, canvas, tile);
+        draw_face(self.app, canvas, tile);
         if self.focus {
             canvas.stroke(around, FOCUS, radii::TILE + spacing::XS as u8);
         }
@@ -43,4 +49,27 @@ impl AppIcon<'_> {
         canvas.clear(Rect::new(text.x - spacing::XS, y, width + 2 * spacing::XS, Self::NAME), 0);
         canvas.text(text, name, style);
     }
+}
+
+const WEEKDAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+
+/// What is on the plate of an app, wherever that is: its icon or today, and what its badge says.
+pub(super) fn draw_face(app: &App, canvas: &mut dyn Canvas, tile: Rect) {
+    const EDGE: i16 = 2;
+    if let Some(date) = app.today {
+        let small = Style::new(Font::Footnote).bold().centered().white();
+        let word = WEEKDAYS[usize::from(date.weekday())];
+        let high = canvas.text_height(word, small, tile.width);
+        // Only its upper corners are round.
+        canvas.fill(Rect { height: high + spacing::M, ..tile }, radii::TILE);
+        canvas.clear(Rect::new(tile.x + EDGE, tile.y + high, tile.width - 2 * EDGE, spacing::M), 0);
+        canvas.text(Rect { height: high, ..tile }, word, small);
+        let (number, large) = (date.day.to_string(), Style::new(Font::Large).bold().centered());
+        let (height, rest) = (canvas.text_height(&number, large, tile.width), tile.height - high - EDGE);
+        canvas.text(Rect { y: tile.y + high + (rest - height) / 2, height, ..tile }, &number, large);
+    } else {
+        let inset = (tile.width - Icon::SIZE) / 2;
+        canvas.image(&app.icon, tile.x + inset, tile.y + inset);
+    }
+    badge::draw(app.badge, canvas, tile);
 }

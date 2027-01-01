@@ -62,12 +62,14 @@ function Gallery() {
             <Menu
               label="View Options"
               icon={<DotsIcon />}
-              choices={[
-                { value: "covers", title: "Covers", icon: GridIcon },
-                { value: "rows", title: "List", icon: RowsIcon }
-              ]}
-              value="covers"
-              onChange={nothing}
+              choices={{
+                all: [
+                  { value: "covers", title: "Covers", icon: GridIcon },
+                  { value: "rows", title: "List", icon: RowsIcon }
+                ],
+                value: "covers",
+                onChange: nothing
+              }}
               items={[{ title: "Collections", icon: FolderIcon, onSelect: nothing }]}
             />
             <Button kind="round" label="Sync" busy on>

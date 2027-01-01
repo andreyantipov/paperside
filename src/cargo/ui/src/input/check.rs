@@ -8,6 +8,8 @@ pub struct Check<'a> {
     pub on: bool,
     /// Of a touch on it.
     pub value: usize,
+    /// Of a touch on its words, if that does something else. That one can be long.
+    pub words: Option<usize>,
 }
 
 impl Check<'_> {
@@ -26,7 +28,14 @@ impl Check<'_> {
     }
 
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
-        canvas.touchable(area, self.value);
+        match self.words {
+            None => canvas.touchable(area, self.value),
+            Some(words) => {
+                let left = Rect { width: sizes::TOUCH, ..area };
+                canvas.touchable(left, self.value);
+                canvas.holdable(Rect { x: left.right(), width: area.width - left.width, ..area }, words);
+            }
+        }
         let line = canvas.text_height("X", Self::STYLE, area.width);
         let height = canvas.text_height(self.title, Self::STYLE, Self::text(area.width));
         let top = area.y + (area.height - height) / 2;

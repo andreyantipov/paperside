@@ -190,6 +190,9 @@ importers:
 
   src/packages/apps/pwa:
     dependencies:
+      '@paperside/registries':
+        specifier: workspace:*
+        version: link:../../libs/registries
       '@paperside/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -224,6 +227,8 @@ importers:
       vite:
         specifier: 8.4.6
         version: 8.4.6(@types/node@26.6.12)
+
+  src/packages/libs/registries: {}
 
   src/packages/libs/tokens: {}
 

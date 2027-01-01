@@ -31,6 +31,8 @@ struct Host<C> {
     /// There is one only while the app draws.
     canvas: Option<C>,
     system: Box<dyn System>,
+    /// What was written on the keyboard, until the app has taken it.
+    typed: Option<String>,
     limits: StoreLimits,
 }
 
@@ -54,7 +56,7 @@ impl<C: Canvas + 'static> Running<C> {
             .tables(1)
             .trap_on_grow_failure(true)
             .build();
-        let mut store = Store::new(&engine, Host { canvas: None, system, limits });
+        let mut store = Store::new(&engine, Host { canvas: None, system, typed: None, limits });
         store.limiter(|host| &mut host.limits);
         store.set_fuel(FUEL)?;
         let mut linker = Linker::new(&engine);
@@ -67,6 +69,10 @@ impl<C: Canvas + 'static> Running<C> {
 
     /// Returns whether the screen must be drawn again.
     pub fn input(&mut self, input: Input) -> Result<bool, Stopped> {
+        if input == Input::Typed {
+            // What was written before counts no more, also if the app has never asked for it.
+            self.store.data_mut().typed = None;
+        }
         Ok(self.call::<_, i32>("input", input.to_wire())? != 0)
     }
 

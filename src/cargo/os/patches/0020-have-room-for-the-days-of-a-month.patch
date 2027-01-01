@@ -1,0 +1,14 @@
+--- a/src/components/UiAppHost.h
++++ b/src/components/UiAppHost.h
+@@ -25,8 +25,9 @@
+   // the screens used to pick individually): FreeInkApp, Screen and Frame are
+   // capacity-templated, so per-screen capacities each minted a fresh copy of
+   // that code in flash. The wider interaction buffer costs ~300 bytes of RAM
+-  // per live host, bounded by the activity stack depth.
+-  using UiApp = freeink::ui::FreeInkApp<24, 6>;
++  // per live host, bounded by the activity stack depth. A month of Paperside has
++  // 31 days and what is around them, see `MOST` in `paperside_ui::testing`.
++  using UiApp = freeink::ui::FreeInkApp<40, 6>;
+   using UiScreen = UiApp::ScreenType;
+ 
+   explicit UiAppHost(const GfxRenderer& renderer);

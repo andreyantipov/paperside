@@ -47,9 +47,9 @@ const unlessRefused = async (work: () => Promise<unknown>) => {
 
 export const useCompanion = () => {
   /** What was exchanged since they met. */
-  let had = { books: false, settings: false, places: false, files: false, apps: false, texts: 0 }
+  let had = { clock: false, books: false, settings: false, places: false, files: false, apps: false, texts: 0 }
   const forget = () =>
-    void (had = { books: false, settings: false, places: false, files: false, apps: false, texts: 0 })
+    void (had = { clock: false, books: false, settings: false, places: false, files: false, apps: false, texts: 0 })
   let due = 0
   // Any answer of Picco shows that it is back, but only `look` does what waits for that.
   createEffect(away, (isAway) => {
@@ -81,6 +81,8 @@ export const useCompanion = () => {
         reader.note(status)
         // A newer app can come the next time as well.
         await renew().catch(() => {})
+        // Notes and a calendar need it.
+        if (!had.clock) had.clock = await unlessRefused(() => run(picco.setClock))
         // The books come first: they are what the app is for. Everything else can wait for them.
         if (!had.books || library.pending() > 0) {
           had.books = await unlessRefused(library.exchange)

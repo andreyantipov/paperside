@@ -42,11 +42,10 @@ const shape = (lean: number, height: number) => {
 
 /** Glass gives way at the edge, but less and less: however far the finger goes, never more than `most`. */
 const give = (over: number, most: number) => Math.sign(over) * most * (1 - 1 / (Math.abs(over) / (most * 3) + 1))
-/** The bar when the drop in it presses `spill` pixels over its edge: its other end stays, and this one flows out. */
-const bulge = (spill: number, width: number, height: number) => ({
-  transform: `translateX(${spill / 2}px) scale(${1 + Math.abs(spill) / width}, ${1 - Math.abs(spill) / width / 3})`,
-  borderRadius: shape((spill / width) * 5, height)
-})
+/** The bar when a finger pulls it over its edge: its other end stays. Only its length changes, or its words would jump. */
+const bulge = (spill: number, width: number) => `translateX(${spill / 2}px) scaleX(${1 + Math.abs(spill) / width})`
+/** What the bar takes to come back, in milliseconds. It does not swing, as it lies under everything else. */
+const RETURN = 300
 
 /** The glass under the open tab. It flows to another one like a drop, and can be taken there by a finger. */
 export function createLens(current: () => number) {
@@ -76,7 +75,8 @@ export function createLens(current: () => number) {
     rest(index)
     if (index < 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return pull(0)
     const distance = before - middle()
-    if (Math.abs(distance) <= 1 && !spill) return
+    pull(0)
+    if (Math.abs(distance) <= 1) return
     const isAtEdge = index === 0 || index === tabs().length - 1
     lens.animate(flow(distance, width(), isAtEdge), FLOW)
     // Apart from the way itself, which is left to the graphics chip.
@@ -87,26 +87,14 @@ export function createLens(current: () => number) {
       }),
       FLOW
     )
-    // What arrives at the edge makes the bar flow out, and is never seen outside of it.
-    const from = spill
-    pull(0)
-    settle((front) => from * (1 - front) - (isAtEdge ? Math.max(front - 1, 0) * distance : 0))
   }
   const pull = (over: number) => {
+    const before = bar.style.transform
     spill = over
-    Object.assign(
-      bar.style,
-      over ? bulge(over, bar.offsetWidth, bar.offsetHeight) : { transform: "", borderRadius: "" }
-    )
-  }
-  /** The bar on its way back, when it bulges by this much. */
-  const settle = (over: (front: number) => number) => {
-    const { offsetWidth, offsetHeight } = bar
-    const still = { ...bulge(0, offsetWidth, offsetHeight), transform: "none" }
-    bar.animate(
-      moments((front) => bulge(over(front), offsetWidth, offsetHeight), still),
-      FLOW
-    )
+    bar.style.transform = over ? bulge(over, bar.offsetWidth) : ""
+    // The finger has let go of it.
+    if (before && !drag)
+      bar.animate([{ transform: before }, { transform: "none" }], { duration: RETURN, easing: "ease-out" })
   }
   const end = () => {
     if (!drag) return
@@ -149,7 +137,7 @@ export function createLens(current: () => number) {
         }
         const x = drag.from + event.clientX - drag.x
         const last = (tabs().length - 1) * width()
-        pull(give(x - Math.min(Math.max(x, 0), last), width() / 6))
+        pull(give(x - Math.min(Math.max(x, 0), last), width() / 10))
         // The faster it goes, the longer and flatter it gets. At the edge its nose grows towards it.
         const speed = (event.clientX - drag.last) / Math.max(event.timeStamp - drag.time, 1)
         const stretch = Math.min(Math.abs(speed) * 0.15, 0.25)

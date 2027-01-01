@@ -20,7 +20,7 @@ import {
 import { useParams } from "@solidjs/router"
 import { For, Match, onSettled, Show, Switch } from "solid-js"
 import { reader } from "@pwa/companion/settings.ts"
-import { Connection } from "@pwa/companion/Connection.tsx"
+import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
 import { update } from "@pwa/picco/firmware.ts"
 import { away, near } from "@pwa/picco/presence.ts"
 import type { Setting } from "@pwa/picco/schema.ts"
@@ -49,7 +49,11 @@ export function Settings() {
       </Group>
       <FromPicco>
         <Group>
-          <Row title="BOOX Picco" note={near() ? reader.status()?.network : undefined}>
+          <Row
+            title="BOOX Picco"
+            note={near() ? reader.status()?.network : undefined}
+            {...(near() ? {} : { onPress: askToConnect })}
+          >
             <Detail text={near() ? `${reader.status()?.battery}%` : "Not Connected"} />
           </Row>
         </Group>

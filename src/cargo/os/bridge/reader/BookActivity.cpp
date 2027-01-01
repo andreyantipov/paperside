@@ -7,6 +7,7 @@
 #include <HalDisplay.h>
 #include <HalGPIO.h>
 #include <HalStorage.h>
+#include <HalTiltSensor.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -46,6 +47,11 @@ struct PsState {
   bool ended;
   bool busy;
 };
+// Of ../../src/device/apps.rs.
+void ps_keep_open(const uint8_t* path, size_t length);
+// Of ../../src/device/turn.rs.
+bool ps_turn_begin();
+void ps_turn_feel(float x, float y, float z);
 void* ps_reader_new(void* host);
 void ps_reader_free(void* reader);
 void ps_reader_state(const void* reader, void* host, PsState* state);
@@ -71,6 +77,8 @@ constexpr uint32_t PATIENCE = 1000;
 constexpr size_t MIN_FREE = 32 * 1024;
 constexpr size_t MIN_BLOCK = 16 * 1024;
 constexpr int MAX_QUEUED = 5;
+// How often the sensor is asked how Picco is held.
+constexpr uint32_t TURN_PAUSE = 400;
 
 BookActivity& bookOf(void* host) { return static_cast<BookActivity&>(*static_cast<Surface*>(host)); }
 
@@ -205,10 +213,17 @@ namespace paperside {
 // The activity manager has the RenderLock here.
 BookActivity::~BookActivity() {
   ImageBlock::setExtractor(nullptr, nullptr);
+  halTiltSensor.watchGravity(false);
   if (radioStopped) bleturner::afterPaint();
   if (reader) ps_reader_free(reader);
   section.reset();
   bookFontSystem.close();
+}
+
+void BookActivity::onExit() {
+  ReaderActivity::onExit();
+  const bool isOpen = reader && !isClosed && !ended;
+  ps_keep_open(reinterpret_cast<const uint8_t*>(bookPath.data()), isOpen ? bookPath.size() : 0);
 }
 
 bool BookActivity::loadBook() {
@@ -327,6 +342,18 @@ bool BookActivity::send(const uint8_t kind, const size_t value) {
   return changed;
 }
 
+void BookActivity::feelTurn() {
+  const uint32_t now = millis();
+  // The controls were over the book, or it was just opened.
+  if (now - feltAt > 4 * TURN_PAUSE) halTiltSensor.watchGravity(turnsItself = ps_turn_begin());
+  if (now - feltAt < TURN_PAUSE) return;
+  feltAt = now;
+  float x = 0;
+  float y = 0;
+  float z = 0;
+  if (turnsItself && halTiltSensor.readGravity(x, y, z)) ps_turn_feel(x, y, z);
+}
+
 void BookActivity::loop() {
   using Button = MappedInputManager::Button;
   if (!reader) {
@@ -343,7 +370,8 @@ void BookActivity::loop() {
   rememberBookOnceRendered();
   clearEndOfBookOptionsIfNeeded();
   handleEndOfBookReached();
-  // The screen was turned in the settings of the app.
+  feelTurn();
+  // The screen was turned: by hand, in the app, or in the controls.
   if (orientation != SETTINGS.orientation) {
     RenderLock lock;
     orientation = SETTINGS.orientation;
@@ -363,6 +391,7 @@ void BookActivity::loop() {
     return;
   }
   if (meaningOf(mappedInput, renderer, Place::App) == Meaning::Back) {
+    isClosed = true;
     activityManager.goToLibrary();
     return;
   }
@@ -560,8 +589,10 @@ void BookActivity::renderBook() {
   if (scene.kind == END) return requestUpdate();
 
   if (covered == NOTHING && scene.kind == PAGE) {
+    signs::clear();
     showPage();
   } else {
+    signs::clear();
     if (covered == PART && scene.kind == PAGE) {
       renderer.setDitherImagesInBw(true);
       drawPage();

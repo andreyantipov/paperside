@@ -3,8 +3,11 @@ import { picco, run } from "./picco.ts"
 
 export const isSecure = () => location.protocol === "https:"
 
-/** Not a place that the router knows. Safari offers to install what comes from there. */
-export const getCertificate = () => location.assign("/paperside.cer")
+/**
+ * The profile with the certificate and, for an iPhone in the network of Picco, with this network: it is joined by itself
+ * from then on. Not a place that the router knows. Safari offers to install what comes from there.
+ */
+export const getProfile = () => location.assign("/paperside.mobileconfig")
 
 /** A site cannot ask what the iPhone trusts. It can only see whether a request gets through. */
 const isTrusted = (address: string) =>

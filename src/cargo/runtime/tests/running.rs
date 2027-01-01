@@ -1,33 +1,7 @@
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::rc::Rc;
-
 use paperside_runtime::{Running, Stopped};
-use paperside_sdk::System;
+use paperside_sdk::testing::Folder;
 use paperside_ui::app::Input;
 use paperside_ui::testing::{Page, SCREEN};
-
-#[derive(Clone, Default)]
-struct Folder {
-    files: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
-    closed: Rc<RefCell<bool>>,
-}
-
-impl System for Folder {
-    fn files(&mut self) -> Vec<String> {
-        self.files.borrow().keys().cloned().collect()
-    }
-    fn read(&mut self, name: &str) -> Option<Vec<u8>> {
-        self.files.borrow().get(name).cloned()
-    }
-    fn write(&mut self, name: &str, bytes: &[u8]) -> bool {
-        self.files.borrow_mut().insert(name.into(), bytes.into());
-        true
-    }
-    fn close(&mut self) {
-        *self.closed.borrow_mut() = true;
-    }
-}
 
 /// An app with this in `start`, `input` and `draw`. At 0 in its memory there is "note.txt", and at 16 a path.
 fn app(start: &str, input: &str, draw: &str) -> Vec<u8> {
@@ -38,6 +12,10 @@ fn app(start: &str, input: &str, draw: &str) -> Vec<u8> {
             (import "paperside1" "read" (func $read (param i32 i32 i32 i32) (result i32)))
             (import "paperside1" "write" (func $write (param i32 i32 i32 i32) (result i32)))
             (import "paperside1" "files" (func $files (param i32 i32) (result i32)))
+            (import "paperside1" "remove" (func $remove (param i32 i32) (result i32)))
+            (import "paperside1" "ask" (func $ask (param i32 i32 i32 i32)))
+            (import "paperside1" "typed" (func $typed (param i32 i32) (result i32)))
+            (import "paperside1" "now" (func $now (param i32 i32) (result i32)))
             (import "paperside1" "close" (func $close))
             (memory (export "memory") 1)
             (data (i32.const 0) "note.txt")
@@ -67,11 +45,11 @@ fn draws_keeps_files_and_closes() {
     let draw = "(call $text (i32.const 18) (i32.const 60) (i32.const 400) (i32.const 24)
                 (i32.const 0) (i32.const 8) (i32.const 0x01000001))";
     let (mut app, folder) = run(&app(keep, input, draw)).unwrap();
-    assert_eq!(folder.files.borrow()["note.txt"], b"note");
+    assert_eq!(folder.text("note.txt").unwrap(), "note");
     assert_eq!(app.draw(Page::default(), SCREEN).unwrap().texts, ["note.txt"]);
     assert!(!app.input(Input::Tap(0)).unwrap());
     assert!(app.input(Input::Tap(7)).unwrap());
-    assert!(*folder.closed.borrow());
+    assert!(folder.kept().closed);
 }
 
 #[test]
@@ -81,8 +59,23 @@ fn reads_as_much_as_there_is_room_for() {
                  (i32.eq (i32.load (i32.const 100)) (i32.const 0x6261))";
     let (mut app, folder) = run(&app("", input, "")).unwrap();
     assert!(!app.input(Input::Next).unwrap());
-    folder.files.borrow_mut().insert("note.txt".into(), b"abcdef".into());
+    folder.kept().files.insert("note.txt".into(), b"abcdef".into());
     assert!(app.input(Input::Next).unwrap());
+}
+
+#[test]
+fn asks_for_a_text_and_gets_it_once() {
+    // Whether the first four letters of what was written are "note", after it was asked how long it is.
+    let input = "(call $ask (i32.const 0) (i32.const 4) (i32.const 5) (i32.const 3))
+                 (drop (call $typed (i32.const 0) (i32.const 0)))
+                 (i32.and (i32.eq (call $typed (i32.const 100) (i32.const 4)) (i32.const 5))
+                          (i32.eq (i32.load (i32.const 100)) (i32.load (i32.const 0))))";
+    let (mut app, folder) = run(&app("", input, "")).unwrap();
+    assert!(!app.input(Input::Typed).unwrap());
+    assert_eq!(folder.kept().asked, Some(("note".into(), "txt".into())));
+    folder.kept().typed = Some("notes".into());
+    assert!(app.input(Input::Typed).unwrap());
+    assert!(!app.input(Input::Typed).unwrap(), "it is gone by now");
 }
 
 #[test]
@@ -91,9 +84,12 @@ fn stays_in_its_folder() {
         (call $write (i32.const 16) (i32.const 9) (i32.const 0) (i32.const 4))
         (i32.ne (call $read (i32.const 16) (i32.const 9) (i32.const 100) (i32.const 10)) (i32.const -1)))";
     let (mut app, folder) = run(&app("", input, "")).unwrap();
-    folder.files.borrow_mut().insert("../secret".into(), b"secret".into());
+    folder.kept().files.insert("../secret".into(), b"secret".into());
     assert!(!app.input(Input::Next).unwrap());
-    assert_eq!(folder.files.borrow()["../secret"], b"secret");
+    let remove = "(call $remove (i32.const 16) (i32.const 9))";
+    let mut other = Running::<Page>::start(&self::app("", remove, ""), Box::new(folder.clone())).unwrap();
+    assert!(!other.input(Input::Next).unwrap());
+    assert_eq!(folder.text("../secret").unwrap(), "secret");
 }
 
 #[test]
@@ -115,7 +111,7 @@ fn stops_one_that_takes_too_much() {
     }
     let input = "(call $files (i32.const 65530) (i32.const 10))";
     let (mut app, folder) = run(&app("", input, "")).unwrap();
-    folder.files.borrow_mut().insert("long enough".into(), Vec::new());
+    folder.kept().files.insert("long enough".into(), Vec::new());
     why(app.input(Input::Next));
 }
 

@@ -22,6 +22,7 @@ class BookActivity final : public ReaderActivity, public Surface {
   BookActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path, bool fastFirstRefresh)
       // The emulator and CrossPoint's logs know the reader by this name.
       : ReaderActivity("EpubReader", renderer, mappedInput, std::move(path), fastFirstRefresh), Surface(renderer) {}
+  void onExit() override;
   ~BookActivity() override;
 
   void loop() override;
@@ -38,6 +39,8 @@ class BookActivity final : public ReaderActivity, public Surface {
   bool change(uint8_t setting, bool more);
 
  private:
+  // Somebody went back to the library. Every other way out leaves the book open.
+  bool isClosed = false;
   struct Margins {
     int top, right, bottom, left;
   };
@@ -64,6 +67,7 @@ class BookActivity final : public ReaderActivity, public Surface {
 
   bool send(uint8_t kind, size_t value = 0);
   void learn();
+  void feelTurn();
   void loopPanel();
   bool followLink();
   void turnQueued();
@@ -95,6 +99,9 @@ class BookActivity final : public ReaderActivity, public Surface {
   bool isWarm = true;
   int queued = 0;
   uint8_t orientation = 0;
+  // Picco finds out by itself how it is held.
+  bool turnsItself = false;
+  uint32_t feltAt = 0;
 
   // Somebody waits for a page.
   bool isWaiting = false;

@@ -25,6 +25,7 @@ export type Values<F extends ReadonlyArray<Field>> = Record<F[number]["name"], s
 export function FormSheet<Item, const F extends ReadonlyArray<Field>>(props: {
   controller: SheetController<Item>
   title: string
+  note?: string | undefined
   fields: (item: Item) => F
   onSubmit: (values: Values<F>, item: Item) => Promise<unknown>
 }) {
@@ -55,7 +56,7 @@ export function FormSheet<Item, const F extends ReadonlyArray<Field>>(props: {
       {(item) => (
         // The return key presses the button above, which does the work.
         <form ref={form} id={id()} onSubmit={(event) => event.preventDefault()}>
-          <Group>
+          <Group note={props.note}>
             <For each={props.fields(item) as ReadonlyArray<Field>}>
               {(field) => (
                 <Row label title={field.label}>

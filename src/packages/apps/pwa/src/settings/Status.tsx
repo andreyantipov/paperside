@@ -6,8 +6,9 @@ import { sync } from "@pwa/companion/companion.ts"
 import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
 import { booksHere } from "@pwa/companion/library.ts"
 import { isOnHomeScreen } from "@pwa/install/safari.ts"
+import { reader } from "@pwa/companion/settings.ts"
 import { near } from "@pwa/picco/presence.ts"
-import { installInSafari, isSecure, trustedAddress } from "@pwa/picco/secure.ts"
+import { getProfile, installInSafari, isSecure, trustedAddress } from "@pwa/picco/secure.ts"
 import { Step } from "@pwa/Step.tsx"
 
 /** What does not depend on whether Picco is near right now. */
@@ -48,6 +49,11 @@ export function Status() {
           />
           <Step number={2} title="Add it to the Home Screen" note="Safari shows how, step by step." />
           <Step number={3} title="Remove the old icon" note="Once the new one shows your books." />
+        </Group>
+      </Show>
+      <Show when={isSetUp() && reader.status()?.direct}>
+        <Group note="Install this profile once. After that there is no code to scan: your iPhone joins Picco whenever Sync is on.">
+          <Row title="Join Picco Automatically" color="blue" onPress={getProfile} />
         </Group>
       </Show>
       <Group title="Sync">

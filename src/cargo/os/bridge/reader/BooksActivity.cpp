@@ -186,7 +186,7 @@ void BooksActivity::loop() {
   const auto meant = gesture();
   if (meant == Meaning::Next) return send(Press::Turn, 1);
   if (meant == Meaning::Previous) return send(Press::Turn, 0);
-  if (const auto value = tapped()) return send(Press::Tap, *value);
+  if (const auto value = tapped()) return send(wasHeld() ? Press::Hold : Press::Tap, *value);
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) return send(Press::Confirm);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) return send(Press::Back);
   buttons.onNext([this] { send(Press::Next); });

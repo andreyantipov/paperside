@@ -1,4 +1,4 @@
-/** A page with a list on the reader that grows and shrinks: networks or catalogs. */
+/** A page with a list that grows and shrinks, such as networks or catalogs. */
 import {
   Button,
   createSheet,
@@ -18,13 +18,24 @@ import { FromPicco } from "./FromPicco.tsx"
 export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
   title: string
   back: string
+  /** The iPhone has this list itself, and does not need Picco for it. */
+  isHere?: boolean
   empty: string
   entries: ReadonlyArray<A>
   row: (entry: A) => { title: string; note?: string }
   onRemove: (entry: A) => Promise<unknown>
-  form: { title: string; fields: F; onSubmit: (values: Values<F>) => Promise<unknown> }
+  form: { title: string; note?: string; fields: F; onSubmit: (values: Values<F>) => Promise<unknown> }
 }) {
   const adding = createSheet()
+  const list = () => (
+    <Show when={props.entries.length > 0} fallback={<Notice title="Nothing Added" text={props.empty} />}>
+      <Group note="Swipe left to delete.">
+        <For each={props.entries}>
+          {(entry) => <RemovableRow {...props.row(entry)} onRemove={() => props.onRemove(entry)} />}
+        </For>
+      </Group>
+    </Show>
+  )
   return (
     <Page
       title={props.title}
@@ -38,18 +49,13 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
         </>
       }
     >
-      <FromPicco>
-        <Show when={props.entries.length > 0} fallback={<Notice title="Nothing Added" text={props.empty} />}>
-          <Group note="Swipe left to delete.">
-            <For each={props.entries}>
-              {(entry) => <RemovableRow {...props.row(entry)} onRemove={() => props.onRemove(entry)} />}
-            </For>
-          </Group>
-        </Show>
-      </FromPicco>
+      <Show when={props.isHere} fallback={<FromPicco>{list()}</FromPicco>}>
+        {list()}
+      </Show>
       <FormSheet
         controller={adding}
         title={props.form.title}
+        note={props.form.note}
         fields={() => props.form.fields}
         onSubmit={(values) => props.form.onSubmit(values)}
       />

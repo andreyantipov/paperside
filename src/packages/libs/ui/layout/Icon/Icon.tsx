@@ -30,6 +30,9 @@ export const DeleteIcon = icon(
 export const WifiIcon = icon(
   "M3 9.500a13 13 0 0 1 18 0M6.200 13a8.300 8.300 0 0 1 11.600 0M9.400 16.300a3.700 3.700 0 0 1 5.200 0M12 19.500h.01"
 )
+export const CameraIcon = icon(
+  "M8.500 6.500 10 4.500h4l1.500 2H19a1.500 1.500 0 0 1 1.500 1.500v9.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500V8A1.500 1.500 0 0 1 5 6.500ZM12 9a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z"
+)
 export const LockIcon = icon(
   "M7 10.500h10a1.500 1.500 0 0 1 1.500 1.500v7a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19v-7A1.500 1.500 0 0 1 7 10.500ZM8 10.500V7.500a4 4 0 0 1 8 0v3"
 )
@@ -63,5 +66,7 @@ export const GridIcon = icon("M4.500 4.500h6v6h-6ZM13.500 4.500h6v6h-6ZM4.500 13
 export const AppsIcon = icon(
   "M5.500 4.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM14.500 4.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM5.500 13.500h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM16.500 13.500v6M13.500 16.500h6"
 )
-export const ChecklistIcon = icon("m3.500 7 1.500 1.500 3-3.500M3.500 16.500 5 18l3-3.500M11.500 7H20M11.500 16.500H20")
+const circle = "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z"
+export const TodoIcon = icon(circle)
+export const CheckedIcon = icon(`${circle}m-3.500 8.500 2.500 2.500 4.500-5.500`)
 export const SearchIcon = icon("M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20")

@@ -2,8 +2,9 @@ use std::ffi::c_void;
 
 use books_app::library::{Book, Library, Reader, View};
 use paperside_ui::canvas::Rect;
+use paperside_ui::navigation::window::show;
 
-use super::{Device, Out, input, string, text};
+use super::{Device, Out, input, string, text, webserver};
 
 type EachBook = extern "C" fn(
     context: *mut c_void,
@@ -86,6 +87,12 @@ impl Reader for Device {
     fn set_view(&mut self, view: View) {
         unsafe { ps_set_list(view == View::List) }
     }
+    fn start_over(&mut self, path: &str) {
+        paperside_webserver::start_over(path, &mut webserver::Device);
+    }
+    fn delete_book(&mut self, path: &str) {
+        paperside_webserver::delete_book(path, &mut webserver::Device);
+    }
     fn open_book(&mut self, path: &str) {
         unsafe { ps_open_book(path.as_ptr(), path.len()) }
     }
@@ -128,5 +135,5 @@ pub unsafe extern "C" fn ps_books_idle(books: *const Library, host: *mut c_void)
 /// As for [`ps_books_input`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_books_draw(books: *const Library, host: *mut c_void, area: *const Rect) {
-    unsafe { (*books).draw(&mut Device(host), *area) }
+    unsafe { show(&*books, &mut Device(host), *area) }
 }

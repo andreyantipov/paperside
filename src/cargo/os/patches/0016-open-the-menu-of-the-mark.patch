@@ -1,0 +1,47 @@
+--- a/src/activities/ActivityManager.cpp
++++ b/src/activities/ActivityManager.cpp
+@@ -29,6 +29,7 @@
+ #include "network/UsbDriveActivity.h"
+ #include "paperside/home/ControlsActivity.h"
+ #include "paperside/home/HomeActivity.h"
++#include "paperside/home/SystemActivity.h"
+ #include "paperside/network/Link.h"
+ #include "paperside/network/SyncActivity.h"
+ #include "paperside/reader/BooksActivity.h"
+@@ -191,6 +192,18 @@
+       return;
+     }
+ 
++    // The mark is there on every screen that has a status bar, and always has the same menu.
++    const bool hangs = paperside::placeOf(currentActivity->name) == paperside::Place::Controls;
++    int markX = 0;
++    int markY = 0;
++    const bool markTap = mappedInput.hasTouch() && !hangs && mappedInput.wasScreenTapped(markX, markY) &&
++                         paperside::signs::isMark(markX, markY);
++    if (markTap || meant == paperside::Meaning::System) {
++      haptic_feedback::touchAction();
++      pushActivity(std::make_unique<paperside::SystemActivity>(renderer, mappedInput));
++      return;
++    }
++
+     // Tap-first control-center entry: a tap on the status-bar band of the
+     // top-level tab screens opens it, mirroring the top-edge swipe (which some
+     // panels' etched glass makes unreliable). The reader keeps its clean page
+@@ -204,8 +217,7 @@
+       // The header back button shares this band; its taps stay Back.
+       statusBarTap = mappedInput.wasScreenTapped(tx, ty) && ty < 44 && !HeaderBackTapTarget::contains(tx, ty);
+     }
+-    if (mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
+-        (statusBarTap || mappedInput.wasLightPanelGesture())) {
++    if (statusBarTap || meant == paperside::Meaning::Controls) {
+       haptic_feedback::touchAction();
+       pushActivity(std::make_unique<paperside::ControlsActivity>(renderer, mappedInput));
+       return;
+@@ -335,6 +347,7 @@
+     currentActivity.reset();
+     paperside::link.screenClosed();
+   }
++  paperside::signs::clear();
+   // The outgoing screen's header back button must not eat taps on the next
+   // screen; the next header draw re-records it.
+   HeaderBackTapTarget::clear();

@@ -101,9 +101,7 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
           <Menu
             label="View Options"
             icon={<DotsIcon />}
-            choices={VIEWS}
-            value={asRows() ? "rows" : "covers"}
-            onChange={changeView}
+            choices={{ all: VIEWS, value: asRows() ? "rows" : "covers", onChange: changeView }}
             items={
               props.collection === undefined
                 ? [{ title: "Collections", icon: FolderIcon, onSelect: () => navigate(COLLECTIONS) }]

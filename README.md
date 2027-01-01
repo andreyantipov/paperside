@@ -46,12 +46,14 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
 ## On Picco
 
-Picco starts with its desktop: Books, Sync, Settings, and the apps that were added. Books has the book that is being read,
-and below it the library, with covers or as a dense list.
+Picco starts with its desktop: Books, Sync and the apps that were added, up to four of them large in the dock. Books has
+the book that is being read, and below it the library, with covers or as a dense list.
 
+- The mark at the top left opens the menu of the system: Settings, Sleep and Power Off.
 - A swipe up from the bottom leads to the desktop, a swipe from the left edge leads back.
-- A long touch on an app opens its menu: what it can do at once, and Pin or Unpin. Pinned apps, up to five, are in the dock.
-- A swipe from the top brings the controls: brightness and warmth of the light, night and the remote.
+- A swipe from the top, or from the middle of the desktop, brings the controls: the light, night, the remote, and how the
+  page is turned: Auto, Portrait or Landscape.
+- A long touch on an app, a book or a line opens its menu. On the desktop it also moves an app, or pins it to the dock.
 - In a book a swipe turns the page, and a touch in the middle opens the contents and the size, lines and margins of the
   text. After a link it also leads back.
 
@@ -77,9 +79,12 @@ The key of the certificate never leaves the reader, and it is good for `papersid
 ## Apps
 
 Apps in the app lists what there is for Picco, from
-[paperside-apps](https://github.com/andreyantipov/paperside-apps). They are released apart from the firmware. The iPhone
-gets one from GitHub and brings it to Picco when it is near, so the two do not have to be there at once. The first is
-Notes: what is written on the iPhone is on Picco a moment later, and boxes that are checked there are checked here.
+[paperside-apps](https://github.com/andreyantipov/paperside-apps) and from every registry that you add, such as
+`name/repository` on GitHub. They are released apart from the firmware. The iPhone gets one and brings it to Picco when it
+is near, so the two do not have to be there at once.
+
+- Notes: notes and lists, written on Picco. The iPhone keeps a copy to read, and brings it back to a new card.
+- Calendar: a month, and what is planned for each day. Its icon shows today. Picco learns the time from the iPhone.
 
 An app is one WebAssembly file. It can draw, and read and write its own folder. It has no network, and sees no books and
 no settings. If it stops or takes too long, Picco closes it and goes on.

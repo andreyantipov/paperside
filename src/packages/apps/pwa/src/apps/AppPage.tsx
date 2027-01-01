@@ -1,16 +1,5 @@
 /** One app that was added: its texts, if it has some, and what can be done with it. */
-import {
-  Button,
-  createAlert,
-  DeleteAlert,
-  Detail,
-  Group,
-  Notice,
-  Page,
-  PlusIcon,
-  RemovableRow,
-  Row
-} from "@paperside/ui"
+import { createAlert, DeleteAlert, Detail, Group, Notice, Page, RemovableRow, Row } from "@paperside/ui"
 import { useNavigate, useParams } from "@solidjs/router"
 import { For, Show } from "solid-js"
 import { apps } from "@pwa/companion/apps.ts"
@@ -24,29 +13,15 @@ export function AppPage() {
   const id = () => params["app"] ?? ""
   const app = () => apps.installed().find((one) => one.id === id())
   const removal = createAlert()
-  const write = async () => navigate(`/apps/${id()}/${encodeURIComponent(await texts.create(id()))}`)
   return (
-    <Page
-      title={app()?.name ?? "App"}
-      back="/apps"
-      action={
-        <>
-          <Connection />
-          <Show when={app()?.texts}>
-            <Button kind="round" label="New Note" onPress={write}>
-              <PlusIcon />
-            </Button>
-          </Show>
-        </>
-      }
-    >
+    <Page title={app()?.name ?? "App"} back="/apps" action={<Connection />}>
       <Show when={app()} fallback={<Notice title="Not on Picco" text="You can add it again in Apps." />}>
         {(app) => (
           <>
             <Show when={app().texts}>
               <Show
                 when={texts.of(id()).length > 0}
-                fallback={<Notice title="Nothing Here Yet" text="Tap + to write. It is on Picco a moment later." />}
+                fallback={<Notice title="Nothing Here Yet" text="What you write on Picco is here as well." />}
               >
                 <Group note="Swipe left to delete.">
                   <For each={texts.of(id())} keyed={(text) => text.name}>

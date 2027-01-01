@@ -1,9 +1,10 @@
 use std::ffi::c_void;
 
 use paperside_ui::canvas::Rect;
+use paperside_ui::navigation::window::show;
 use sync_app::screen::{self, Link, Network, Screen};
 
-use super::{Device, Out, input, text};
+use super::{Device, Out, input, words};
 
 unsafe extern "C" {
     /// 0 while it is off, 1 while it starts, 2 while its own network is there, 3 with a phone in it, 4 with the app.
@@ -14,17 +15,8 @@ unsafe extern "C" {
     fn ps_close_sync();
 }
 
-fn read(call: unsafe extern "C" fn(Out, *mut c_void)) -> String {
-    text(|out, context| {
-        // SAFETY: the context is used only during the call.
-        unsafe { call(out, context) };
-        true
-    })
-    .1
-}
-
 fn network() -> Network {
-    Network { name: read(ps_network), password: read(ps_network_password) }
+    Network { name: words(ps_network), password: words(ps_network_password) }
 }
 
 // SAFETY of every call below: nothing is passed that could be gone.
@@ -76,5 +68,5 @@ pub unsafe extern "C" fn ps_sync_input(screen: *const Screen, host: *mut c_void,
 /// As for [`ps_sync_idle`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_sync_draw(screen: *const Screen, host: *mut c_void, area: *const Rect) {
-    unsafe { (*screen).draw(&mut Device(host), *area) }
+    unsafe { show(&*screen, &mut Device(host), *area) }
 }

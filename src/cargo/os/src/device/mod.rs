@@ -7,6 +7,7 @@ mod apps;
 mod book_files;
 mod books;
 mod canvas;
+mod clock;
 mod controls;
 mod desktop;
 mod encryption;
@@ -17,6 +18,8 @@ mod networks;
 mod program;
 mod reader;
 mod sync_screen;
+mod system;
+mod turn;
 mod webserver;
 
 use std::ffi::c_void;
@@ -82,6 +85,16 @@ fn collect(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, Vec<u8>) {
     };
     let ok = call(out, (&raw mut collect).cast());
     (ok, bytes)
+}
+
+/// Of a function that always has some.
+fn words(call: unsafe extern "C" fn(Out, *mut c_void)) -> String {
+    text(|out, context| {
+        // SAFETY: the context is used only during the call.
+        unsafe { call(out, context) };
+        true
+    })
+    .1
 }
 
 fn text(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, String) {

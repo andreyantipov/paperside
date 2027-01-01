@@ -1,0 +1,76 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -63,6 +63,7 @@
+ #include "fontIds.h"
+ #include "network/CrossPointWebServer.h"
+ #include "paperside/network/Link.h"
++#include "paperside/util/Rest.h"
+ #include "platform/UsbSerialJtagHandoff.h"
+ #include "sync/SyncEngine.h"
+ #include "util/ButtonNavigator.h"
+@@ -579,12 +580,9 @@
+ // Charge strip along the bottom of the retained sleep screen.
+ static void drawSleepChargeStrip(const bool charging, const uint16_t percent) {
+   RenderLock lock;
+-  const int h = renderer.getLineHeight(SMALL_FONT_ID) + 12;
++  const int h = paperside::rest::height();
+   const int y = renderer.getScreenHeight() - h;
+-  renderer.fillRect(0, y, renderer.getScreenWidth(), h, false);
+-  char text[48];
+-  snprintf(text, sizeof(text), "%s  %u%%", charging ? tr(STR_CHARGING) : tr(STR_CHARGED), percent);
+-  renderer.drawCenteredText(SMALL_FONT_ID, y + 6, text);
++  paperside::rest::drawCharge(renderer, charging, percent);
+   if (!renderer.displayRetainedGrayscaleOverlay(0, y, renderer.getScreenWidth(), h)) {
+     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+   }
+@@ -604,7 +602,7 @@
+   if (!buttonPressed) {
+     RenderLock lock;
+     if (sleepFrame) memcpy(renderer.getFrameBuffer(), sleepFrame, frameSize);
+-    const int h = renderer.getLineHeight(SMALL_FONT_ID) + 12;
++    const int h = paperside::rest::height();
+     const int y = renderer.getScreenHeight() - h;
+     if (!renderer.displayRetainedGrayscaleOverlay(0, y, renderer.getScreenWidth(), h, true) && sleepFrame) {
+       renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+@@ -666,7 +664,7 @@
+ }
+ #endif
+ 
+-void enterDeepSleep(bool fromTimeout = false) {
++void enterDeepSleep(bool fromTimeout = false, const bool isOff = false) {
+   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
+   paperside::link.stop();
+ #if FREEINK_DEVICE_PAPERS3
+@@ -718,6 +716,10 @@
+   }
+ 
+ #if FREEINK_DEVICE_PICCO
++  if (isOff && !gpio.isUsbConnected()) {
++    RenderLock lock;
++    paperside::rest::showOff(renderer);
++  }
+   const bool wakeOnHeldButton = holdSleepWhileUsbPowered();
+ #else
+   const bool wakeOnHeldButton = false;
+@@ -728,6 +730,7 @@
+   Storage.prepareForDeepSleep();
+   LOG_DBG("MAIN", "Entering deep sleep");
+ 
++  if (isOff && !wakeOnHeldButton) paperside::rest::cutPower();
+   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+ }
+ 
+@@ -1421,6 +1424,13 @@
+   const bool powerDoubleClickEnabled =
+       CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
+ 
++  // From the menu of the mark, which is gone by now.
++  if (const auto wish = paperside::rest::take(); wish != paperside::rest::Wish::Nothing) {
++    activityManager.requestUpdateAndWait();
++    enterDeepSleep(false, wish == paperside::rest::Wish::Off);
++    return;
++  }
++
+ #if defined(CROSSPOINT_NO_AUTO_SLEEP) && CROSSPOINT_NO_AUTO_SLEEP
+   // CROSSPOINT_NO_AUTO_SLEEP=1 keeps the device awake on a test bench; the power key still sleeps it.
+   const unsigned long sleepTimeoutMs = 0;

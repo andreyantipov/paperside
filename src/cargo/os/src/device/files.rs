@@ -10,6 +10,8 @@ type Each =
 unsafe extern "C" {
     fn ps_list(path: *const u8, length: usize, each: Each, context: *mut c_void) -> bool;
     fn ps_read_file(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
+    fn ps_file_exists(path: *const u8, length: usize) -> bool;
+    fn ps_remove_file(path: *const u8, length: usize) -> bool;
     fn ps_write_file(path: *const u8, length: usize, bytes: *const u8, count: usize) -> bool;
 }
 
@@ -43,6 +45,14 @@ pub fn names(folder: &str) -> Vec<String> {
 pub fn read(path: &str) -> Option<Vec<u8>> {
     let (found, bytes) = collect(|out, context| unsafe { ps_read_file(path.as_ptr(), path.len(), out, context) });
     found.then_some(bytes)
+}
+
+pub fn is_there(path: &str) -> bool {
+    unsafe { ps_file_exists(path.as_ptr(), path.len()) }
+}
+
+pub fn remove(path: &str) -> bool {
+    unsafe { ps_remove_file(path.as_ptr(), path.len()) }
 }
 
 /// What was there stays if this does not work.

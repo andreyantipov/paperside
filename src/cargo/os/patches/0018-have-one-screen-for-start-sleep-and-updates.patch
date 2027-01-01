@@ -1,0 +1,79 @@
+--- a/src/activities/boot_sleep/BootActivity.cpp
++++ b/src/activities/boot_sleep/BootActivity.cpp
+@@ -1,21 +1,12 @@
+ #include "BootActivity.h"
+ 
+ #include <GfxRenderer.h>
+-#include <I18n.h>
+ 
+-#include "fontIds.h"
+-#include "paperside/components/Logo.h"
++#include "paperside/util/Rest.h"
+ 
+ void BootActivity::onEnter() {
+   Activity::onEnter();
+ 
+-  const auto pageWidth = renderer.getScreenWidth();
+-  const auto pageHeight = renderer.getScreenHeight();
+-
+-  renderer.clearScreen();
+-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
+-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, "Paperside", true, EpdFontFamily::BOLD);
+-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_BOOTING));
+-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 30, CROSSPOINT_VERSION);
++  paperside::rest::drawSign(renderer, paperside::rest::Sign::Boot);
+   renderer.displayBuffer();
+ }
+--- a/src/activities/boot_sleep/SleepActivity.cpp
++++ b/src/activities/boot_sleep/SleepActivity.cpp
+@@ -29,7 +29,7 @@
+ #include "activities/reader/ReaderUtils.h"
+ #include "components/UITheme.h"
+ #include "fontIds.h"
+-#include "paperside/components/Logo.h"
++#include "paperside/util/Rest.h"
+ #include "images/MoonIcon.h"
+ 
+ namespace {
+@@ -898,19 +898,10 @@
+       SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
+     renderBlankSleepScreen();
+   }
+-
+-  const auto pageWidth = renderer.getScreenWidth();
+-  const auto pageHeight = renderer.getScreenHeight();
+ 
+-  renderer.clearScreen();
+-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
+-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, "Paperside", true, EpdFontFamily::BOLD);
+-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
+-
+-  // Make sleep screen dark unless light is selected in settings
+-  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
+-    renderer.invertScreen();
+-  }
++  // Dark unless light is selected in settings
++  paperside::rest::drawSign(renderer, paperside::rest::Sign::Sleep,
++                            SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT);
+ 
+   renderer.displayBuffer(kSleepClean);
+ }
+--- a/src/activities/settings/OtaUpdateActivity.cpp
++++ b/src/activities/settings/OtaUpdateActivity.cpp
+@@ -10,6 +10,7 @@
+ #include "activities/network/WifiSelectionActivity.h"
+ #include "components/UITheme.h"
+ #include "fontIds.h"
++#include "paperside/util/Rest.h"
+ #include "network/OtaUpdater.h"
+ 
+ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
+@@ -117,6 +118,8 @@
+     const unsigned int percent = total ? static_cast<uint64_t>(processed) * 100 / total : 0;
+     if (progressOnly && percent / step == lastUpdaterPercentage / step) return;
+     lastUpdaterPercentage = percent;
++    if (!progressOnly) paperside::rest::beginUpdate(renderer);
++    return paperside::rest::showUpdate(renderer, percent);
+   }
+ 
+   if (progressOnly) {

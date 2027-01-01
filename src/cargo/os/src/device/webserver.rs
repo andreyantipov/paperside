@@ -4,11 +4,11 @@ use std::slice;
 
 use paperside_runtime::manifest::Manifest;
 use paperside_webserver::{
-    APPS, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Server, Session, Setting, Value,
+    APPS, Catalog, Entry, Hold, Host, Installed, Network, NewValue, OwnNetwork, Server, Session, Setting, Value,
 };
 
 use super::encryption::Encrypted;
-use super::{Out, Text, apps, collect, files, string, text};
+use super::{Out, Text, apps, clock, collect, string, text, words};
 
 type Each =
     extern "C" fn(context: *mut c_void, name: *const u8, length: usize, size: u64, folder: bool, hidden: bool) -> bool;
@@ -50,9 +50,11 @@ unsafe extern "C" {
     fn ps_release();
     fn ps_secure_address(out: Out, context: *mut c_void) -> bool;
     fn ps_certificate(out: Out, context: *mut c_void) -> bool;
+    fn ps_is_in_own_network(address: u32) -> bool;
     fn ps_version(out: Out, context: *mut c_void);
     fn ps_battery() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
+    fn ps_network_password(out: Out, context: *mut c_void);
     fn ps_receiving(comes: bool);
     fn ps_install(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
     fn ps_apps_changed();
@@ -170,25 +172,26 @@ impl Host for Device {
         let (made, certificate) = collect(|out, context| unsafe { ps_certificate(out, context) });
         made.then_some(certificate)
     }
+    fn own_network(&mut self, phone: Ipv4Addr) -> Option<OwnNetwork> {
+        if !unsafe { ps_is_in_own_network(u32::from_le_bytes(phone.octets())) } {
+            return None;
+        }
+        Some(OwnNetwork { name: words(ps_network), password: words(ps_network_password) })
+    }
     fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
         Encrypted::open(stream).map(|session| Box::new(session) as Box<dyn Session>)
     }
     fn version(&mut self) -> String {
-        let write = |out, context| {
-            unsafe { ps_version(out, context) };
-            true
-        };
-        text(write).1
+        words(ps_version)
+    }
+    fn set_clock(&mut self, seconds: i64, offset: i32, later: i32) {
+        clock::set(seconds, offset, later);
     }
     fn battery(&mut self) -> u8 {
         unsafe { ps_battery() }
     }
     fn network(&mut self) -> String {
-        let write = |out, context| {
-            unsafe { ps_network(out, context) };
-            true
-        };
-        text(write).1
+        words(ps_network)
     }
     fn receiving(&mut self, comes: bool) {
         unsafe { ps_receiving(comes) }
