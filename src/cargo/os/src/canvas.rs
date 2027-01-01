@@ -76,6 +76,8 @@ pub trait Canvas {
     fn text_height(&mut self, text: &str, style: Style, width: i16) -> i16;
     fn stroke(&mut self, area: Rect, line: u8, radius: u8);
     fn fill(&mut self, area: Rect, radius: u8);
+    /// White paper over what is there, with a line along its top.
+    fn sheet(&mut self, area: Rect);
     fn icon(&mut self, icon: Icon, x: i16, y: i16);
     /// Draws a cover image. `slot` names its place in the cache. `false` if it cannot be read.
     fn cover(&mut self, slot: usize, path: &str, area: Rect) -> bool;

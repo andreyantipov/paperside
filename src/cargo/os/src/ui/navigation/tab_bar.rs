@@ -4,12 +4,10 @@ use crate::ui::FOCUS;
 use crate::ui::input::switch::Switch;
 
 pub enum Tab {
+    /// In line with the right edge of the screen, as the switch is with the left one.
     Icon(Icon),
     /// A touch turns something on or off here.
-    Switch {
-        title: &'static str,
-        on: bool,
-    },
+    Switch { title: &'static str, on: bool },
 }
 
 impl Tab {
@@ -50,7 +48,7 @@ impl TabBar<'_> {
             }
             let top = place.y + (place.height - Icon::SIZE) / 2;
             match tab {
-                Tab::Icon(icon) => canvas.icon(*icon, place.x + (width - Icon::SIZE) / 2, top),
+                Tab::Icon(icon) => canvas.icon(*icon, place.right() - Icon::SIZE, top),
                 Tab::Switch { title, on } => {
                     Switch { on: *on }.draw(canvas, place.x, top);
                     let height = canvas.text_height(title, style, Tab::WORD);

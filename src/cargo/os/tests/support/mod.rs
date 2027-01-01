@@ -13,6 +13,7 @@ pub struct Page {
     pub covers: Vec<String>,
     pub codes: Vec<String>,
     pub touch: Vec<(Rect, usize)>,
+    pub sheets: Vec<Rect>,
     words: Vec<Rect>,
     /// Their edges are not in line with anything.
     centered: Vec<Rect>,
@@ -35,6 +36,9 @@ impl Canvas for Page {
     }
     fn fill(&mut self, area: Rect, _: u8) {
         self.shape(area);
+    }
+    fn sheet(&mut self, area: Rect) {
+        self.sheets.push(area);
     }
     fn icon(&mut self, _: Icon, x: i16, y: i16) {
         self.centered.push(Rect::new(x, y, Icon::SIZE, Icon::SIZE));

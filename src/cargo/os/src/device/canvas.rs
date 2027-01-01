@@ -8,6 +8,7 @@ unsafe extern "C" {
     fn ps_text_height(host: *mut c_void, text: *const u8, length: usize, style: *const Style, width: i32) -> i32;
     fn ps_stroke(host: *mut c_void, area: *const Rect, line: u8, radius: u8);
     fn ps_fill(host: *mut c_void, area: *const Rect, radius: u8);
+    fn ps_draw_sheet(host: *mut c_void, area: *const Rect);
     fn ps_draw_icon(host: *mut c_void, icon: u8, x: i32, y: i32);
     fn ps_draw_cover(host: *mut c_void, slot: usize, path: *const u8, length: usize, area: *const Rect) -> bool;
     fn ps_draw_code(host: *mut c_void, area: *const Rect, text: *const u8, length: usize);
@@ -28,6 +29,9 @@ impl Canvas for Device {
     }
     fn fill(&mut self, area: Rect, radius: u8) {
         unsafe { ps_fill(self.0, &area, radius) }
+    }
+    fn sheet(&mut self, area: Rect) {
+        unsafe { ps_draw_sheet(self.0, &area) }
     }
     fn icon(&mut self, icon: Icon, x: i16, y: i16) {
         unsafe { ps_draw_icon(self.0, icon as u8, x.into(), y.into()) }

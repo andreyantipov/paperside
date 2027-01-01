@@ -1,0 +1,26 @@
+--- a/src/activities/reader/ReaderActivity.cpp
++++ b/src/activities/reader/ReaderActivity.cpp
+@@ -13,12 +13,12 @@
+ 
+ #include "CrossPointSettings.h"
+ #include "CrossPointState.h"
+-#include "EpubReaderActivity.h"
+ #include "ReaderUtils.h"
+ #include "RecentBooksStore.h"
+ #include "SdCardFontSystem.h"
+ #include "XtcReaderActivity.h"
+ #include "activities/RenderLock.h"
++#include "paperside/reader/BookActivity.h"
+ #include "sync/ReadingSessionLog.h"
+ #include "util/PluginEvents.h"
+ 
+@@ -38,7 +38,8 @@
+   if (FsHelpers::hasXtcExtension(path)) {
+     activity = makeUniqueNoThrow<XtcReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+   } else {
+-    activity = makeUniqueNoThrow<EpubReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
++    activity =
++        makeUniqueNoThrow<paperside::BookActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+   }
+ 
+   if (!activity) {
