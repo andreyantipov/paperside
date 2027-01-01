@@ -4,10 +4,12 @@
 pub use paperside_ui as ui;
 
 use ui::app::Input;
-use ui::canvas::{Canvas, Rect};
+use ui::navigation::window::Content;
 
 #[cfg(target_arch = "wasm32")]
 pub mod device;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod testing;
 
 /// What the system does for an app. An app sees the files of its own folder and nothing else.
 pub trait System {
@@ -15,15 +17,23 @@ pub trait System {
     fn read(&mut self, name: &str) -> Option<Vec<u8>>;
     /// `false` if the file cannot be kept.
     fn write(&mut self, name: &str, bytes: &[u8]) -> bool;
+    fn remove(&mut self, name: &str) -> bool;
+    /// Opens the keyboard with this text. What is written comes with `Input::Typed`, and nothing comes if somebody goes
+    /// back instead.
+    fn ask(&mut self, title: &str, text: &str);
+    /// What was written, once.
+    fn typed(&mut self) -> Option<String>;
+    /// Such as `20270131-203000`, in the time of the clock. Nothing if the clock was never set.
+    fn now(&mut self) -> Option<String>;
     /// Leads back to the desktop.
     fn close(&mut self);
 }
 
-pub trait Program: Sized {
+/// An app says what it is and draws what is in it, and the system draws the window around that.
+pub trait Program: Content + Sized {
     fn new(system: &mut dyn System) -> Self;
     /// Returns whether the screen must be drawn again.
     fn input(&mut self, input: Input, system: &mut dyn System) -> bool;
-    fn draw(&self, canvas: &mut dyn Canvas, screen: Rect);
 }
 
 /// Makes the program that Picco starts.
@@ -54,7 +64,7 @@ macro_rules! app {
                 let screen = $crate::ui::canvas::Rect::new(x as i16, y as i16, width as i16, height as i16);
                 PROGRAM.with_borrow(|program| {
                     if let Some(program) = program {
-                        $crate::Program::draw(program, &mut Device, screen);
+                        $crate::ui::navigation::window::show(program, &mut Device, screen);
                     }
                 });
             }

@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use crate::canvas::{Icon, Image};
+use crate::date::Date;
 
 /// How an app shows itself on the desktop and in the dock.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub struct App {
     /// What it can do from its menu on the desktop, in one word each.
     pub actions: Vec<String>,
     pub badge: Badge,
+    /// Today, if its icon shows that, as the one of a calendar does.
+    pub today: Option<Date>,
 }
 
 /// What an icon says about its app.
@@ -39,9 +42,13 @@ impl App {
             icon: Image::Icon(icon),
             actions: Vec::new(),
             badge: Badge::None,
+            today: None,
         }
     }
 }
+
+/// Of a touch on the step back. It comes as `Input::Back`, so no app has to know of it. The screen counts in 16 bits.
+pub const BACK: usize = 0x7FFF;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -61,4 +68,6 @@ pub enum Input {
     Action(usize),
     /// A phone has changed its files.
     Changed,
+    /// What it has asked for was written, and the system has it.
+    Typed,
 }

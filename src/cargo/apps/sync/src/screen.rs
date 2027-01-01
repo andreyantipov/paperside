@@ -7,7 +7,7 @@ use paperside_ui::app::Input;
 use paperside_ui::canvas::{Canvas, Font, Rect, Style};
 use paperside_ui::input::switch::Switch;
 use paperside_ui::layout::{line::Line, notice::Notice};
-use paperside_ui::navigation::page::page;
+use paperside_ui::navigation::window::{Content, Window};
 use paperside_ui::tokens::{sizes, spacing};
 
 /// The iPhone keeps the app under the address where it was opened, so it is one that never changes.
@@ -111,12 +111,17 @@ impl Screen {
             _ => false,
         }
     }
+}
 
-    pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
+impl Content for Screen {
+    fn window(&self) -> Window {
+        Window::new("Sync")
+    }
+
+    fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
         let state = self.state();
-        let area = page(screen);
         let bottom = Rect::new(area.x, area.bottom() - sizes::TOUCH, area.width, sizes::TOUCH);
-        Switch { title: "Sync", on: state.link != Link::Off, value: TURN }.draw(canvas, bottom);
+        Switch { title: "Sync with a Phone", on: state.link != Link::Off, value: TURN }.draw(canvas, bottom);
         let line = Rect { y: bottom.y - spacing::S, ..area };
         Line.draw(canvas, line);
         let space = Rect { height: line.y - spacing::L - area.y, ..area };
@@ -125,7 +130,7 @@ impl Screen {
         }
         let (title, text) = match state.link {
             Link::Off => ("Sync is off", "Turn it on to connect your phone"),
-            Link::Connected => ("Connected", "Books and places stay the same on both"),
+            Link::Connected => ("Connected", "Books and places stay in sync"),
             _ => ("One moment", "Sync is starting"),
         };
         Notice { title, text }.draw(canvas, space);

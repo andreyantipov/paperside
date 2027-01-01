@@ -24,6 +24,11 @@ unsafe extern "C" {
     safe fn files(to: *mut u8, room: usize) -> i32;
     safe fn read(name: *const u8, length: usize, to: *mut u8, room: usize) -> i32;
     safe fn write(name: *const u8, length: usize, bytes: *const u8, count: usize) -> i32;
+    safe fn remove(name: *const u8, length: usize) -> i32;
+    safe fn ask(title: *const u8, length: usize, text: *const u8, count: usize);
+    /// As `files` and `read`.
+    safe fn typed(to: *mut u8, room: usize) -> i32;
+    safe fn now(to: *mut u8, room: usize) -> i32;
     safe fn close();
 }
 
@@ -96,6 +101,18 @@ impl System for Device {
     }
     fn write(&mut self, name: &str, bytes: &[u8]) -> bool {
         write(name.as_ptr(), name.len(), bytes.as_ptr(), bytes.len()) != 0
+    }
+    fn remove(&mut self, name: &str) -> bool {
+        remove(name.as_ptr(), name.len()) != 0
+    }
+    fn ask(&mut self, title: &str, text: &str) {
+        ask(title.as_ptr(), title.len(), text.as_ptr(), text.len());
+    }
+    fn typed(&mut self) -> Option<String> {
+        take(|to, room| typed(to, room)).map(|text| String::from_utf8_lossy(&text).into_owned())
+    }
+    fn now(&mut self) -> Option<String> {
+        take(|to, room| now(to, room)).map(|text| String::from_utf8_lossy(&text).into_owned())
     }
     fn close(&mut self) {
         close();

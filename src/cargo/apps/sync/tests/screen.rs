@@ -1,4 +1,5 @@
 use paperside_ui::app::Input;
+use paperside_ui::navigation::window::show;
 use paperside_ui::testing::{Page, SCREEN};
 use sync_app::screen::{Device, Link, Network, Screen};
 
@@ -21,7 +22,7 @@ impl Device for Fake {
 
 fn draw(screen: &Screen) -> Page {
     let mut page = Page::default();
-    screen.draw(&mut page, SCREEN);
+    show(screen, &mut page, SCREEN);
     assert_eq!(page.problems(), [""; 0], "{:?}", page.texts);
     page
 }
@@ -31,10 +32,10 @@ fn codes(screen: &Screen) -> Vec<String> {
     draw(screen).codes
 }
 
-/// Touches the switch, which is all there is to touch.
+/// Touches the switch, which is all there is to touch beside the step back.
 fn turn(screen: &Screen, device: &mut Fake) -> bool {
     let touch = draw(screen).touch;
-    assert_eq!(touch.len(), 1);
+    assert_eq!(touch.len(), 2);
     screen.input(Input::Tap(touch[0].1), device)
 }
 

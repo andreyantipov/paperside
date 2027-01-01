@@ -1,13 +1,14 @@
 //! The book that is being read, and below it all of them as the iPhone lists them, page by page.
 
-use std::ops::Range;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use paperside_ui::app::Input;
 use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
+use paperside_ui::collection::options::{Answer, Deed, Options};
+use paperside_ui::collection::rows::{Moved, Rows};
 use paperside_ui::input::button::Button;
-use paperside_ui::layout::{book_row::BookRow, cover::Cover, heading::Heading, line::Line, notice::Notice};
-use paperside_ui::navigation::page::page;
+use paperside_ui::layout::{book_row::BookRow, cover::Cover, line::Line, notice::Notice};
+use paperside_ui::navigation::window::{Content, Window};
 use paperside_ui::status::progress::Progress;
 use paperside_ui::tokens::{sizes, spacing};
 
@@ -15,9 +16,11 @@ const COVER: i16 = 32 * spacing::XS;
 /// What a touch means. The books follow.
 const CONNECT: usize = 0;
 const VIEW: usize = 1;
-/// The one after it, which is the number of the page.
-const NUMBER: usize = 2;
-const BOOK: usize = 3;
+const BOOK: usize = 2;
+
+/// What can be done with a book.
+const START_OVER: Deed<'_> = Deed::new("Start Over");
+const DELETE: Deed<'_> = Deed::asks("Delete", "Delete this book?", "Your phone deletes it as well");
 
 /// How the library is listed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,7 +36,7 @@ impl View {
     const fn rows(self) -> (usize, usize) {
         match self {
             Self::Covers => (8, 5),
-            Self::List => (12, 8),
+            Self::List => (11, 7),
         }
     }
     const fn height(self) -> i16 {
@@ -95,6 +98,9 @@ pub trait Reader {
     fn view(&mut self) -> View;
     fn set_view(&mut self, view: View);
 
+    /// It opens at its beginning again.
+    fn start_over(&mut self, path: &str);
+    fn delete_book(&mut self, path: &str);
     fn open_book(&mut self, path: &str);
     fn connect_phone(&mut self);
     /// Back to the desktop.
@@ -114,14 +120,14 @@ struct State {
     view: View,
     /// It is above the list, and in it as well. Everything that can be chosen is counted from here.
     latest: Option<Book>,
-    /// How many books there are in the list. It is only read for the page that is shown: a card can have thousands.
-    count: usize,
-    page: usize,
+    /// The book above the list, and all that are in it. They are only read for the page that is shown: a card can have
+    /// thousands.
+    rows: Rows,
     shown: Vec<Shown>,
     next_cover: usize,
     checked: bool,
-    /// The book that the buttons are on. Touch needs no cursor, so there is none before a button is pressed.
-    cursor: Option<usize>,
+    /// The book with this place on the page, and what can be done with it.
+    menu: Option<(usize, Options)>,
 }
 
 /// Input and drawing come from different tasks. No lock is held while the device works.
@@ -149,62 +155,74 @@ impl Library {
         true
     }
 
-    fn go(&self, page: usize, cursor: Option<usize>, reader: &mut dyn Reader) -> bool {
+    fn go(&self, rows: Rows, reader: &mut dyn Reader) -> bool {
         let next = {
             let state = self.state();
-            (page != state.page).then(|| (state.view, state.latest.clone()))
+            (rows.page() != state.rows.page()).then(|| (state.view, state.latest.clone()))
         };
-        let shown = next.map(|(view, latest)| load(view, page, latest, reader));
+        let shown = next.map(|(view, latest)| load(view, rows, latest, reader));
         let mut state = self.state();
         if let Some(shown) = shown {
-            (state.page, state.shown, state.next_cover) = (page, shown, 0);
+            (state.shown, state.next_cover) = (shown, 0);
         }
-        state.cursor = cursor;
+        state.rows = rows;
+        true
+    }
+
+    fn choose(&self, input: Input, slot: usize, options: Options, reader: &mut dyn Reader) -> bool {
+        let (answer, deed, path, page, checked) = {
+            let mut state = self.state();
+            let deeds = state.deeds(slot);
+            let answer = options.input(input, &deeds);
+            state.menu = if let Answer::Open(options) = answer { Some((slot, options)) } else { None };
+            let deed = if let Answer::Do(at) = answer { deeds.get(at).copied() } else { None };
+            (answer, deed, state.shown[slot].book.path.clone(), state.rows.page(), state.checked)
+        };
+        match deed {
+            Some(START_OVER) => reader.start_over(&path),
+            Some(_) => reader.delete_book(&path),
+            None => return answer != Answer::Open(options),
+        }
+        let new = State::new(page, checked, reader);
+        *self.state() = new;
         true
     }
 
     /// Returns whether the screen must be drawn again.
     pub fn input(&self, input: Input, reader: &mut dyn Reader) -> bool {
-        let (page, cursor, count, pages) = {
+        let (menu, mut rows) = {
             let state = self.state();
-            (state.page, state.cursor, state.choices(), state.pages())
+            (state.menu, state.rows)
         };
-        let chosen = match input {
-            Input::Turn { forward: true } => return page + 1 < pages && self.go(page + 1, None, reader),
-            Input::Turn { forward: false } => return page > 0 && self.go(page - 1, None, reader),
-            Input::Next | Input::Previous => {
-                if count == 0 {
+        if let Some((slot, options)) = menu {
+            return self.choose(input, slot, options, reader);
+        }
+        let chosen = match rows.input(input) {
+            Moved::Yes => return self.go(rows, reader),
+            Moved::Stays => return false,
+            Moved::Chosen(at) => at,
+            Moved::No => match input {
+                Input::Tap(CONNECT) => {
+                    reader.connect_phone();
                     return false;
                 }
-                // The buttons begin with what is on the screen, not with a page that is far away.
-                let at = match (cursor, input) {
-                    (Some(at), Input::Next) => (at + 1) % count,
-                    (Some(at), _) => (at + count - 1) % count,
-                    (None, Input::Next) => self.state().first_of(page),
-                    (None, _) => count - 1,
-                };
-                let page = self.state().page_of(at);
-                return self.go(page, Some(at), reader);
-            }
-            Input::Tap(CONNECT) => {
-                reader.connect_phone();
-                return false;
-            }
-            Input::Tap(VIEW) => return self.change_view(reader),
-            Input::Tap(NUMBER) => return self.go((page + 1) % pages, None, reader),
-            Input::Tap(value) => Some(value - BOOK),
-            Input::Hold(_) | Input::Action(_) | Input::Changed => None,
-            Input::Confirm => cursor,
-            Input::Back if page > 0 => return self.go(0, None, reader),
-            Input::Back => {
-                reader.close();
-                return false;
-            }
+                Input::Tap(VIEW) => return self.change_view(reader),
+                Input::Tap(value) => value - BOOK,
+                Input::Hold(value) => {
+                    let slot = value.checked_sub(BOOK).filter(|at| rows.shown().contains(at));
+                    self.state().menu = slot.map(|at| (at - rows.shown().start, Options::default()));
+                    return slot.is_some();
+                }
+                Input::Back => {
+                    reader.close();
+                    return false;
+                }
+                _ => return false,
+            },
         };
-        let Some(chosen) = chosen else { return false };
         let book = {
             let state = self.state();
-            let book = chosen.checked_sub(state.first_of(page)).and_then(|slot| state.shown.get(slot));
+            let book = chosen.checked_sub(rows.shown().start).and_then(|slot| state.shown.get(slot));
             book.map(|shown| shown.book.path.clone())
         };
         if let Some(path) = book {
@@ -216,12 +234,16 @@ impl Library {
     /// Makes at most one missing cover, so that a touch never waits for long. The list itself is
     /// on the screen before any of them. Returns whether the screen must be drawn again.
     pub fn idle(&self, reader: &mut dyn Reader) -> bool {
+        // What the menu is about must stay where it is.
+        if self.state().menu.is_some() {
+            return false;
+        }
         loop {
             let mut state = self.state();
             let slot = state.next_cover;
             let Some(shown) = state.shown.get(slot) else {
                 let checked = std::mem::replace(&mut state.checked, true);
-                let page = state.page;
+                let page = state.rows.page();
                 drop(state);
                 if checked || !reader.check_library() {
                     return false;
@@ -241,9 +263,22 @@ impl Library {
             }
         }
     }
+}
 
-    pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect) {
-        let area = page(screen);
+impl Content for Library {
+    fn window(&self) -> Window {
+        let state = self.state();
+        // What a touch makes of it.
+        let icon = if state.view == View::Covers { Icon::List } else { Icon::Covers };
+        Window {
+            action: (!state.shown.is_empty()).then_some((icon, VIEW)),
+            label: state.rows.label(),
+            covered: state.menu.is_some(),
+            ..Window::new("Books")
+        }
+    }
+
+    fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
         let state = self.state();
         if state.shown.is_empty() {
             let button = Rect { y: area.bottom() - sizes::TOUCH, height: sizes::TOUCH, ..area };
@@ -252,53 +287,50 @@ impl Library {
             Notice { title: "No books yet", text: "The first one comes from your phone" }.draw(canvas, space);
             return;
         }
-        let first = state.first_of(state.page);
-        let has_shelf = state.page == 0 && state.latest.is_some();
-        // What a touch makes of it.
-        let icon = if state.view == View::Covers { Icon::List } else { Icon::Covers };
-        let heading =
-            Heading { title: "Library", page: state.page, pages: state.pages(), icon: Some(icon), value: VIEW };
-        let mut y = area.y;
-        if !has_shelf {
-            heading.draw(canvas, Rect { height: Heading::HEIGHT, ..area });
-            y += Heading::HEIGHT;
-        }
-        for (slot, shown) in state.shown.iter().enumerate() {
-            let Shown { book, progress, height, cover } = shown;
-            let place = Rect::new(area.x, y, area.width, *height);
-            let (image, focus) = (cover.as_deref(), state.cursor == Some(first + slot));
-            canvas.touchable(place, BOOK + first + slot);
-            if slot == 0 && has_shelf {
+        let first = state.rows.shown().start;
+        let marked = state.menu.map(|(slot, _)| first + slot).or(state.rows.cursor());
+        for (slot, (shown, place)) in state.shown.iter().zip(state.places(area)).enumerate() {
+            let Shown { book, progress, cover, .. } = shown;
+            let (image, focus) = (cover.as_deref(), marked == Some(first + slot));
+            if state.menu.is_none() {
+                canvas.holdable(place, BOOK + first + slot);
+            }
+            if slot == 0 && state.has_shelf() {
                 let image = Cover { title: &book.title, image, slot, focus };
                 image.draw(canvas, Rect { width: Cover::width(COVER), ..place });
                 let left = place.x + Cover::width(COVER) + spacing::L;
-                draw_latest(shown, canvas, Rect::new(left, y, place.right() - left, COVER));
-                y = place.bottom() + spacing::M;
-                if state.count > 0 {
-                    Line.draw(canvas, Rect { y, ..area });
-                    heading.draw(canvas, Rect { y, height: Heading::HEIGHT, ..area });
-                    y += Heading::HEIGHT;
+                draw_latest(shown, canvas, Rect::new(left, place.y, place.right() - left, COVER));
+                if state.rows.count() > 1 {
+                    Line.draw(canvas, Rect { y: place.bottom() + spacing::M, ..area });
                 }
             } else {
                 BookRow { title: &book.title, author: &book.author, progress: *progress, image, slot, focus }
                     .draw(canvas, place);
-                y = place.bottom() + state.view.gap();
             }
         }
+    }
+
+    fn draw_over(&self, canvas: &mut dyn Canvas, screen: Rect) {
+        let state = self.state();
+        let Some((slot, options)) = state.menu else { return };
+        let Some(place) = state.places(Window::content(screen)).nth(slot) else { return };
+        options.draw(canvas, screen, place, &state.deeds(slot));
     }
 }
 
 /// The book above the list, if there is one, and those of the page.
-fn load(view: View, page: usize, latest: Option<Book>, reader: &mut dyn Reader) -> Vec<Shown> {
-    let rows = rows_of(view, page, latest.is_some());
-    let (first, most) = (rows.start, rows.len());
-    let mut books: Vec<(Book, i16)> = latest.filter(|_| page == 0).map(|book| (book, COVER)).into_iter().collect();
-    let mut left = most;
-    reader.library_books(first, &mut |book| {
-        books.push((book, view.height()));
-        left -= 1;
-        left > 0
-    });
+fn load(view: View, rows: Rows, latest: Option<Book>, reader: &mut dyn Reader) -> Vec<Shown> {
+    let above = usize::from(latest.is_some());
+    let has_shelf = rows.page() == 0;
+    let mut left = rows.shown().len() - if has_shelf { above } else { 0 };
+    let mut books: Vec<(Book, i16)> = latest.filter(|_| has_shelf).map(|book| (book, COVER)).into_iter().collect();
+    if left > 0 {
+        reader.library_books(rows.shown().start.saturating_sub(above), &mut |book| {
+            books.push((book, view.height()));
+            left -= 1;
+            left > 0
+        });
+    }
     let known = |(book, height): (Book, i16)| Shown {
         progress: reader.progress(&book.path),
         cover: if height == BookRow::LOW_HEIGHT { None } else { reader.find_cover(&book.path, height) },
@@ -308,43 +340,35 @@ fn load(view: View, page: usize, latest: Option<Book>, reader: &mut dyn Reader) 
     books.into_iter().map(known).collect()
 }
 
-/// Which rows of the library a page shows.
-const fn rows_of(view: View, page: usize, has_latest: bool) -> Range<usize> {
-    let (most, below_latest) = view.rows();
-    let first_page = if has_latest { below_latest } else { most };
-    if page == 0 { 0..first_page } else { first_page + (page - 1) * most..first_page + page * most }
-}
-
 impl State {
     fn new(page: usize, checked: bool, reader: &mut dyn Reader) -> Self {
         let (view, latest, count) = (reader.view(), reader.latest_book(), reader.count_books());
-        let mut state = Self { view, latest, count, page: 0, shown: Vec::new(), next_cover: 0, checked, cursor: None };
-        state.page = page.min(state.pages() - 1);
-        state.shown = load(view, state.page, state.latest.clone(), reader);
-        state
+        let (most, below_latest) = view.rows();
+        let (above, first) = if latest.is_some() { (1, 1 + below_latest) } else { (0, most) };
+        let rows = Rows::new(above + count, first, most).at(page);
+        let shown = load(view, rows, latest.clone(), reader);
+        Self { view, latest, rows, shown, next_cover: 0, checked, menu: None }
     }
 
-    /// The book above the list, and all that are in it.
-    fn choices(&self) -> usize {
-        self.above() + self.count
+    fn deeds(&self, slot: usize) -> Vec<Deed<'static>> {
+        let is_begun = self.shown[slot].progress.is_some_and(|progress| progress > 0);
+        is_begun.then_some(START_OVER).into_iter().chain([DELETE]).collect()
     }
 
-    fn above(&self) -> usize {
-        usize::from(self.latest.is_some())
+    /// Whether the book that is being read stands above the others on this page.
+    fn has_shelf(&self) -> bool {
+        self.rows.page() == 0 && self.latest.is_some()
     }
 
-    fn pages(&self) -> usize {
-        self.page_of(self.choices().saturating_sub(1)) + 1
-    }
-
-    fn page_of(&self, choice: usize) -> usize {
-        let row = choice.saturating_sub(self.above());
-        let first_page = rows_of(self.view, 0, self.latest.is_some()).end;
-        if row < first_page { 0 } else { 1 + (row - first_page) / self.view.rows().0 }
-    }
-
-    fn first_of(&self, page: usize) -> usize {
-        if page == 0 { 0 } else { self.above() + rows_of(self.view, page, self.latest.is_some()).start }
+    /// Where each of the shown books is.
+    fn places(&self, area: Rect) -> impl Iterator<Item = Rect> {
+        let mut y = area.y;
+        self.shown.iter().enumerate().map(move |(slot, shown)| {
+            let place = Rect { y, height: shown.height, ..area };
+            let gap = if slot == 0 && self.has_shelf() { 2 * spacing::M } else { self.view.gap() };
+            y = place.bottom() + gap;
+            place
+        })
     }
 }
 

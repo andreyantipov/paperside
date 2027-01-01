@@ -17,8 +17,10 @@ pub struct Manifest {
     pub icon: Picture,
     /// What it offers in its menu, at most three.
     pub actions: Vec<String>,
-    /// Its files are texts that are written on a phone as well.
+    /// Its files are texts, and a phone keeps them as well.
     pub has_texts: bool,
+    /// Its icon shows which day it is, as long as Picco knows that.
+    pub shows_today: bool,
 }
 
 impl Manifest {
@@ -35,6 +37,7 @@ impl Manifest {
             icon: Image::Picture(self.icon),
             actions: self.actions.clone(),
             badge: Badge::None,
+            today: None,
         }
     }
 
@@ -49,9 +52,9 @@ impl Manifest {
             Value::Null => Vec::new(),
             actions => actions.as_array()?.iter().map(|action| word(action, 12)).collect::<Option<Vec<_>>>()?,
         };
-        let has_texts = match &json["texts"] {
-            Value::Null => false,
-            texts => texts.as_bool()?,
+        let is = |name: &str| match &json[name] {
+            Value::Null => Some(false),
+            value => value.as_bool(),
         };
         let manifest = Self {
             id: text("id", 32)?,
@@ -59,7 +62,8 @@ impl Manifest {
             version: text("version", 16)?,
             icon: picture(&json["icon"])?,
             actions,
-            has_texts,
+            has_texts: is("texts")?,
+            shows_today: is("today")?,
         };
         (is_id(&manifest.id) && manifest.actions.len() <= 3).then_some(manifest)
     }

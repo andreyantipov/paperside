@@ -1,7 +1,7 @@
 use paperside_ui::app::App;
 use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
 use paperside_ui::navigation::dock::Dock;
-use paperside_ui::testing::Page;
+use paperside_ui::testing::{MOST, Page};
 
 #[test]
 fn a_bad_grid_is_found() {
@@ -10,30 +10,38 @@ fn a_bad_grid_is_found() {
         draw(&mut page);
         page.problems().join("\n")
     };
-    assert_eq!(found(|page| page.touchable(Rect::new(24, 64, 99, 96), 0)), "");
-    assert!(found(|page| page.stroke(Rect::new(10, 64, 99, 96), 1, 0)).contains("outside"));
-    assert!(found(|page| page.touchable(Rect::new(24, 64, 99, 40), 0)).contains("finger"));
+    assert_eq!(found(|page| page.touchable(Rect::new(24, 72, 99, 96), 0)), "");
+    assert!(found(|page| page.stroke(Rect::new(10, 72, 99, 96), 1, 0)).contains("outside"));
+    assert!(found(|page| page.touchable(Rect::new(24, 72, 99, 40), 0)).contains("finger"));
     assert!(
         found(|page| {
-            page.text(Rect::new(24, 64, 200, 24), "One", Style::new(Font::Body));
-            page.text(Rect::new(24, 80, 200, 24), "Two", Style::new(Font::Body));
+            page.text(Rect::new(24, 72, 200, 24), "One", Style::new(Font::Body));
+            page.text(Rect::new(24, 88, 200, 24), "Two", Style::new(Font::Body));
         })
         .contains("on top")
     );
     assert!(
         found(|page| {
-            page.text(Rect::new(24, 64, 200, 24), "One", Style::new(Font::Body));
-            page.text(Rect::new(27, 90, 200, 24), "Two", Style::new(Font::Body));
+            page.text(Rect::new(24, 72, 200, 24), "One", Style::new(Font::Body));
+            page.text(Rect::new(27, 98, 200, 24), "Two", Style::new(Font::Body));
         })
         .contains("almost in line")
     );
     assert!(
         found(|page| {
             for x in [24, 135, 252] {
-                page.touchable(Rect::new(x, 64, 99, 96), 0);
+                page.touchable(Rect::new(x, 72, 99, 96), 0);
             }
         })
         .contains("uneven")
+    );
+    assert!(
+        found(|page| {
+            for at in 0..=MOST as i16 {
+                page.touchable(Rect::new(24, 72 + 72 * (at % 9), 432, 72), 0);
+            }
+        })
+        .contains("places to touch")
     );
 }
 

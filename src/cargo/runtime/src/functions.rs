@@ -150,6 +150,27 @@ pub fn define<C: Canvas + 'static>(linker: &mut Linker<Host<C>>) -> Result<(), L
             let value = bytes(&app, from, count, FILE)?;
             Ok::<i32, Error>((is_name(&name) && app.data_mut().system.write(&name, &value)).into())
         })?
+        .func_wrap(SYSTEM, "remove", |mut app: App<C>, at: u32, length: u32| {
+            let name = string(&app, at, length)?;
+            Ok::<i32, Error>((is_name(&name) && app.data_mut().system.remove(&name)).into())
+        })?
+        .func_wrap(SYSTEM, "ask", |mut app: App<C>, at: u32, length: u32, from: u32, count: u32| {
+            let (title, text) = (string(&app, at, length)?, string(&app, from, count)?);
+            app.data_mut().system.ask(&title, &text);
+            Ok::<_, Error>(())
+        })?
+        // It is asked for twice: how long it is, and then for the text itself. After that it is gone.
+        .func_wrap(SYSTEM, "typed", |mut app: App<C>, to: u32, room: u32| {
+            if app.data().typed.is_none() {
+                app.data_mut().typed = app.data_mut().system.typed();
+            }
+            let text = if room > 0 { app.data_mut().typed.take() } else { app.data().typed.clone() };
+            give(&mut app, text.map(String::into_bytes), to, room)
+        })?
+        .func_wrap(SYSTEM, "now", |mut app: App<C>, to: u32, room: u32| {
+            let now = app.data_mut().system.now();
+            give(&mut app, now.map(String::into_bytes), to, room)
+        })?
         .func_wrap(SYSTEM, "close", |mut app: App<C>| app.data_mut().system.close())?;
     Ok(())
 }

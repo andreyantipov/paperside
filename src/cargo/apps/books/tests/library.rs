@@ -1,12 +1,12 @@
 use books_app::library::{Book, Library, Reader, View};
-use paperside_ui::app::Input;
+use paperside_ui::app::{BACK, Input};
+use paperside_ui::navigation::window::{NEXT, show};
 use paperside_ui::testing::{Page, SCREEN};
 
 /// The values of a touch.
 const CONNECT: usize = 0;
 const VIEW: usize = 1;
-const NUMBER: usize = 2;
-const BOOK: usize = 3;
+const BOOK: usize = 2;
 
 fn book(name: &str) -> Book {
     Book { path: format!("/{name}.epub"), title: name.into(), author: "Author".into() }
@@ -63,6 +63,13 @@ impl Reader for Fake {
     fn set_view(&mut self, view: View) {
         self.view = view;
     }
+    fn start_over(&mut self, path: &str) {
+        self.opened.push(format!("the beginning of {path}"));
+    }
+    fn delete_book(&mut self, path: &str) {
+        self.library.retain(|book| book.path != path);
+        self.latest.take_if(|book| book.path == path);
+    }
     fn open_book(&mut self, path: &str) {
         self.opened.push(path.into());
     }
@@ -76,7 +83,7 @@ impl Reader for Fake {
 
 fn draw(library: &Library) -> Page {
     let mut page = Page::default();
-    library.draw(&mut page, SCREEN);
+    show(library, &mut page, SCREEN);
     assert_eq!(page.problems(), [""; 0], "{:?}", page.texts);
     page
 }
@@ -98,9 +105,9 @@ fn the_book_that_is_read_is_above_the_library() {
     let mut reader = Fake { latest: Some(book("b")), library, ..Fake::default() };
     let library = Library::new(&mut reader);
     let page = draw(&library);
-    assert!(page.texts.contains(&"Library".into()));
     assert_eq!(page.texts.iter().filter(|text| *text == "42%").count(), 4);
-    assert_eq!(page.touch.len(), 5);
+    // All four, and the view and the step back.
+    assert_eq!(page.touch.len(), 6);
     for value in 0..4 {
         library.input(Input::Tap(BOOK + value), &mut reader);
     }
@@ -153,10 +160,10 @@ fn pages_turn_both_ways_and_the_number_leads_on() {
         (FORWARD, "2 of 3"),
         (FORWARD, "3 of 3"),
         (BACKWARD, "2 of 3"),
-        (Input::Back, "1 of 3"),
-        (Input::Tap(NUMBER), "2 of 3"),
-        (Input::Tap(NUMBER), "3 of 3"),
-        (Input::Tap(NUMBER), "1 of 3"),
+        (BACKWARD, "1 of 3"),
+        (Input::Tap(NEXT), "2 of 3"),
+        (Input::Tap(NEXT), "3 of 3"),
+        (Input::Tap(NEXT), "1 of 3"),
     ] {
         assert!(library.input(input, &mut reader));
         assert_eq!(number(&library), expected);
@@ -190,14 +197,56 @@ fn a_page_that_is_gone_becomes_the_last_one() {
 fn without_a_book_that_was_opened_there_is_only_the_library() {
     let mut reader = Fake { library: vec![book("a")], ..Fake::default() };
     let library = Library::new(&mut reader);
-    assert_eq!(draw(&library).texts, ["Library", "a", "Author", "42%"]);
+    assert_eq!(draw(&library).texts, ["a", "Author", "42%", "Books"]);
+}
+
+/// Touches these words, as a finger does.
+fn choose(library: &Library, words: &str, reader: &mut Fake) {
+    let (touch, page) = (draw(library).touched(words), draw(library).texts);
+    let value = touch.unwrap_or_else(|| panic!("{words} cannot be touched among {page:?}"));
+    assert!(library.input(Input::Tap(value), reader));
+}
+
+#[test]
+fn a_long_touch_shows_what_can_be_done_with_a_book() {
+    for view in [View::Covers, View::List] {
+        let mut reader = Fake { view, latest: Some(book("3")), library: books(0..17), ..Fake::default() };
+        let library = Library::new(&mut reader);
+        for value in 0..6 {
+            assert!(library.input(Input::Hold(BOOK + value), &mut reader));
+            // Its lines, and what is above and below it. Nothing else can be touched by mistake.
+            let touch = draw(&library).touch;
+            assert!(touch.iter().filter(|(_, value)| *value != 0).count() == 2, "{touch:?}");
+            choose(&library, "Delete", &mut reader);
+            assert!(draw(&library).texts.contains(&"Delete this book?".into()));
+            choose(&library, "Cancel", &mut reader);
+        }
+        assert_eq!(reader.library.len(), 17);
+
+        library.input(Input::Hold(BOOK), &mut reader);
+        choose(&library, "Start Over", &mut reader);
+        assert_eq!(reader.opened, ["the beginning of /3.epub"]);
+
+        library.input(Input::Hold(BOOK + 1), &mut reader);
+        choose(&library, "Delete", &mut reader);
+        choose(&library, "Delete", &mut reader);
+        assert_eq!(reader.library, books(1..17));
+
+        // A touch beside the menu only puts it away.
+        library.input(Input::Hold(BOOK + 2), &mut reader);
+        let close = draw(&library).touch.last().unwrap().1;
+        assert!(library.input(Input::Tap(close), &mut reader));
+        assert_eq!(reader.opened.len(), 1);
+        assert!(!library.input(Input::Hold(VIEW), &mut reader));
+    }
 }
 
 #[test]
 fn an_empty_card_leads_to_a_phone() {
     let mut reader = Fake::default();
     let library = Library::new(&mut reader);
-    assert_eq!(draw(&library).touch.len(), 1);
+    let touch: Vec<_> = draw(&library).touch.into_iter().map(|(_, value)| value).collect();
+    assert_eq!(touch, [CONNECT, BACK]);
     for input in [Input::Tap(CONNECT), Input::Next, Input::Confirm, Input::Tap(BOOK)] {
         library.input(input, &mut reader);
     }
@@ -220,13 +269,10 @@ fn buttons_go_through_all_pages_in_a_circle() {
 }
 
 #[test]
-fn the_way_back_leads_over_the_first_page() {
+fn the_way_back_leads_out_from_every_page() {
     let mut reader = Fake { library: books(0..17), ..Fake::default() };
     let library = Library::new(&mut reader);
     library.input(FORWARD, &mut reader);
-    assert!(library.input(Input::Back, &mut reader));
-    assert!(draw(&library).texts.contains(&"1 of 3".into()));
-    assert!(reader.opened.is_empty());
     assert!(!library.input(Input::Back, &mut reader));
     assert_eq!(reader.opened, ["the desktop"]);
 }

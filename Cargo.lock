@@ -324,6 +324,7 @@ dependencies = [
 name = "paperside-webserver"
 version = "0.5.0"
 dependencies = [
+ "base64",
  "rcgen",
  "rustls",
  "serde_json",

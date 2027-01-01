@@ -41,6 +41,8 @@ pub enum Font {
     Footnote = 0,
     Body = 1,
     Title = 2,
+    /// Only for digits that are an image themselves.
+    Large = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,10 @@ pub enum Icon {
     List = 5,
     Covers = 6,
     Home = 7,
+    Light = 8,
+    Back = 9,
+    Plus = 10,
+    More = 11,
 }
 
 impl Icon {
@@ -86,14 +92,19 @@ pub struct Style {
     pub bold: bool,
     pub align: Align,
     pub lines: u8,
+    /// On black.
+    pub white: bool,
 }
 
 impl Style {
     pub const fn new(font: Font) -> Self {
-        Self { font, bold: false, align: Align::Left, lines: 1 }
+        Self { font, bold: false, align: Align::Left, lines: 1, white: false }
     }
     pub const fn bold(self) -> Self {
         Self { bold: true, ..self }
+    }
+    pub const fn white(self) -> Self {
+        Self { white: true, ..self }
     }
     pub const fn centered(self) -> Self {
         Self { align: Align::Center, ..self }
