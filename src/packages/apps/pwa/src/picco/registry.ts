@@ -133,7 +133,9 @@ export const downloadApp = async (app: Available, onProgress: (part: number) => 
   const file = await fetchFile(urlOf(app.source, app.file), app.size, onProgress)
   // Safari can make the sum only once the app has its certificate. Before that there is still that of GitHub.
   if (globalThis.isSecureContext && (await sumOf(file)) !== app.sha256) {
-    throw new Error(`${app.name} is not what the list of apps promises. Try again later.`)
+    // The list can be older than the file, if the app was released again in the meantime.
+    await load(app.source).catch(() => {})
+    throw new Error(`${app.name} is not what the list of apps promises. Try again.`)
   }
   return file
 }
