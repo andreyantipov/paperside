@@ -60,17 +60,17 @@
    powerManager.startDeepSleep(gpio, wakeOnHeldButton);
  }
  
-@@ -1408,6 +1411,13 @@
-   if (mappedInputManager.wasPowerReleaseConsumed()) {
-     mappedInputManager.resetPowerButtonInput();
-     if (!mappedInputManager.powerSleepRequested()) return;
-+  }
-+
+@@ -1421,6 +1424,13 @@
+   const bool powerDoubleClickEnabled =
+       CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
+ 
 +  // From the menu of the mark, which is gone by now.
 +  if (const auto wish = paperside::rest::take(); wish != paperside::rest::Wish::Nothing) {
 +    activityManager.requestUpdateAndWait();
 +    enterDeepSleep(false, wish == paperside::rest::Wish::Off);
 +    return;
-   }
- 
-   if (loopStartTime < allowSleepAt && BoardConfig::isPaperMono()) {
++  }
++
+ #if defined(CROSSPOINT_NO_AUTO_SLEEP) && CROSSPOINT_NO_AUTO_SLEEP
+   // CROSSPOINT_NO_AUTO_SLEEP=1 keeps the device awake on a test bench; the power key still sleeps it.
+   const unsigned long sleepTimeoutMs = 0;

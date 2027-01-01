@@ -1,5 +1,5 @@
---- a/src/activities/ActivityManager.cpp	2027-01-01 20:19:14
-+++ b/src/activities/ActivityManager.cpp	2027-01-01 20:40:06
+--- a/src/activities/ActivityManager.cpp
++++ b/src/activities/ActivityManager.cpp
 @@ -29,6 +29,7 @@
  #include "network/UsbDriveActivity.h"
  #include "paperside/home/ControlsActivity.h"

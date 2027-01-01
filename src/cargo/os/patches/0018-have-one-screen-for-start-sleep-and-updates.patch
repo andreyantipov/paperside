@@ -1,5 +1,5 @@
---- a/src/activities/boot_sleep/BootActivity.cpp	2027-01-01 20:29:11
-+++ b/src/activities/boot_sleep/BootActivity.cpp	2027-01-01 20:29:11
+--- a/src/activities/boot_sleep/BootActivity.cpp
++++ b/src/activities/boot_sleep/BootActivity.cpp
 @@ -1,21 +1,12 @@
  #include "BootActivity.h"
  
@@ -24,8 +24,8 @@
 +  paperside::rest::drawSign(renderer, paperside::rest::Sign::Boot);
    renderer.displayBuffer();
  }
---- a/src/activities/boot_sleep/SleepActivity.cpp	2027-01-01 20:29:11
-+++ b/src/activities/boot_sleep/SleepActivity.cpp	2027-01-01 20:29:11
+--- a/src/activities/boot_sleep/SleepActivity.cpp
++++ b/src/activities/boot_sleep/SleepActivity.cpp
 @@ -29,7 +29,7 @@
  #include "activities/reader/ReaderUtils.h"
  #include "components/UITheme.h"
@@ -58,8 +58,8 @@
  
    renderer.displayBuffer(kSleepClean);
  }
---- a/src/activities/settings/OtaUpdateActivity.cpp	2027-01-01 20:29:11
-+++ b/src/activities/settings/OtaUpdateActivity.cpp	2027-01-01 20:29:11
+--- a/src/activities/settings/OtaUpdateActivity.cpp
++++ b/src/activities/settings/OtaUpdateActivity.cpp
 @@ -10,6 +10,7 @@
  #include "activities/network/WifiSelectionActivity.h"
  #include "components/UITheme.h"
