@@ -10,7 +10,6 @@
 #include "components/icons/folder.h"
 #include "components/icons/library.h"
 #include "components/icons/settings2.h"
-#include "components/icons/transfer.h"
 #include "paperside/util/RustText.h"
 #include "util/QrUtils.h"
 
@@ -70,7 +69,7 @@ void ps_fill(void* host, const PsRect* area, const uint8_t radius) {
 }
 
 void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y) {
-  static constexpr const uint8_t* ICONS[] = {LibraryIcon, FolderIcon, TransferIcon, Settings2Icon};
+  static constexpr const uint8_t* ICONS[] = {LibraryIcon, FolderIcon, Settings2Icon};
   constexpr int SIZE = 32;
   if (icon < std::size(ICONS)) screenOf(host).target().drawIcon(ICONS[icon], x, y, SIZE);
 }

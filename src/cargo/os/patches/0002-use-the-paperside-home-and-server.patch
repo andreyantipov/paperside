@@ -97,7 +97,7 @@
  #endif
  
  void loop() {
-+  // The server of the iPhone app works while this waits for input.
++  // The server of the app works while this waits for input.
 +  paperside::Turn turn;
    static unsigned long maxLoopDuration = 0;
    const unsigned long loopStartTime = millis();
@@ -123,7 +123,7 @@
    if (userInput) lastInputTime = millis();
    idleDisplayWhileAwake();
 -  if (userInput || activityManager.preventAutoSleep() || debugWifiConnecting ||
-+  if (userInput || activityManager.preventAutoSleep() || paperside::link.isBusy() || debugWifiConnecting ||
++  if (userInput || activityManager.preventAutoSleep() || paperside::link.isInUse() || debugWifiConnecting ||
        (debugWebServer && debugWebServer->isRunning())) {
      lastActivityTime = millis();         // Reset inactivity timer
      powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity

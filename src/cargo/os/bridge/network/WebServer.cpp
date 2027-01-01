@@ -146,6 +146,9 @@ uint8_t ps_hold(const uint8_t* path, const size_t length) {
   return static_cast<uint8_t>(paperside::link.hold(length == 0 ? nullptr : &name));
 }
 
+// The address has its first number in the lowest byte, as in IPAddress.
+void ps_question(const uint32_t address) { paperside::link.noteQuestion(address); }
+
 void ps_release() { paperside::link.release(); }
 
 bool ps_replace_place(const PsText* pages, const PsText* part, const PsText* file) {
@@ -166,8 +169,8 @@ void ps_version(const PsOut out, void* context) { paperside::send(out, context, 
 uint8_t ps_battery() { return static_cast<uint8_t>(powerManager.getBatteryPercentage()); }
 
 void ps_network(const PsOut out, void* context) {
-  // The one that both are in, if Picco has joined any.
-  const bool joined = WiFi.status() == WL_CONNECTED;
+  // The one where a phone finds it.
+  const bool joined = WiFi.status() == WL_CONNECTED && !paperside::link.hasOwnNetwork();
   paperside::send(out, context, joined ? std::string(WiFi.SSID().c_str()) : paperside::Link::networkName());
 }
 

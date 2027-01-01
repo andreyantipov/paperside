@@ -7,7 +7,7 @@ use crate::tokens::{sizes, spacing};
 use crate::ui::layout::{cover::Cover, notice::Notice};
 use crate::ui::navigation::{
     page::page,
-    tab_bar::{Tab, TabBar},
+    tab_bar::{Look, Tab, TabBar},
 };
 use crate::ui::status::progress::Progress;
 
@@ -15,12 +15,28 @@ const MAX_BOOKS: usize = 4;
 const HERO_HEIGHT: i16 = 45 * spacing::XS;
 const SHELF_HEIGHT: i16 = 27 * spacing::XS;
 
-const TABS: [Tab<Place>; 4] = [
-    Tab { title: "Library", icon: Icon::Library, place: Place::Library },
-    Tab { title: "Files", icon: Icon::Folder, place: Place::Files },
-    Tab { title: "iPhone", icon: Icon::Phone, place: Place::Phone },
-    Tab { title: "Settings", icon: Icon::Settings, place: Place::Settings },
-];
+const PLACES: [Place; 4] = [Place::Library, Place::Files, Place::Sync, Place::Settings];
+
+/// Whether a phone can reach Picco.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Sync {
+    #[default]
+    Off = 0,
+    On = 1,
+    /// One is there.
+    Connected = 2,
+}
+
+fn tab(place: Place, sync: Sync) -> Tab {
+    let (title, look) = match place {
+        Place::Library => ("Library", Look::Icon(Icon::Library)),
+        Place::Files => ("Files", Look::Icon(Icon::Folder)),
+        Place::Sync => (if sync == Sync::Connected { "Connected" } else { "Sync" }, Look::Switch(sync != Sync::Off)),
+        Place::Settings => ("Settings", Look::Icon(Icon::Settings)),
+    };
+    Tab { title, look }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Book {
@@ -34,7 +50,8 @@ pub struct Book {
 pub enum Place {
     Library = 0,
     Files = 1,
-    Phone = 2,
+    /// Where a phone gets the codes to connect.
+    Sync = 2,
     Settings = 3,
 }
 
@@ -61,6 +78,9 @@ pub trait Reader {
     /// Makes the image from the book, which can take seconds.
     fn make_cover(&mut self, slot: usize, path: &str, height: i16) -> Option<String>;
 
+    fn sync(&mut self) -> Sync;
+    fn set_sync(&mut self, on: bool);
+
     fn open_book(&mut self, path: &str);
     fn open_place(&mut self, place: Place);
 }
@@ -76,6 +96,7 @@ struct State {
     reading: bool,
     progress: Option<u8>,
     next_cover: usize,
+    sync: Sync,
     /// Where the buttons are. Touch needs no cursor, so there is none before a button is pressed.
     cursor: Option<usize>,
 }
@@ -112,7 +133,8 @@ impl Home {
             .enumerate()
             .map(|(slot, book)| Shown { cover: reader.find_cover(&book.path, cover_height(slot)), book })
             .collect();
-        Self { state: Mutex::new(State { books, reading, progress, next_cover: 0, cursor: None }) }
+        let sync = reader.sync();
+        Self { state: Mutex::new(State { books, reading, progress, next_cover: 0, sync, cursor: None }) }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -122,7 +144,7 @@ impl Home {
     /// Returns whether the screen must be drawn again.
     pub fn input(&self, input: Input, reader: &mut dyn Reader) -> bool {
         let mut state = self.state();
-        let count = state.books.len() + TABS.len();
+        let count = state.books.len() + PLACES.len();
         let chosen = match input {
             Input::Next => {
                 state.cursor = Some(state.cursor.map_or(0, |at| (at + 1) % count));
@@ -138,11 +160,21 @@ impl Home {
         };
         let Some(chosen) = chosen else { return false };
         let book = state.books.get(chosen).map(|shown| shown.book.path.clone());
-        let tab = chosen.checked_sub(state.books.len()).and_then(|at| TABS.get(at));
+        let place = chosen.checked_sub(state.books.len()).and_then(|at| PLACES.get(at)).copied();
         drop(state);
-        match (book, tab) {
+        match (book, place) {
             (Some(path), _) => reader.open_book(&path),
-            (None, Some(tab)) => reader.open_place(tab.place),
+            (None, Some(Place::Sync)) if reader.sync() != Sync::Off => {
+                reader.set_sync(false);
+                self.state().sync = Sync::Off;
+                return true;
+            }
+            (None, Some(place)) => {
+                if place == Place::Sync {
+                    reader.set_sync(true);
+                }
+                reader.open_place(place);
+            }
             (None, None) => {}
         }
         false
@@ -151,6 +183,10 @@ impl Home {
     /// Makes at most one missing cover, so that a touch never waits for long. The home screen itself
     /// is on the screen before any of them. Returns whether the screen must be drawn again.
     pub fn idle(&self, reader: &mut dyn Reader) -> bool {
+        let sync = reader.sync();
+        if std::mem::replace(&mut self.state().sync, sync) != sync {
+            return true;
+        }
         loop {
             let mut state = self.state();
             let slot = state.next_cover;
@@ -169,10 +205,12 @@ impl Home {
         let state = self.state();
         let area = page(screen);
         let tabs = Rect::new(area.x, area.bottom() - sizes::TAB_BAR, area.width, sizes::TAB_BAR);
-        TabBar { tabs: &TABS, value: state.books.len(), focus: state.cursor }.draw(canvas, tabs);
+        let places = PLACES.map(|place| tab(place, state.sync));
+        TabBar { tabs: &places, value: state.books.len(), focus: state.cursor }.draw(canvas, tabs);
         if state.books.is_empty() {
             let space = Rect { height: tabs.y - area.y, ..area };
-            Notice { title: "No books yet", text: "Tap iPhone to send the first one" }.draw(canvas, space);
+            Notice { title: "No books yet", text: "Turn on Sync and add the first one with your phone" }
+                .draw(canvas, space);
             return;
         }
         state.draw_hero(canvas, Rect { height: HERO_HEIGHT, ..area });

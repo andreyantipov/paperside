@@ -4,6 +4,7 @@ import {
   Detail,
   DisplayIcon,
   Group,
+  LockIcon,
   Page,
   Row,
   Select,
@@ -19,8 +20,9 @@ import {
 import { useParams } from "@solidjs/router"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
 import { reader } from "@pwa/companion/settings.ts"
-import { syncState } from "@pwa/companion/state.ts"
+import { Connection } from "@pwa/companion/Connection.tsx"
 import { update } from "@pwa/picco/firmware.ts"
+import { isSecure } from "@pwa/picco/secure.ts"
 import { near } from "@pwa/picco/presence.ts"
 import type { Setting } from "@pwa/picco/schema.ts"
 import { FromPicco } from "./FromPicco.tsx"
@@ -29,7 +31,7 @@ import { FromPicco } from "./FromPicco.tsx"
 export function Settings() {
   const categories = createMemo(() => [...new Set(reader.settings().map((setting) => setting.category))])
   return (
-    <Page title="Settings" note={syncState()}>
+    <Page title="Settings" status={<Connection />}>
       <Group>
         <Row href="/settings/update" title="Software Update" icon={<Tile color="gray" children={<SyncIcon />} />}>
           <Show when={update()}>{(release) => <Detail text={release().version} />}</Show>
@@ -38,7 +40,7 @@ export function Settings() {
       <FromPicco>
         <Group>
           <Row title="BOOX Picco" note={near() ? reader.status()?.network : undefined}>
-            <Detail text={near() ? `${reader.status()?.battery}%` : "Not Near"} />
+            <Detail text={near() ? `${reader.status()?.battery}%` : "Not Connected"} />
           </Row>
         </Group>
         <Group>
@@ -48,6 +50,9 @@ export function Settings() {
             title="Book Catalogs"
             icon={<Tile color="orange" children={<CatalogIcon />} />}
           />
+          <Row href="/settings/secure" title="Secure Connection" icon={<Tile color="green" children={<LockIcon />} />}>
+            <Detail text={isSecure() ? "On" : "Off"} />
+          </Row>
         </Group>
         <Group>
           <For each={categories()}>
@@ -84,7 +89,7 @@ export function Category() {
   const params = useParams()
   const category = () => params["category"] ?? ""
   return (
-    <Page title={category()} back="/settings" note={syncState()}>
+    <Page title={category()} back="/settings" status={<Connection />}>
       <FromPicco>
         <Group>
           <For each={reader.settings().filter((setting) => setting.category === category())} keyed={(item) => item.key}>

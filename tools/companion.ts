@@ -7,6 +7,7 @@ import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
 import { booksOn, choose, buildServer, epub, press, runServer, shows, until } from "./browser.ts"
 import { cache } from "./project.ts"
+import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
 
@@ -76,6 +77,12 @@ const testMeetings = Effect.gen(function* () {
   yield* files.writeFile(`${card}/Read.epub`, book)
   yield* files.writeFile(`${card}/Never opened.epub`, other)
   yield* files.writeFile(`${card}/Old.epub`, epub(chapters, "Old"))
+  // What the first system of Picco leaves on a card, and a book that lies deeper.
+  for (const folder of ["fonts", "music", "Classics"]) yield* files.makeDirectory(`${card}/${folder}`)
+  yield* files.writeFileString(`${card}/fonts/Serif.ttf`, "font")
+  yield* files.writeFileString(`${card}/fonts/License.txt`, "text")
+  const deep = epub(chapters, "Deep")
+  yield* files.writeFile(`${card}/Classics/Deep.epub`, deep)
   const draft = epub(chapters, "Draft")
   yield* files.writeFile(`${card}/Draft.epub`, draft)
   const progressFile = `${card}/.crosspoint/cache_Read.epub/progress.bin`
@@ -104,12 +111,34 @@ const testMeetings = Effect.gen(function* () {
     await shows(page, "Never opened")
     const more = await page.getByLabel("More about Read").elementHandle()
     // Each book comes to the iPhone by itself, and then has nothing left to come from Picco.
-    await shows(page, "Synced")
-    await until(
-      "every book is on the iPhone",
-      async () => (await page.locator("main svg").count()) > 0 && (await booksOn(page)) === 4
-    )
+    await shows(page, "Connected · Synced")
+    assert.equal(await booksOn(page), 5, "It says that it is synced before every book is there")
+    await until("the library shows them", async () => (await page.locator("main svg").count()) > 0)
     assert.ok(await more?.evaluate((button) => button.isConnected), "A finger on a button must not lose it")
+
+    // All books are in one place, and nothing else of the card is.
+    await shows(page, "Deep")
+    const library = await page.locator("main").innerText()
+    assert.ok(!/fonts|music|Classics|License/.test(library), "The library shows folders")
+    await press(page, "Deep")
+    await until("the deep book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
+    await page
+      .getByLabel("Back")
+      .last()
+      .evaluate((at: HTMLElement) => at.click())
+    await until("it closes into the library", async () => new URL(page.url()).hash === "#/books")
+    await page
+      .getByLabel("View Options")
+      .first()
+      .evaluate((at: HTMLElement) => at.click())
+    await shows(page, "Collections")
+    await press(page, "Collections")
+    await shows(page, "Classics")
+    assert.ok(!/fonts|music/.test(await page.locator("main").innerText()), "A folder without books is listed")
+    await press(page, "Classics")
+    await shows(page, "Deep")
+    await page.goto(app)
+    await shows(page, "Never opened")
     await press(page, "Read")
     await until("the book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
     await pagesAhead(page, 4)
@@ -150,7 +179,7 @@ const testMeetings = Effect.gen(function* () {
       buffer: Buffer.from(newBook)
     })
     await shows(page, "New")
-    await shows(page, "Syncs when Picco is near")
+    await shows(page, "Not connected · Changes wait")
     await choose(page, "Old", "Delete")
     await shows(page, "from all your devices")
     await page
@@ -169,7 +198,7 @@ const testMeetings = Effect.gen(function* () {
     await press(page, "Display")
     await shows(page, "Night mode")
     await page.getByRole("switch").evaluate((element: HTMLElement) => element.click())
-    await shows(page, "Syncs when Picco is near")
+    await shows(page, "Not connected · Changes wait")
     await page.goto(`http://localhost:${port}/#/settings/wifi`)
     await shows(page, "Home")
     await page.goto(app)
@@ -190,7 +219,7 @@ const testMeetings = Effect.gen(function* () {
       const names = await run(files.readDirectory(card))
       return names.includes("Final.epub") && !names.includes("Draft.epub") && !names.includes("Old.epub")
     })
-    await shows(page, "Synced")
+    await shows(page, "Connected · Synced")
   })
   assert.ok(Buffer.from(newBook).equals(yield* files.readFile(`${card}/New.epub`)))
 
@@ -199,8 +228,8 @@ const testMeetings = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await hides(page, "Never opened")
-    await shows(page, "Synced")
-    assert.equal(await booksOn(page), 3)
+    await shows(page, "Connected · Synced")
+    assert.equal(await booksOn(page), 4)
   })
   yield* files.remove(card, { recursive: true })
   yield* files.makeDirectory(`${card}/.crosspoint`, { recursive: true })
@@ -208,10 +237,11 @@ const testMeetings = Effect.gen(function* () {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await until("the new card has the books", async () => {
       const names = await run(files.readDirectory(card))
-      return ["Read.epub", "New.epub", "Final.epub"].every((name) => names.includes(name))
+      const isDeepThere = await run(files.exists(`${card}/Classics/Deep.epub`))
+      return isDeepThere && ["Read.epub", "New.epub", "Final.epub"].every((name) => names.includes(name))
     })
   })
-  for (const [name, bytes] of Object.entries({ Read: book, New: newBook, Final: draft })) {
+  for (const [name, bytes] of Object.entries({ Read: book, New: newBook, Final: draft, "Classics/Deep": deep })) {
     assert.ok(Buffer.from(bytes).equals(yield* files.readFile(`${card}/${name}.epub`)), `${name} is damaged`)
   }
   yield* Scope.close(back, Exit.void)
@@ -241,5 +271,5 @@ const testMeetings = Effect.gen(function* () {
 
 export const testCompanion = Effect.andThen(
   buildServer,
-  Effect.all([testMeetings, testUpdate, testSilence], { concurrency: 3, discard: true })
+  Effect.all([testMeetings, testUpdate, testSilence, testConnection], { concurrency: 4, discard: true })
 )

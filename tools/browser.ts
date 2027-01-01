@@ -31,8 +31,13 @@ export const until = async (what: string, check: () => Promise<boolean>, seconds
   }
   assert.fail(`It never happened: ${what}`)
 }
-export const shows = (page: Page, text: string) =>
-  until(`the app shows “${text}”`, async () => (await page.locator("body").innerText()).includes(text))
+export const shows = async (page: Page, text: string) => {
+  let shown = ""
+  const look = async () => (shown = await page.locator("body").innerText()).includes(text)
+  await until(`the app shows “${text}”`, look).catch((error: Error) => {
+    throw new Error(`${error.message}, but “${shown}”`, { cause: error })
+  })
+}
 /** From inside the page: WebKit loses the mouse on a Mac whose screen is off. */
 export const press = (page: Page, text: string) =>
   page

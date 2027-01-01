@@ -342,6 +342,15 @@ fn never_loses_the_book_an_upload_replaces() {
 }
 
 #[test]
+fn an_upload_brings_its_folders_with_it() {
+    let reader = Reader::start();
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Classics/Old/a.epub", b"book").0, 200);
+    assert_eq!(fs::read(reader.root.join("Classics/Old/a.epub")).unwrap(), b"book");
+    assert_eq!(reader.ask("PUT", "/api/file?path=/Classics/Old/a.epub/b.epub", b"book").0, 500);
+    assert_eq!(fs::read(reader.root.join("Classics/Old/a.epub")).unwrap(), b"book");
+}
+
+#[test]
 fn guards_system_files_and_odd_paths() {
     let reader = Reader::start();
     fs::create_dir(reader.root.join(".crosspoint")).unwrap();
@@ -390,6 +399,10 @@ fn an_iphone_may_stay_in_the_network_of_picco() {
     assert_eq!(status, 200);
     assert!(reply.contains("<TITLE>Success</TITLE>"));
     assert_eq!(check("/").0, 421);
+    // The iPhone asks this by itself. Only the app shows that somebody is there.
+    assert_eq!(reader.host.lock().unwrap().questions, 0);
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
+    assert_eq!(reader.host.lock().unwrap().questions, 1);
 }
 
 #[test]

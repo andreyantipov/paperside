@@ -74,6 +74,29 @@ export const testSilence = Effect.gen(function* () {
     Object.assign(link, { losesAnswers: false, isAway: false })
     await until("Picco deletes it too", async () => !(await names()).includes("Three.epub"), 30)
     assert.equal(await booksOn(page), 2)
+
+    // Somebody closes the app at the moment when it has noted that a book is there: nothing after that is saved.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (value: { waiting?: boolean }) {
+        const saved = put.call(this, value)
+        if (value.waiting === false) saved.addEventListener("success", () => (Storage.prototype.setItem = () => {}))
+        return saved
+      }
+    })
+    const four = Buffer.from(epub(["Four"], "Four"))
+    await page
+      .getByLabel("Books to add")
+      .setInputFiles({ name: "Four.epub", mimeType: "application/epub+zip", buffer: four })
+    await shows(page, "Connected · Synced")
+    await until("the fourth book arrives", async () => (await names()).includes("Four.epub"))
+    await until("the app has heard of it", () =>
+      page.evaluate(() => Storage.prototype.setItem.toString() === "() => {}")
+    )
+    link.isAway = true
+    await page.goto("about:blank")
+    await page.goto(`http://localhost:${port}/#/books`)
+    await shows(page, "Four")
   })
   yield* Effect.log("Silence: a book that stops halfway comes again, and one that is deleted stays away")
 }).pipe(Effect.scoped)

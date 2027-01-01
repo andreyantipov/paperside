@@ -12,19 +12,17 @@ import { transfer } from "./uploads.ts"
 
 /** How often it tries again while something waits for Picco. */
 const PAUSE = 3000
-/** How often it looks otherwise: somebody may read on Picco, or carry it away. */
-const REST = 15_000
+/** How often it looks otherwise: somebody may read on Picco, or carry it away. The app says so soon after. */
+const REST = 6000
 
-const SYNCED = "synced"
-const [syncedAt, setSyncedAt] = createSignal(Number(localStorage.getItem(SYNCED)) || undefined)
+/** Since they met, everything was exchanged. */
+const [done, setDone] = createSignal(false)
 /** Somebody has asked for it. */
 const [asked, setAsked] = createSignal(false)
-/** Somebody has asked, and Picco did not answer. */
-const [unanswered, setUnanswered] = createSignal(false)
 let syncNow = async () => {}
 
 /** What there is to say about all of this. */
-export const sync = { syncedAt, asked, unanswered, start: () => syncNow() }
+export const sync = { done, asked, start: () => syncNow() }
 
 export const useCompanion = () => {
   // Any answer of Picco shows that it is back, but only `look` does what waits for that.
@@ -43,7 +41,11 @@ export const useCompanion = () => {
     const meet = async () => {
       void checkForUpdate().catch(() => {})
       try {
-        const { book, version } = await run(picco.knock)
+        const { book, version } = await run(picco.knock).catch(async (error: unknown) => {
+          // It is there, but speaks as another version of the app does.
+          if (error instanceof PiccoError && error.status !== 0) await renew()
+          throw error
+        })
         noteVersion(version)
         await renew()
         // First, since a book can take a while.
@@ -55,15 +57,16 @@ export const useCompanion = () => {
         // The book that is read on Picco right now.
         if (!isNew && canRead(book)) await exchangePlace(book)
         due = sent && exchanged && !away() ? Date.now() + REST : 0
-        if (due > 0) {
-          localStorage.setItem(SYNCED, String(Date.now()))
-          setSyncedAt(Date.now())
+        if (isNew) {
+          // Not everything is there before the books are.
+          setDone(false)
+          await library.bring()
         }
-        setUnanswered(false)
-        if (isNew) await library.bring()
+        setDone(due > 0)
       } catch (error) {
         // It is away, or left in the middle. What is left waits for the next time.
         due = 0
+        setDone(false)
         if (!(error instanceof PiccoError)) reportError(error)
       } finally {
         meeting = false
@@ -76,12 +79,10 @@ export const useCompanion = () => {
     syncNow = async () => {
       if (asked()) return
       setAsked(true)
-      setUnanswered(false)
       // One that is under way can have begun before what is new.
       await running
       due = 0
       await look()
-      setUnanswered(away())
       setAsked(false)
     }
     const timer = setInterval(() => void (Date.now() >= due && look()), PAUSE)

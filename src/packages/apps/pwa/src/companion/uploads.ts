@@ -91,9 +91,10 @@ const send = async (path: string) => {
     }
     // It was deleted or renamed here while it was on its way.
     if (!isListed(path)) return await library.remove(path)
+    // First, so that a book is always in one of the two lists, also if the app is closed right now.
+    library.add(path, file.size)
     // What the iPhone cannot show is only carried by it.
     await (canRead(path) ? iphone.markBook(path, false) : iphone.dropBook(path))
-    library.add(path, file.size)
     unlist(path)
   } catch (error) {
     if (!(error instanceof PiccoError && error.passes)) setError(path, messageOf(error))

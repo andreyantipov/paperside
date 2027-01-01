@@ -15,7 +15,8 @@ export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
   }
 }
 
-const unreachable = () => new PiccoError({ message: "Picco does not answer. Turn it on and keep it near.", status: 0 })
+const unreachable = () =>
+  new PiccoError({ message: "Picco is not connected. Turn on Sync on its home screen.", status: 0 })
 const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 
 const refusal = (status: number, text: string) =>
@@ -65,7 +66,7 @@ export const fileUrl = (path: string) => `/api/file?${query({ path })}`
 
 const status = get(Status, "/api/status")
 /** Whether it is near, without the patience that a real question deserves. */
-const knock = getOnce(Status, "/api/status").pipe(within("2 seconds"))
+const knock = getOnce(Status, "/api/status").pipe(within("4 seconds"))
 
 /** An answer that can take long. It may, as long as more of it comes: a reader that is carried away falls silent. */
 const getLong = Effect.fn("getLong")(function* (url: string) {

@@ -64,6 +64,9 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         }
         return reply_error(connection, "421 Misdirected Request", "Open the address shown on the reader", host);
     }
+    if request.path.starts_with("/api/") {
+        host.question(connection.peer());
+    }
     let reads = request.method == "GET";
     let own = format!("{}://{}", connection.scheme(), request.host);
     if !reads && request.origin.as_ref().is_some_and(|origin| *origin != own) {

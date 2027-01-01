@@ -127,7 +127,8 @@ Bytes sign(Draft& draft, Key& subject, Key& issuer) {
 // What the iPhone trusts. Picco makes it once and keeps the key to itself, in its flash and not on the card.
 class Authority {
  public:
-  bool open() { return load() || make(); }
+  // One that is there but cannot be read now, for want of memory, is read the next time: a new one would not be trusted.
+  bool open() { return isKept() ? load() : make(); }
 
   const Bytes& der() const { return encoded; }
 
@@ -183,6 +184,14 @@ class Authority {
     return DONE(mbedtls_pk_parse_key(ownKey->get(), key.data(), key.size(), nullptr, 0, fillRandom, nullptr)) &&
            DONE(mbedtls_x509_crt_parse_der_with_ext_cb(certificate->get(), encoded.data(), encoded.size(), 1, isKnown,
                                                        nullptr));
+  }
+
+  static bool isKept() {
+    Preferences store;
+    if (!store.begin(STORE, false)) return true;
+    const bool kept = store.isKey(STORED_KEY) && store.isKey(STORED_CERTIFICATE);
+    store.end();
+    return kept;
   }
 
   bool load() {

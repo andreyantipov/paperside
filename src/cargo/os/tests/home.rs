@@ -1,7 +1,7 @@
 mod support;
 
 use paperside_os::canvas::{Canvas, Font, Rect, Style};
-use paperside_os::home::{Book, Home, Input, Place, Reader};
+use paperside_os::home::{Book, Home, Input, Place, Reader, Sync};
 use support::{Page, SCREEN};
 
 fn book(name: &str) -> Book {
@@ -14,6 +14,7 @@ struct Fake {
     library: Vec<Book>,
     covers: Vec<String>,
     opened: Vec<String>,
+    sync: Sync,
 }
 
 impl Reader for Fake {
@@ -32,6 +33,12 @@ impl Reader for Fake {
     fn make_cover(&mut self, _: usize, path: &str, _: i16) -> Option<String> {
         self.covers.push(path.into());
         (path != "/b.epub").then(|| format!("{path}.bmp"))
+    }
+    fn sync(&mut self) -> Sync {
+        self.sync
+    }
+    fn set_sync(&mut self, on: bool) {
+        self.sync = if on { Sync::On } else { Sync::Off };
     }
     fn open_book(&mut self, path: &str) {
         self.opened.push(path.into());
@@ -65,7 +72,7 @@ fn fills_up_from_the_library_without_repeats() {
     for value in 0..8 {
         home.input(Input::Tap(value), &mut reader);
     }
-    assert_eq!(reader.opened, ["/a.epub", "/b.epub", "/c.epub", "/d.epub", "Library", "Files", "Phone", "Settings"]);
+    assert_eq!(reader.opened, ["/a.epub", "/b.epub", "/c.epub", "/d.epub", "Library", "Files", "Sync", "Settings"]);
 }
 
 #[test]
@@ -85,7 +92,7 @@ fn an_empty_card_still_leads_everywhere() {
     assert!(draw(&home).texts.contains(&"No books yet".into()));
     home.input(Input::Tap(2), &mut reader);
     home.input(Input::Tap(9), &mut reader);
-    assert_eq!(reader.opened, ["Phone"]);
+    assert_eq!(reader.opened, ["Sync"]);
 }
 
 #[test]
@@ -128,6 +135,24 @@ fn the_grid_holds_for_every_number_of_books_and_long_names() {
             draw(&home);
         }
     }
+}
+
+#[test]
+fn sync_is_a_switch_that_shows_whether_a_phone_is_there() {
+    let mut reader = Fake { recent: vec![book("a")], ..Fake::default() };
+    let home = Home::new(&mut reader);
+    let shows = |text: &str| draw(&home).texts.iter().any(|shown| shown == text);
+    assert!(shows("Sync"));
+
+    // Turning it on leads to the codes, and turning it off leads nowhere.
+    assert!(!home.input(Input::Tap(3), &mut reader));
+    assert_eq!((reader.sync, reader.opened.len()), (Sync::On, 1));
+    reader.sync = Sync::Connected;
+    assert!(home.idle(&mut reader));
+    assert!(shows("Connected"));
+    assert!(home.input(Input::Tap(3), &mut reader));
+    assert_eq!((reader.sync, reader.opened.len()), (Sync::Off, 1));
+    assert!(shows("Sync"));
 }
 
 #[test]

@@ -8,6 +8,7 @@ mod canvas;
 mod encryption;
 mod home;
 mod phone;
+mod sync;
 mod webserver;
 
 use std::ffi::c_void;

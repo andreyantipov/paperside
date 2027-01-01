@@ -1,7 +1,7 @@
 import { sva } from "@ui/styled-system/css"
 
 export const menuStyle = sva({
-  slots: ["content", "item", "mark"],
+  slots: ["content", "item", "mark", "line"],
   base: {
     content: {
       layerStyle: "thickGlass",
@@ -25,6 +25,7 @@ export const menuStyle = sva({
       cursor: "pointer",
       "&[data-highlighted]": { background: "fill.control" }
     },
-    mark: { marginLeft: "auto", color: "tint.blue" }
+    mark: { marginLeft: "auto", color: "tint.blue" },
+    line: { borderTop: "line", marginInline: "m", marginBlock: "s" }
   }
 })

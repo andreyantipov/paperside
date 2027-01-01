@@ -16,12 +16,15 @@ import {
   Detail,
   Disclosure,
   FormSheet,
+  GridIcon,
+  DotsIcon,
+  FolderIcon,
+  RowsIcon,
   Group,
   Menu,
-  NewFolderIcon,
   Page,
+  StatusLine,
   Picker,
-  PlusIcon,
   Progress,
   RemovableRow,
   RenameIcon,
@@ -29,7 +32,6 @@ import {
   SearchField,
   SegmentedControl,
   Select,
-  SendIcon,
   SettingsIcon,
   Slider,
   Stepper,
@@ -57,19 +59,22 @@ function Gallery() {
       <Page
         title="Components"
         back="#"
-        note="One line about it"
+        status={<StatusLine on text="Connected" action={{ title: "Do It", onPress: nothing }} />}
         action={
           <>
             <Button kind="round" label="Sync" busy>
               <SyncIcon />
             </Button>
             <Menu
-              label="Add"
-              icon={<PlusIcon />}
-              items={[
-                { title: "Add Books", icon: SendIcon, onSelect: nothing },
-                { title: "New Folder", icon: NewFolderIcon, onSelect: nothing }
+              label="View Options"
+              icon={<DotsIcon />}
+              choices={[
+                { value: "covers", title: "Covers", icon: GridIcon },
+                { value: "rows", title: "List", icon: RowsIcon }
               ]}
+              value="covers"
+              onChange={nothing}
+              items={[{ title: "Collections", icon: FolderIcon, onSelect: nothing }]}
             />
           </>
         }

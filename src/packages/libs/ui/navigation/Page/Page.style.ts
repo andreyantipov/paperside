@@ -1,7 +1,7 @@
 import { sva } from "@ui/styled-system/css"
 
 export const pageStyle = sva({
-  slots: ["root", "bar", "barTitle", "action", "title", "note", "content"],
+  slots: ["root", "bar", "barTitle", "action", "title", "status", "content"],
   base: {
     root: {
       display: "flex",
@@ -17,7 +17,7 @@ export const pageStyle = sva({
       zIndex: "2",
       top: "0",
       display: "grid",
-      gridTemplateColumns: "bar",
+      gridTemplateColumns: "page",
       alignItems: "center",
       gap: "m",
       minHeight: "bar",
@@ -40,15 +40,15 @@ export const pageStyle = sva({
     },
     barTitle: {
       gridArea: "1 / 2",
-      textStyle: "headline",
-      textAlign: "center",
+      textStyle: "title",
+      fontFamily: "serif",
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
       opacity: "0",
       transition: "fade"
     },
-    action: { gridArea: "1 / 3", justifySelf: "end", display: "flex", gap: "s" },
+    action: { gridArea: "1 / 3", display: "flex", gap: "s" },
     title: {
       textStyle: "largeTitle",
       fontFamily: "serif",
@@ -57,14 +57,7 @@ export const pageStyle = sva({
       paddingBottom: "m",
       overflowWrap: "anywhere"
     },
-    note: {
-      textStyle: "subheadline",
-      color: "label.secondary",
-      minHeight: "icon",
-      paddingInline: "l",
-      marginTop: "-m",
-      marginBottom: "l"
-    },
+    status: { paddingInline: "l", marginTop: "-m", marginBottom: "s" },
     // It fills what the title and the tab bar leave, so a spinner or a notice is in the middle of it.
     content: { flex: "1", display: "flex", flexDirection: "column" }
   },
@@ -78,12 +71,13 @@ export const pageStyle = sva({
           paddingInline: "0",
           paddingBlock: "0",
           whiteSpace: "nowrap",
-          transition: "fade"
+          transformOrigin: "left",
+          transition: "shrink"
         },
         // What follows starts below the fade.
         bar: { marginBottom: "m" }
       }
     }
   },
-  compoundVariants: [{ scrolled: true, first: true, css: { title: { opacity: "0" } } }]
+  compoundVariants: [{ scrolled: true, first: true, css: { title: { pose: "shrunk" } } }]
 })

@@ -1,0 +1,11 @@
+id: every-page-says-whether-picco-is-there
+language: Tsx
+severity: error
+message: "give the page its `status`: `<Page status={<Connection />}>`"
+note: "Without it nobody can tell why something does not arrive, or how to connect again."
+files: ["src/packages/apps/pwa/src/**"]
+rule:
+  kind: jsx_opening_element
+  has: { field: name, regex: "^Page$" }
+  not:
+    has: { kind: jsx_attribute, regex: "^status=" }

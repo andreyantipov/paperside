@@ -6,7 +6,9 @@ const [moving, setMoving] = createSignal<string>()
 /** The address of the book that is on its way out of its cover, or back. */
 export const movingBook = moving
 
-const below = (path: string, other: string) => path.startsWith(`${other}/`)
+/** The collections are one step further than the library. */
+export const inTab = (path: string) => path.replace(/^\/collections/, "/books/collections")
+const below = (path: string, other: string) => inTab(path).startsWith(`${inTab(other)}/`)
 
 export function useTurns() {
   const location = useLocation()

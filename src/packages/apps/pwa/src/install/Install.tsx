@@ -1,42 +1,106 @@
-import { Group, LockIcon, Page, Row, Tile } from "@paperside/ui"
-import { Show } from "solid-js"
-import { isSecure, useSecureAddress } from "@pwa/picco/secure.ts"
-import { Step } from "./Step.tsx"
+import { Group, Page, Row } from "@paperside/ui"
+import { useNavigate } from "@solidjs/router"
+import { createSignal, onSettled, Show } from "solid-js"
+import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
+import { near } from "@pwa/picco/presence.ts"
+import { getCertificate, goOnSecurely, isSecure, nameOfAuthority } from "@pwa/picco/secure.ts"
+import { Step } from "@pwa/Step.tsx"
 
-/** On the Home Screen it is standalone. Safari on a Mac says no as well, and has nothing to install. */
-export const isInSafari = () =>
-  navigator.userAgent.includes("iPhone") && (navigator as { standalone?: boolean }).standalone === false
+/**
+ * The installation, one step on each page. HTTP is only the way in: an icon keeps the address it was made with, so the
+ * certificate comes first. The step before these is on Picco, whose first code joins its network.
+ */
+export const Install = () => (
+  <Show when={isSecure()} fallback={<Certificate />}>
+    <AddToHomeScreen />
+  </Show>
+)
 
-/** What Safari shows before the app is on the Home Screen, where it keeps its files and opens without Picco. */
-export function Install() {
-  const secureAddress = useSecureAddress()
+function Certificate() {
+  const navigate = useNavigate()
   return (
-    <Page title="Install Paperside">
-      <Show when={isSecure()}>
-        <Group>
-          <Row title="The connection is secure" icon={<Lock />} />
-        </Group>
-      </Show>
-      <Show when={secureAddress()}>
-        <Group note="Optional. Do this first, because the icon keeps the connection that it was made with.">
-          <Row title="Set Up a Secure Connection" href="/install/secure" icon={<Lock />} />
-        </Group>
-      </Show>
-      <Group title="Add to Home Screen" note="From there, Paperside also opens without Picco, with all your books.">
-        <Step number={1} title="Open the Share menu" note="Tap ••• next to the address, then Share." />
-        <Step number={2} title="Choose Add to Home Screen" note="It may be under View More." />
-        <Step number={3} title="Tap Add" note="Leave Open as Web App on." />
-        <Step number={4} title="Open Paperside from the Home Screen" />
+    <Page title="Install Paperside" status={<Connection />}>
+      <Group
+        title="Step 1 of 3: Certificate"
+        note="With it, nobody else in your Wi-Fi can read what you send to Picco. Your Picco has made it, and it is good for this reader only."
+      >
+        <Step
+          number={1}
+          title="Download the certificate"
+          note="Tap Allow when Safari asks."
+          onPress={() => (near() ? getCertificate() : askToConnect())}
+        />
+        <Step number={2} title="Install the profile" note="Open Settings and tap Profile Downloaded at the top." />
+        <Step number={3} title="Come back here" />
       </Group>
       <Group>
-        <Row title="Continue in Safari" color="blue" href="/books" />
+        <Row title="Continue" color="blue" onPress={() => navigate("/install/trust")} />
       </Group>
     </Page>
   )
 }
 
-const Lock = () => (
-  <Tile color="green">
-    <LockIcon />
-  </Tile>
+/** The iPhone asks for this apart from the profile. The app goes on by itself when somebody comes back from there. */
+export function Trust() {
+  const [authority, setAuthority] = createSignal("Paperside")
+  const [busy, setBusy] = createSignal(false)
+  const [refused, setRefused] = createSignal(false)
+  const look = async () => {
+    setAuthority((await nameOfAuthority()) ?? "Paperside")
+    return goOnSecurely()
+  }
+  const goOn = async () => {
+    setBusy(true)
+    // Without an answer the line at the top says that Picco is gone.
+    const isThere = await look().catch(() => undefined)
+    setBusy(false)
+    setRefused(isThere === false)
+    if (isThere === undefined) askToConnect()
+  }
+  onSettled(() => {
+    const lookAgain = () => void (!document.hidden && look().catch(() => {}))
+    document.addEventListener("visibilitychange", lookAgain)
+    lookAgain()
+    return () => document.removeEventListener("visibilitychange", lookAgain)
+  })
+  return (
+    <Page title="Install Paperside" back="/install" status={<Connection />}>
+      <Group title="Step 2 of 3: Trust" note="Then Paperside goes on with HTTPS by itself.">
+        <Step number={1} title="Open Settings, General, About" />
+        <Step number={2} title="Tap Certificate Trust Settings" note="It is at the very bottom." />
+        <Step
+          number={3}
+          title={`Turn on ${authority()}`}
+          note="If it is not there, go back and install the profile. Remove one with another number."
+        />
+        <Step number={4} title="Come back here" />
+      </Group>
+      <Group>
+        <Row
+          title={busy() ? "Checking…" : "Continue"}
+          color="blue"
+          onPress={() => void (busy() || goOn())}
+          error={refused() ? `${authority()} is not turned on yet.` : undefined}
+        />
+      </Group>
+    </Page>
+  )
+}
+
+/** On the Home Screen the app keeps its files and opens without Picco. */
+const AddToHomeScreen = () => (
+  <Page title="Install Paperside" status={<Connection />}>
+    <Group
+      title="Step 3 of 3: Home Screen"
+      note="From there, Paperside also opens without Picco, with all your books. Remove an older icon."
+    >
+      <Step number={1} title="Open the Share menu" note="Tap ••• next to the address, then Share." />
+      <Step number={2} title="Choose Add to Home Screen" note="It may be under View More." />
+      <Step number={3} title="Tap Add" note="Leave Open as Web App on." />
+      <Step number={4} title="Open Paperside from the Home Screen" />
+    </Group>
+    <Group>
+      <Row title="Continue in Safari" color="blue" href="/books" />
+    </Group>
+  </Page>
 )

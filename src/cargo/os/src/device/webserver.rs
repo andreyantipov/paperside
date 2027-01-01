@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, TcpStream};
 use std::slice;
 
 use paperside_webserver::{Catalog, Entry, Hold, Host, Network, NewValue, Server, Session, Setting, Value};
@@ -41,6 +41,7 @@ struct RawCatalog {
 
 unsafe extern "C" {
     fn ps_tick() -> bool;
+    fn ps_question(address: u32);
     fn ps_hold(path: *const u8, length: usize) -> u8;
     fn ps_release();
     fn ps_secure_address(out: Out, context: *mut c_void) -> bool;
@@ -137,6 +138,9 @@ pub(super) struct Device;
 impl Host for Device {
     fn tick(&mut self) -> bool {
         unsafe { ps_tick() }
+    }
+    fn question(&mut self, from: Ipv4Addr) {
+        unsafe { ps_question(u32::from_le_bytes(from.octets())) }
     }
     fn hold(&mut self, path: Option<&str>) -> Hold {
         let path = path.unwrap_or_default();
