@@ -8,6 +8,7 @@
     "dev": "pnpm --filter @paperside/ui codegen && vite"
   },
   "dependencies": {
+    "@paperside/registries": "workspace:*",
     "@paperside/ui": "workspace:*",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",

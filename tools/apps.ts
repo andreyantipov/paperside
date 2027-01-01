@@ -11,10 +11,10 @@ const app = `http://localhost:${port}/#`
 export const GITHUB = "https://raw.githubusercontent.com/**"
 
 /** What the registry says. The server of the tests takes a file like this one for an app. */
-export const registryOf = (version: string, file = `notes Notes ${version}`) => ({
+export const registryOf = (version: string, file = `notes Notes ${version}`, name = "Paperside") => ({
   file,
   list: JSON.stringify({
-    name: "Paperside",
+    name,
     apps: [
       {
         id: "notes",
@@ -184,6 +184,7 @@ export const testApps = Effect.gen(function* () {
     registry = registryOf("0.2.0")
     await page.unroute(GITHUB)
     await page.route(GITHUB, (route) => {
+      if (!route.request().url().includes("/andreyantipov/paperside-apps/")) return route.abort()
       const isList = route.request().url().endsWith("/registry.json")
       const headers = { "access-control-allow-origin": "*" }
       return isList || route.request().url().endsWith(".wasm")
@@ -212,6 +213,42 @@ export const testApps = Effect.gen(function* () {
     await until("Picco no longer has it", async () => !(await run(files.exists(`${folder}.wasm`))), 20)
     await press(page, "Get")
     await hasNow("Words of the iPhone")
+  })
+
+  // Somebody else has a registry with a newer app of the same name. Picco keeps the one that it has.
+  yield* Effect.promise(async () => {
+    const other = registryOf("9.0.0", "notes Notes 9.0.0", "Somebody else")
+    const extra = other.list.replace(
+      '"apps":[',
+      `"apps":[${JSON.stringify({ ...JSON.parse(other.list).apps[0], id: "clock", name: "Clock" })},`
+    )
+    await page.route("**/somebody/apps/registry/**", (route) =>
+      route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: extra })
+    )
+    await page.goto(`${app}/apps/registries`)
+    await shows(page, "andreyantipov/paperside-apps")
+    const add = async (address: string) => {
+      await page.getByRole("textbox", { name: "Name" }).fill(address)
+      await page.getByLabel("Done").evaluate((at: HTMLElement) => at.click())
+    }
+    await click(page, "Add Registry")
+    await add("nobody/nothing")
+    await shows(page, "Your iPhone needs the internet")
+    await add("https://github.com/somebody/apps")
+    await shows(page, "Somebody else")
+    await page.goto(`${app}/apps`)
+    await shows(page, "Clock")
+    assert.equal(await page.getByText("9.0.0").count(), 0, "An app is replaced by that of another registry")
+    await page.goto(`${app}/apps/registries`)
+    await shows(page, "Somebody else")
+    await page
+      .getByText("Delete", { exact: true })
+      .last()
+      .evaluate((at: HTMLElement) => at.click())
+    await until("the registry is gone", async () => !(await page.locator("main").innerText()).includes("Somebody else"))
+    await page.goto(`${app}/apps`)
+    await shows(page, "Notes")
+    assert.equal(await page.getByText("Clock").count(), 0)
   })
   yield* Effect.log("Apps: added without internet on Picco, and notes are the same on both")
 }).pipe(Effect.scoped)

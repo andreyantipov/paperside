@@ -10,13 +10,15 @@ const trigger = buttonStyle({ kind: "round" })
 
 type Item = { readonly title: string; readonly icon: () => JSX.Element }
 
-/** A round button that opens a menu: one of the choices is marked, and what else there is comes below them. */
+/** A round button that opens a menu. If there are choices, one of them is marked, and the rest comes below them. */
 export const Menu = (props: {
   label: string
   icon: JSX.Element
-  choices: ReadonlyArray<Item & { readonly value: string }>
-  value: string
-  onChange: (value: string) => void
+  choices?: {
+    readonly all: ReadonlyArray<Item & { readonly value: string }>
+    readonly value: string
+    readonly onChange: (value: string) => void
+  }
   items: ReadonlyArray<Item & { readonly onSelect: () => void }>
 }) => (
   <Primitive.Root>
@@ -24,21 +26,31 @@ export const Menu = (props: {
       {props.icon}
     </Primitive.Trigger>
     <Primitive.Content class={styles.content} align="end" sideOffset={8}>
-      <Primitive.Choices aria-label={props.label} value={props.value} onValueChange={(value) => props.onChange(value)}>
-        <For each={props.choices}>
-          {(choice) => (
-            <Primitive.Choice class={styles.item} value={choice.value} closeOnSelect>
-              {choice.icon()}
-              {choice.title}
-              <Primitive.Mark class={styles.mark}>
-                <DoneIcon />
-              </Primitive.Mark>
-            </Primitive.Choice>
-          )}
-        </For>
-      </Primitive.Choices>
-      <Show when={props.items.length > 0}>
-        <Primitive.Line class={styles.line} />
+      <Show when={props.choices}>
+        {(choices) => (
+          <>
+            <Primitive.Choices
+              aria-label={props.label}
+              value={choices().value}
+              onValueChange={(value) => choices().onChange(value)}
+            >
+              <For each={choices().all}>
+                {(choice) => (
+                  <Primitive.Choice class={styles.item} value={choice.value} closeOnSelect>
+                    {choice.icon()}
+                    {choice.title}
+                    <Primitive.Mark class={styles.mark}>
+                      <DoneIcon />
+                    </Primitive.Mark>
+                  </Primitive.Choice>
+                )}
+              </For>
+            </Primitive.Choices>
+            <Show when={props.items.length > 0}>
+              <Primitive.Line class={styles.line} />
+            </Show>
+          </>
+        )}
       </Show>
       <For each={props.items}>
         {(item) => (

@@ -9,7 +9,7 @@ import { iphone } from "@pwa/iphone/store.ts"
 import { isNewer } from "@pwa/picco/firmware.ts"
 import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
 import { away } from "@pwa/picco/presence.ts"
-import { available, downloadApp } from "@pwa/picco/registry.ts"
+import { available, downloadApp, offerOf } from "@pwa/picco/registry.ts"
 import { Installed } from "@pwa/picco/schema.ts"
 import { recall } from "@pwa/recall.ts"
 import { texts } from "./texts.ts"
@@ -18,6 +18,7 @@ import { fingerprint } from "./uploads.ts"
 
 const INSTALLED = "apps"
 const REMOVING = "removingApps"
+const ORIGINS = "originsOfApps"
 
 const [installed, setInstalled] = createSignal(
   recall(INSTALLED, Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Installed)))) ?? []
@@ -28,6 +29,15 @@ const [waiting, setWaiting] = createSignal<ReadonlyArray<string>>([])
 /** How much of an app has come, from 0 to 1, and why one did not. */
 const [progress, setProgress] = createSignal<Readonly<Record<string, number | undefined>>>({})
 const [problems, setProblems] = createSignal<Readonly<Record<string, string | undefined>>>({})
+
+/** The registry of each app, by its id. */
+const [origins, setOrigins] = createSignal(recall<Readonly<Record<string, string>>>(ORIGINS, JSON.parse) ?? {})
+let from = origins()
+const keepOrigins = (next: Readonly<Record<string, string>>) => {
+  from = next
+  localStorage.setItem(ORIGINS, JSON.stringify(next))
+  setOrigins(next)
+}
 
 /** The signals say it after the next flush, so what counts is kept here. */
 let leaving = removing()
@@ -82,7 +92,7 @@ const exchange = () =>
   })
 
 const get = async (id: string) => {
-  const app = available()?.find((one) => one.id === id)
+  const app = offerOf(id, from[id])
   if (!app || progress()[id] !== undefined) return
   const tellProgress = (part: number | undefined) => setProgress((all) => ({ ...all, [id]: part }))
   tell(id)
@@ -90,6 +100,7 @@ const get = async (id: string) => {
   try {
     const file = await downloadApp(app, tellProgress)
     await iphone.keepApp({ path: id, version: app.version, file })
+    keepOrigins({ ...from, [id]: app.source })
     keepRemoving(leaving.filter((other) => other !== id))
     await lookWhatWaits()
     if (!away()) void exchange().catch(() => {})
@@ -101,6 +112,8 @@ const get = async (id: string) => {
 }
 
 const remove = async (id: string) => {
+  const { [id]: _, ...others } = from
+  keepOrigins(others)
   await iphone.dropApp(id)
   await lookWhatWaits()
   keepRemoving([...leaving.filter((other) => other !== id), id])
@@ -109,7 +122,7 @@ const remove = async (id: string) => {
 
 const all = () => installed().filter(({ id }) => !removing().includes(id))
 const newer = (id: string) => {
-  const [ours, theirs] = [all().find((app) => app.id === id), available()?.find((app) => app.id === id)]
+  const [ours, theirs] = [all().find((app) => app.id === id), offerOf(id, origins()[id])]
   return ours && theirs && isNewer(theirs.version, ours.version) ? theirs : undefined
 }
 

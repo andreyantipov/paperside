@@ -1,0 +1,6 @@
+{
+  "name": "@paperside/registries",
+  "private": true,
+  "type": "module",
+  "exports": "./registries.json"
+}
