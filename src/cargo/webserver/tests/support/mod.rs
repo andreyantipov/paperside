@@ -3,7 +3,7 @@
 pub mod encryption;
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 
@@ -26,6 +26,7 @@ pub struct Folder {
     pub recent: Vec<String>,
     pub last_book: String,
     pub installed: Vec<u8>,
+    pub receiving: bool,
 }
 
 impl Folder {
@@ -34,6 +35,7 @@ impl Folder {
             key: key.into(),
             name: name.into(),
             category: category.into(),
+            locked: key == "light",
             value,
         };
         let sizes = ["Small", "Medium", "Large"].map(String::from).into();
@@ -50,6 +52,13 @@ impl Folder {
                 setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
                 setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
                 setting("margin", "Margin", "Reader", Value::Number { value: 10, min: 0, max: 40, step: 5 }),
+                setting("light", "Frontlight", "Frontlight", Value::Toggle(1)),
+                setting(
+                    "brightness",
+                    "Brightness",
+                    "Frontlight",
+                    Value::Number { value: 50, min: 0, max: 100, step: 5 },
+                ),
                 setting("owner", "Owner", "System", Value::Text { value: "Ann".into(), most: Some(8) }),
             ],
             networks: vec![Network { ssid: "Home".into(), has_password: true }],
@@ -62,6 +71,7 @@ impl Folder {
             recent: Vec::new(),
             last_book: String::new(),
             installed: Vec::new(),
+            receiving: false,
         }
     }
 
@@ -111,6 +121,9 @@ impl Host for Folder {
             Some(version) => String::from_utf8_lossy(version).into(),
             None => "0.1.0".into(),
         }
+    }
+    fn receiving(&mut self, comes: bool) {
+        self.receiving = comes;
     }
     fn install(&mut self, firmware: &str) -> Result<(), String> {
         self.changes("the firmware");
@@ -207,9 +220,9 @@ impl Host for Folder {
         self.changes(path);
         self.rename(part, path)
     }
-    fn open(&mut self, path: &str) -> bool {
+    fn open(&mut self, path: &str, from: u64) -> bool {
         self.file = File::open(self.at(path)).ok();
-        self.file.is_some()
+        self.file.as_mut().is_some_and(|file| file.seek(SeekFrom::Start(from)).is_ok())
     }
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         self.file.as_mut()?.read(buffer).ok()

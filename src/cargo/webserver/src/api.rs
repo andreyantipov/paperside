@@ -22,6 +22,7 @@ const CONFLICT: &str = "409 Conflict";
 /// The app tries these two again by itself.
 const OPEN: &str = "423 Locked";
 const BUSY: &str = "503 Service Unavailable";
+const ELSEWHERE: &str = "416 Range Not Satisfiable";
 const FAILED: &str = "500 Internal Server Error";
 /// Uploads stay here until they are complete, so what a lost connection leaves is not among the books.
 const PARTS: &str = "/.paperside";
@@ -92,7 +93,7 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),
-        ("PUT", "/api/part") => receive_part(request, connection, host).map(drop),
+        ("PUT", "/api/part") => receive_firmware(request, connection, host),
         ("POST", "/api/update") => update(request, host),
         ("POST", "/api/folder") => create_folder(request, host),
         ("POST", "/api/move") => rename(request, host),
@@ -269,16 +270,25 @@ fn list(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> 
     reply.end(true, connection, host)
 }
 
+/// The whole file, or a piece of it: a book goes on where it was cut, and lets other questions in between.
 fn download(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-    let opened = allowed_item(request, "path", host).and_then(|path| match host.find(&path) {
-        Some(entry) if !entry.folder && host.open(&path) => Ok(entry),
-        _ => fail(MISSING, "This file is gone"),
+    let number = |name: &str, otherwise: u64| match request.query(name) {
+        Some(value) => value.parse().or_else(|_| fail(BAD, "Bad request")),
+        None => Ok(otherwise),
+    };
+    let opened = allowed_item(request, "path", host).and_then(|path| {
+        let (from, most) = (number("from", 0)?, number("most", u64::MAX)?);
+        match host.find(&path) {
+            Some(entry) if !entry.folder && from > entry.size => fail(ELSEWHERE, "The file ends before this"),
+            Some(entry) if !entry.folder && host.open(&path, from) => Ok((entry.name, most.min(entry.size - from))),
+            _ => fail(MISSING, "This file is gone"),
+        }
     });
-    let entry = match opened {
-        Ok(entry) => entry,
+    let (name, size) = match opened {
+        Ok(piece) => piece,
         Err((status, message)) => return reply_error(connection, status, &message, host),
     };
-    let result = send_file(&entry.name, entry.size, connection, host);
+    let result = send_file(&name, size, connection, host);
     host.close();
     result
 }
@@ -334,7 +344,7 @@ fn receive_part(request: &Request, connection: &mut Connection, host: &mut dyn H
     let part = part(request)?;
     let from = request.query("from").map_or(Some(0), |from| from.parse().ok());
     if from != Some(if from == Some(0) { 0 } else { size_of(&part, host) }) {
-        return fail("416 Range Not Satisfiable", "The upload goes on from another place");
+        return fail(ELSEWHERE, "The upload goes on from another place");
     }
     let new = from == Some(0);
     if new && !remove_parts(host) {
@@ -348,6 +358,15 @@ fn receive_part(request: &Request, connection: &mut Connection, host: &mut dyn H
         return fail(FAILED, "The card could not be written");
     }
     received.map(|()| part)
+}
+
+fn receive_firmware(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<(), Failure> {
+    host.receiving(true);
+    let received = receive_part(request, connection, host);
+    if received.is_err() {
+        host.receiving(false);
+    }
+    received.map(drop)
 }
 
 /// Installs the firmware that came before this as a part. Picco starts again with it by itself.

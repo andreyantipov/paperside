@@ -5,6 +5,7 @@ export const buttonStyle = sva({
   slots: ["root"],
   base: {
     root: {
+      position: "relative",
       display: "inline-grid",
       placeItems: "center",
       flex: "none",
@@ -59,6 +60,22 @@ export const buttonStyle = sva({
       }
     },
     busy: { true: { root: { "& svg": { animation: "turn" } } } },
+    on: {
+      true: {
+        root: {
+          _after: {
+            content: '""',
+            position: "absolute",
+            top: "xxs",
+            right: "xxs",
+            width: "dot",
+            height: "dot",
+            borderRadius: "full",
+            background: "tint.green"
+          }
+        }
+      }
+    },
     color: { label: { root: { color: "label.primary" } }, red: { root: { color: "tint.red" } } }
   },
   defaultVariants: { kind: "large" }

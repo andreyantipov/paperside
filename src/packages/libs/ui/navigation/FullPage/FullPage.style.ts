@@ -10,19 +10,11 @@ export const fullPageStyle = sva({
       overflow: "hidden",
       display: "flex",
       flexDirection: "column",
-      background: "background.card",
+      // As behind the clock, which iOS paints by itself: with another colour there would be a seam.
+      background: "background.page",
       paddingBottom: "home",
       // It opens out of the cover of the book, see `theme/ios/page.ts`.
-      viewTransitionName: "book",
-      // The light that runs over it as it opens.
-      _after: {
-        content: '""',
-        position: "absolute",
-        inset: "0",
-        layerStyle: "sheen",
-        animation: "sheen",
-        pointerEvents: "none"
-      }
+      viewTransitionName: "book"
     },
     bar: {
       // The shadow of its buttons falls on the page.

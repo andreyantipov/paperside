@@ -1,0 +1,21 @@
+--- a/src/CrossPointSettings.h
++++ b/src/CrossPointSettings.h
+@@ -391,6 +391,8 @@
+   uint8_t libraryUseMetadata = 1;
+   // Library Recent tab lists only opened books, without the by-arrival list below them (0 = off, 1 = on)
+   uint8_t libraryRecentOpenedOnly = 0;
++  // The home screen of Paperside lists more books, without covers
++  uint8_t libraryAsList = 0;
+   // Remove a book from the Recent Books list when its End-of-Book screen is reached (0 = off, 1 = on)
+   uint8_t removeReadBooksFromRecents = 0;
+   // Move epub to /Read/ folder on SD card when finished (0 = disabled, 1 = enabled)
+--- a/src/SettingsList.cpp
++++ b/src/SettingsList.cpp
+@@ -280,6 +280,7 @@
+     toggle(StrId::STR_LIBRARY_USE_METADATA, &S::libraryUseMetadata, "libraryUseMetadata", StrId::STR_CAT_SYSTEM),
+     toggle(StrId::STR_LIBRARY_RECENT_OPENED_ONLY, &S::libraryRecentOpenedOnly, "libraryRecentOpenedOnly",
+            StrId::STR_CAT_SYSTEM),
++    toggle(StrId::STR_LIBRARY, &S::libraryAsList, "libraryAsList", StrId::STR_NONE_OPT, WEB_HIDDEN),
+     toggle(StrId::STR_REMOVE_READ_FROM_RECENTS, &S::removeReadBooksFromRecents, "removeReadBooksFromRecents",
+            StrId::STR_CAT_SYSTEM),
+     toggle(StrId::STR_MOVE_FINISHED_TO_READ, &S::moveFinishedToReadFolder, "moveFinishedToReadFolder",

@@ -35,6 +35,8 @@ class Link {
   // The switch on the home screen, which stays as it is through sleep.
   bool isOn() const;
   void setOn(bool next);
+  // Not while a screen uses the radio in its own way.
+  bool isShown() const { return isOn() && !paused; }
   // The app is open on a phone. It asks something every few seconds, so Picco does not fall asleep under it.
   bool isInUse() const { return isBusy() || (lastQuestion != 0 && millis() - lastQuestion < 60'000); }
   // As the app says it: a phone that only is in the network, or was, does not count.
@@ -62,6 +64,8 @@ class Link {
   void settingsChanged() { changedSettings = true; }
   void booksChanged() { refreshHome = true; }
   std::string reading();
+  // New firmware is on its way, or has stopped.
+  void receiving(bool comes);
   // Between `hold` and `release`. Returns what is wrong with this firmware, or nothing if Picco will start it.
   const char* install(const std::string& firmware);
   bool isStopping() const { return stopping.load(); }

@@ -27,6 +27,7 @@
 #include "activities/reader/EpubReaderUtils.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "paperside/util/Gesture.h"
 #include "paperside/util/RustText.h"
 
 using paperside::BookActivity;
@@ -197,8 +198,6 @@ uint16_t ps_book_setting(void* host, const uint8_t setting) {
 
 bool ps_book_change(void* host, const uint8_t setting, const bool more) { return bookOf(host).change(setting, more); }
 
-void ps_book_leave(void* host) { activityManager.goHome(); }
-
 }  // extern "C"
 
 namespace paperside {
@@ -356,11 +355,15 @@ void BookActivity::loop() {
   if (followLink()) return;
 
   const bool rtl = ReaderUtils::isRtlBookLanguage(epub->getLanguage());
-  const bool gesture = ReaderUtils::isTouchMenuGesture(renderer, mappedInput, rtl);
+  const bool gesture = ReaderUtils::isTouchMenuTap(renderer, mappedInput, rtl);
   if (gesture || mappedInput.wasReleased(Button::Confirm) ||
       mappedInput.homeButtonAction() == HomeButtonAction::ReaderMenu) {
     if (gesture) haptic_feedback::touchAction();
     remoteShortcut(true);
+    return;
+  }
+  if (meaningOf(mappedInput, renderer, Place::App) == Meaning::Back) {
+    activityManager.goToLibrary();
     return;
   }
   if (handleBackNavigation() || handleTapZone(rtl)) return;
@@ -388,21 +391,22 @@ void BookActivity::loop() {
 
 void BookActivity::loopPanel() {
   using Button = MappedInputManager::Button;
-  const auto swipe = mappedInput.wasSwipe();
+  const auto meant = meaningOf(mappedInput, renderer, covered == PART ? Place::Sheet : Place::App);
   const auto button = ReaderUtils::detectPageTurn(mappedInput);
   if (const auto value = tapped(mappedInput)) {
     RenderLock lock;
     // What can be touched next is known once it is drawn.
     closeRouting();
     send(PRESS, *value);
-  } else if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasReleased(Button::Back)) {
+  } else if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasReleased(Button::Back) ||
+             meant == Meaning::Close) {
     RenderLock lock;
     closeRouting();
     send(CLOSE_PANEL);
-  } else if (swipe == MappedInputManager::SwipeDir::Left || button.next) {
+  } else if (meant == Meaning::Next || button.next) {
     RenderLock lock;
     send(TURN_PANEL, 1);
-  } else if (swipe == MappedInputManager::SwipeDir::Right || button.prev) {
+  } else if (meant == Meaning::Previous || button.prev) {
     RenderLock lock;
     send(TURN_PANEL, 0);
   }

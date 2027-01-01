@@ -54,7 +54,7 @@ impl Place {
 pub fn read(book: &str, host: &mut dyn Host) -> Option<Place> {
     let file = format!("{}/progress.bin", host.cache_of(book)?);
     host.find(&file)?;
-    if !host.open(&file) {
+    if !host.open(&file, 0) {
         return None;
     }
     let mut bytes = [0; LONGEST];

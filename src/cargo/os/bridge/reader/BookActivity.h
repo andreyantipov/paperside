@@ -16,7 +16,7 @@
 
 namespace paperside {
 
-// A book that is open. What it shows is decided in ../../src/reader.rs; CrossPoint lays out the text and draws it.
+// A book that is open. What it shows is decided in the crate `books-app`; CrossPoint lays out the text and draws it.
 class BookActivity final : public ReaderActivity, public Surface {
  public:
   BookActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path, bool fastFirstRefresh)

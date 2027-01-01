@@ -1,0 +1,19 @@
+--- a/src/activities/ActivityManager.cpp
++++ b/src/activities/ActivityManager.cpp
+@@ -32,6 +32,7 @@
+ #include "paperside/home/HomeActivity.h"
+ #include "paperside/network/Link.h"
+ #include "paperside/network/SyncActivity.h"
++#include "paperside/reader/BooksActivity.h"
+ #include "paperside/util/Gesture.h"
+ #include "plugins/PluginCatalogActivity.h"
+ #include "reader/ReaderActivity.h"
+@@ -390,7 +391,7 @@
+ }
+ 
+ bool ActivityManager::goToLibrary() {
+-  auto activity = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput);
++  auto activity = makeUniqueNoThrow<paperside::BooksActivity>(renderer, mappedInput);
+   if (!activity) {
+     LOG_ERR("ACT", "OOM: library activity");
+     return false;

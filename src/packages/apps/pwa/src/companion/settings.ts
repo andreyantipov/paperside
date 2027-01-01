@@ -86,6 +86,12 @@ const exchange = async () => {
   setKnown(next)
 }
 
+/** What it says of itself is newer than the rest. */
+const note = (status: Known["status"]) => {
+  const all = known()
+  if (all) setKnown({ ...all, status })
+}
+
 const problems = new WeakMap<Change, unknown>()
 const exchangeInTurn = () => inTurn(exchange)
 
@@ -127,6 +133,7 @@ export const reader = {
   status: () => known()?.status,
   waiting: () => shown().length,
   exchange: exchangeInTurn,
+  note,
 
   settings: () => (known()?.settings ?? []).map(valueOf),
   refused: (key: string) => refused()[key],

@@ -1,8 +1,8 @@
 use std::ffi::c_void;
 
 use super::{Device, Out, collect, string, text};
-use crate::canvas::Rect;
-use crate::reader::{Book, Cover, Entry, Layout, Place, Reader, Scene, Setting, Start, State};
+use books_app::reader::{Book, Cover, Entry, Layout, Place, Reader, Scene, Setting, Start, State};
+use paperside_ui::canvas::Rect;
 
 /// Stands for no number on the C side.
 const NONE: i64 = -1;
@@ -65,7 +65,6 @@ unsafe extern "C" {
     fn ps_book_entry_of(host: *mut c_void, chapter: usize, page: usize) -> i64;
     fn ps_book_setting(host: *mut c_void, setting: u8) -> u16;
     fn ps_book_change(host: *mut c_void, setting: u8, more: bool) -> bool;
-    fn ps_book_leave(host: *mut c_void);
 }
 
 fn number(value: i64) -> Option<usize> {
@@ -164,9 +163,6 @@ impl Book for Device {
     }
     fn change(&mut self, setting: Setting, more: bool) -> bool {
         unsafe { ps_book_change(self.0, setting as u8, more) }
-    }
-    fn leave(&mut self) {
-        unsafe { ps_book_leave(self.0) }
     }
 }
 

@@ -1,0 +1,11 @@
+--- a/src/components/themes/BaseTheme.cpp
++++ b/src/components/themes/BaseTheme.cpp
+@@ -829,6 +829,8 @@
+                               const int pageCount, std::string title, const int paddingBottom, const int textYOffset,
+                               const bool fillMargin, const bool isPageBookmarked, const bool pageCountEstimated) {
+   auto metrics = UITheme::getInstance().getMetrics();
++  // In line with the text above it.
++  metrics.statusBarHorizontalMargin = SETTINGS.screenMargin;
+   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
+   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
+                                    &orientedMarginLeft);

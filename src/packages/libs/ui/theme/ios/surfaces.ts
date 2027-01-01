@@ -70,14 +70,6 @@ export const layerStyles = {
       boxShadow: "inset 0 0.5px 0 token(colors.glass.edge), inset 0 -0.5px 0 token(colors.glass.edge)"
     }
   },
-  /** Light in the colours of a thin film, which runs over a book as it opens. */
-  sheen: {
-    value: {
-      background:
-        "linear-gradient(110deg, transparent 32%, rgb(120 200 255 / 22%) 42%, rgb(255 255 255 / 55%) 50%, rgb(255 170 230 / 22%) 58%, transparent 68%) 0 0 / 250% 100% no-repeat",
-      mixBlendMode: "screen"
-    }
-  },
   thickGlass: glass("glass.thick"),
   /** Some of the page stays visible above a sheet. ui-sdk gives the height without the keyboard, and only inside a sheet. */
   sheet: {

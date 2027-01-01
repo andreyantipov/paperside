@@ -7,6 +7,7 @@ import {
   Group,
   messageOf,
   Notice,
+  Progress,
   type Pull,
   Row,
   Sheet,
@@ -16,11 +17,13 @@ import { Paginator, type Relocation } from "foliate-js/paginator.js"
 import type { Target } from "foliate-js/epub.js"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from "solid-js"
+import { download, partOf } from "@pwa/companion/downloads.ts"
+import { library } from "@pwa/companion/library.ts"
 import { exchangePlace, placeIn, rememberPlace } from "@pwa/companion/places.ts"
 import { iphone } from "@pwa/iphone/store.ts"
-import { picco, run } from "@pwa/picco/picco.ts"
 import { away } from "@pwa/picco/presence.ts"
 import type { Place } from "@pwa/picco/schema.ts"
+import { arrival } from "@pwa/turn.ts"
 import { type Book, openBook } from "./book.ts"
 import { lengthOfChapter, letterAt, offsetOf } from "./text.ts"
 
@@ -28,6 +31,8 @@ import { lengthOfChapter, letterAt, offsetOf } from "./text.ts"
 const before = () => `html { font: ${getComputedStyle(document.documentElement).fontSize}/1.5 ui-serif, serif; }`
 const after = `
   html { color-scheme: light dark; -webkit-text-size-adjust: 100%; }
+  /* The paper is that of the app, without a seam around the text. */
+  html, body { background: transparent !important; }
   body { -webkit-hyphens: auto; hyphens: auto; }
   @media (prefers-color-scheme: dark) {
     body, body *:not(a) { color: inherit !important; background-color: transparent !important; }
@@ -46,17 +51,20 @@ type Opened = {
 /** The copy on the iPhone, or the one from Picco, which then stays here. */
 const load = async (path: string) => {
   const kept = await iphone.book(path).catch(() => undefined)
-  if (kept) return new Uint8Array(await kept.file.arrayBuffer())
+  if (kept) return kept.file
   if (away()) throw new Error("It is still on its way to this iPhone, and comes as soon as Picco is near.")
-  const bytes = await run(picco.download(path))
+  const size = library.sizeOf(path)
+  if (size === undefined) throw new Error("It is no longer on Picco.")
+  const file = await download(path, size)
   // Without room for it on the iPhone it can still be read now.
-  await iphone.keepBook({ path, file: new Blob([bytes]), waiting: false }).catch(() => {})
-  return bytes
+  await iphone.keepBook({ path, file, waiting: false }).catch(() => {})
+  library.arrived()
+  return file
 }
 
-/** Picco may have been read since. A slow answer is not worth waiting for: the text is here already. */
+/** Picco may have been read since. It has as long to say so as the cover takes to open: the text is here already. */
 const latestPlace = async (path: string) => {
-  if (!away()) await Promise.race([exchangePlace(path), new Promise((resolve) => setTimeout(resolve, 1500))])
+  if (!away()) await Promise.race([exchangePlace(path), new Promise((resolve) => setTimeout(resolve, 500))])
   return placeIn(path)
 }
 
@@ -65,6 +73,17 @@ const targetOf = ({ chapter, offset, part }: Place, chapters: number): Target =>
   chapter >= chapters
     ? { index: chapters - 1, anchor: 1 }
     : { index: chapter, anchor: (document) => (offset === null ? part : (letterAt(document, offset) ?? part)) }
+
+/** A chapter that asks for a new page stands on one already. Safari would put an empty page in front of it. */
+const startAtOnce = (document: Document) => {
+  const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  while (nodes.nextNode()) {
+    const node = nodes.currentNode
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.textContent!.trim()) return
+    } else (node as HTMLElement).style.setProperty("break-before", "auto", "important")
+  }
+}
 
 /** How long a page is looked at before Picco hears of it. */
 const PAUSE = 3000
@@ -77,10 +96,14 @@ export function Reader(props: { path: string; back: string }) {
       .replace(/\.epub$/i, "")
   const book = createMemo(async () => {
     const { path } = props
-    const [file, saved] = await Promise.all([load(path), latestPlace(path)])
-    const opened = await openBook(file).catch((cause) => {
-      throw new Error("The file is damaged or is not a book.", { cause })
-    })
+    const open = async () => {
+      const file = await load(path)
+      return openBook(file).catch((cause) => {
+        throw new Error("The file is damaged or is not a book.", { cause })
+      })
+    }
+    // The text is laid out once the cover is open: at the same time it would make it stutter.
+    const [opened, saved] = await Promise.all([open(), latestPlace(path), arrival()])
     return { ...opened, saved }
   })
   const [opened, setOpened] = createSignal<Opened>()
@@ -112,7 +135,7 @@ export function Reader(props: { path: string; back: string }) {
           </Notice>
         )}
       >
-        <Loading fallback={<Spinner />}>
+        <Loading fallback={<Arriving path={props.path} />}>
           <Pages book={book()} path={props.path} pull={pull} onOpen={setOpened} onPlace={setPlace} />
         </Loading>
       </Errored>
@@ -138,6 +161,17 @@ export function Reader(props: { path: string; back: string }) {
   )
 }
 
+/** A book that is not on the iPhone yet can take a minute. */
+const Arriving = (props: { path: string }) => (
+  <Show when={partOf(props.path)} fallback={<Spinner />}>
+    {(part) => (
+      <Notice title="On Its Way" text="Keep Picco near. What has come stays on this iPhone.">
+        <Progress label="On its way" value={part()} />
+      </Notice>
+    )}
+  </Show>
+)
+
 /** The text itself. A swipe turns the page, and so does a tap at the side of it. */
 function Pages(props: {
   book: Book & { saved: Place | undefined }
@@ -147,6 +181,8 @@ function Pages(props: {
   onPlace: (place: Position) => void
 }) {
   let root!: HTMLDivElement
+  /** The text comes softly after the cover, not at once. */
+  const [isLaidOut, setLaidOut] = createSignal(false)
   onSettled(() => {
     const { book, path } = props
     const { epub } = book
@@ -165,6 +201,7 @@ function Pages(props: {
 
     pages.addEventListener("load", (event) => {
       const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail
+      startAtOnce(doc)
       doc.addEventListener("keydown", onKey)
       // After a touch the pages settle, which would undo the turn of a tap. Only a swipe needs that.
       let swiped = false
@@ -220,6 +257,7 @@ function Pages(props: {
       const { detail } = event as CustomEvent<Relocation>
       const { index, range, fraction, size = 0 } = detail
       remember(detail)
+      setLaidOut(true)
       const progress = book.progressAt(index, fraction, size)
       // It is not known before the pages are laid out.
       if (Number.isFinite(progress)) props.onPlace({ chapter: book.chapterAt(index, range), progress })
@@ -241,5 +279,7 @@ function Pages(props: {
       epub.destroy()
     }
   })
-  return <div ref={root} style={{ height: "100%" }} />
+  return (
+    <div ref={root} style={{ height: "100%", opacity: isLaidOut() ? 1 : 0, transition: "opacity 0.25s ease-out" }} />
+  )
 }

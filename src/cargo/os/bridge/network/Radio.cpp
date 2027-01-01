@@ -27,7 +27,7 @@ DNSServer names;
 
 }  // namespace
 
-// The other half of ../../src/device/sync.rs.
+// The other half of ../../src/device/networks.rs.
 extern "C" {
 
 uint32_t ps_now() { return millis(); }

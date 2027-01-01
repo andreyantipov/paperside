@@ -39,7 +39,13 @@ export type Library = typeof Library.Type
 /** What Picco has of an upload that was cut. */
 export const Part = Schema.Struct({ size: Schema.Number })
 
-const common = { key: Schema.String, name: Schema.String, category: Schema.String }
+const common = {
+  key: Schema.String,
+  name: Schema.String,
+  category: Schema.String,
+  /** The switch on the side of Picco sets it. What an older app remembers does not say. */
+  locked: Schema.optional(Schema.Boolean)
+}
 export const Setting = Schema.Union([
   Schema.Struct({ ...common, type: Schema.Literal("toggle"), value: Schema.Number }),
   Schema.Struct({

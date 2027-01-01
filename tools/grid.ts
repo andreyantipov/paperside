@@ -217,7 +217,7 @@ function audit(unit: number, finger: number) {
   return [...problems]
 }
 
-/** Apple's smallest size for a control. Its own switches and steppers are lower than 44 points. */
+/** Apple's smallest size for a control. Its own switches are lower than 44 points. */
 const FINGER = 28
 
 /** iPhones from the smallest to the largest, and the common one with large text. */
@@ -342,12 +342,13 @@ export const testGrid = Effect.gen(function* () {
     ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
     ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],
     ["Settings", `${app}/#/settings`],
-    ["Secure connection", `${app}/#/settings/secure`],
+    ["Status", `${app}/#/settings/status`],
     ["Software Update", `${app}/#/settings/update`],
     ["Wi-Fi", `${app}/#/settings/wifi`],
     ["Book Catalogs", `${app}/#/settings/catalogs`],
     ["Reader settings", `${app}/#/settings/reader/Reader`],
-    ["Display settings", `${app}/#/settings/reader/Display`]
+    ["Display settings", `${app}/#/settings/reader/Display`],
+    ["Frontlight", `${app}/#/settings/reader/Frontlight`]
   ]
   /** Each problem once, with the phones that have it. */
   const problems = new Map<string, Array<string>>()

@@ -1,9 +1,10 @@
-/** Whether the app and Picco are connected, in the words that Picco uses too, and what to do if they are not. */
-import { createSheet, Group, Row, Sheet, StatusLine } from "@paperside/ui"
+/** Whether the app and Picco are connected, and what to do if they are not. */
+import { Button, createSheet, Group, Row, Sheet, SyncIcon } from "@paperside/ui"
 import { createEffect } from "solid-js"
 import { away, near } from "@pwa/picco/presence.ts"
 import { Step } from "@pwa/Step.tsx"
 import { sync } from "./companion.ts"
+import { isArriving, partOfAll } from "./downloads.ts"
 import { library } from "./library.ts"
 import { reader } from "./settings.ts"
 import { transfer } from "./uploads.ts"
@@ -13,25 +14,34 @@ const sheet = createSheet()
 /** Shows how to connect. */
 export const askToConnect = () => void sheet.open()
 
-/** The button that asks for it: it either syncs, or shows how to connect. */
-export const syncOrConnect = async () => {
-  await sync.start()
-  if (away()) askToConnect()
-}
-
+/** In words, for who cannot see the button. */
 const state = () => {
   const waits = transfer.uploads.some((upload) => !upload.error) || library.pending() > 0 || reader.waiting() > 0
-  if (near()) return sync.asked() || waits || !sync.done() ? "Connected · Syncing…" : "Connected · Synced"
-  if (sync.asked() || !away()) return "Connecting…"
-  return waits ? "Not connected · Changes wait" : "Not connected"
+  if (near()) return isSyncing() ? "Connected, syncing" : waits ? "Connected, changes wait" : "Connected, synced"
+  if (sync.asked() || !away()) return "Connecting"
+  return waits ? "Not connected, changes wait" : "Not connected"
 }
 
+/** Only while something really goes back and forth, not for every look at Picco. */
+const isSyncing = () =>
+  sync.asked() || (near() && (!sync.done() || isArriving() || transfer.uploads.some((upload) => !upload.error)))
+
+/**
+ * On every page: a green light means that Picco is there. It turns while they sync, and while books come, a ring around
+ * it shows how many of them are here. Without Picco it helps.
+ */
 export const Connection = () => (
-  <StatusLine
-    text={state()}
+  <Button
+    kind="round"
+    label="Sync"
+    state={state()}
     on={near()}
-    action={away() && !sync.asked() ? { title: "Connect", onPress: askToConnect } : undefined}
-  />
+    busy={isSyncing()}
+    progress={partOfAll()}
+    onPress={async () => void ((await sync.start()) || askToConnect())}
+  >
+    <SyncIcon />
+  </Button>
 )
 
 /** It closes by itself as soon as they are connected. */
@@ -43,7 +53,7 @@ export function ConnectSheet() {
       {() => (
         <>
           <Group note="This closes as soon as Picco answers.">
-            <Step number={1} title="Turn on Sync on Picco" note="The switch is at the bottom of its home screen." />
+            <Step number={1} title="Open Sync on Picco" note="It is in the dock. Turn it on if it is off." />
             <Step
               number={2}
               title={`Join ${network() ?? "its network"}`}

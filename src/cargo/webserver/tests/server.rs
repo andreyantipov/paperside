@@ -270,6 +270,7 @@ fn changes_only_what_a_setting_can_be() {
         r#""type":"value""#,
         r#""max":40"#,
         r#""value":"Ann""#,
+        r#""locked":true"#,
     ] {
         assert!(list.contains(part), "{part} in {list}");
     }
@@ -283,6 +284,7 @@ fn changes_only_what_a_setting_can_be() {
         (r#"{"margin":"5"}"#, "Margin: this value cannot be used"),
         (r#"{"nightMode":true}"#, "Night mode: this value cannot be used"),
         (r#"{"owner":"Nine char"}"#, "Owner: this value cannot be used"),
+        (r#"{"light":0}"#, "Frontlight: the side switch sets it"),
         (r#"{"unknown":1}"#, "There is no such setting"),
         ("[1]", "Bad request"),
         ("{", "Bad request"),
@@ -294,8 +296,14 @@ fn changes_only_what_a_setting_can_be() {
     let values: Vec<_> = reader.host.lock().unwrap().settings.iter().map(|setting| setting.value.clone()).collect();
     assert!(matches!(
         &values[..],
-        [Value::Toggle(1), Value::Choice { value: 2, .. }, Value::Number { value: 40, .. }, Value::Text { value, .. }]
-            if value == "Eightlet"
+        [
+            Value::Toggle(1),
+            Value::Choice { value: 2, .. },
+            Value::Number { value: 40, .. },
+            Value::Toggle(1),
+            Value::Number { value: 50, .. },
+            Value::Text { value, .. }
+        ] if value == "Eightlet"
     ));
 }
 
@@ -428,6 +436,40 @@ fn nothing_happens_to_an_open_book_except_to_its_place() {
     assert_eq!(ask("POST", "/api/settings", r#"{"nightMode":1}"#), 503);
     assert_eq!(ask("GET", "/api/settings", ""), 503);
     assert_eq!(ask("GET", "/api/status", ""), 200); // It is near all the same.
+}
+
+#[test]
+fn a_book_comes_in_pieces() {
+    let reader = Reader::start();
+    let book: Vec<u8> = (0..100_000_u32).map(|n| (n % 251) as u8).collect();
+    fs::write(reader.root.join("a.epub"), &book).unwrap();
+    let piece = |query: &str| {
+        let mut stream = reader.connect();
+        let head = format!("GET /api/file?path=/a.epub&{query} HTTP/1.1\r\nHost: a.local\r\nConnection: close\r\n\r\n");
+        stream.write_all(head.as_bytes()).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        let body = reply.windows(4).position(|bytes| bytes == b"\r\n\r\n").unwrap() + 4;
+        reply.split_off(body)
+    };
+    assert_eq!(piece("from=0&most=40000"), book[..40_000]);
+    assert_eq!(piece("from=40000&most=40000"), book[40_000..80_000]);
+    assert_eq!(piece("from=80000&most=40000"), book[80_000..]);
+    assert_eq!(piece("from=100000"), b"");
+    assert_eq!(reader.ask("GET", "/api/file?path=/a.epub&from=100001", b"").0, 416);
+    assert_eq!(reader.ask("GET", "/api/file?path=/a.epub&from=x", b"").0, 400);
+}
+
+#[test]
+fn the_reader_says_that_new_firmware_comes() {
+    let reader = Reader::start();
+    let receiving = || reader.host.lock().unwrap().receiving;
+    assert_eq!(reader.ask("PUT", "/api/file?path=/a.epub", b"book").0, 200);
+    assert!(!receiving(), "a book is no firmware");
+    assert_eq!(reader.ask("PUT", "/api/part?id=1", b"firmware").0, 200);
+    assert!(receiving());
+    assert_eq!(reader.ask("PUT", "/api/part?id=1&from=3", b"firmware").0, 416);
+    assert!(!receiving());
 }
 
 #[test]

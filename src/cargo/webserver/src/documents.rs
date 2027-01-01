@@ -67,6 +67,7 @@ fn describe(setting: Setting) -> Json {
     entry["key"] = setting.key.into();
     entry["name"] = setting.name.into();
     entry["category"] = setting.category.into();
+    entry["locked"] = setting.locked.into();
     entry
 }
 
@@ -110,6 +111,10 @@ fn update_settings(change: &Json, host: &mut dyn Host) -> Result<(), String> {
     host.settings(&mut |setting| {
         let next = change.get(&setting.key)?;
         found.push(setting.key.clone());
+        if setting.locked {
+            result = Err(format!("{}: the side switch sets it", setting.name));
+            return None;
+        }
         let value = accept(&setting.value, next);
         if value.is_none() {
             result = Err(format!("{}: this value cannot be used", setting.name));

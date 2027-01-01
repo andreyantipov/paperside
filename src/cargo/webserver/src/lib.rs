@@ -31,6 +31,8 @@ pub struct Setting {
     pub key: String,
     pub name: String,
     pub category: String,
+    /// The switch on the side of the reader sets it, and nothing else can.
+    pub locked: bool,
     pub value: Value,
 }
 
@@ -110,6 +112,8 @@ pub trait Host: BookFiles {
     fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>>;
 
     fn version(&mut self) -> String;
+    /// New firmware is on its way, which takes a while. With `false` it has stopped, and nothing will come of it.
+    fn receiving(&mut self, comes: bool);
     /// Checks the firmware in this file and starts it soon after the answer, or tells what is wrong with it.
     fn install(&mut self, firmware: &str) -> Result<(), String>;
     /// In percent.
@@ -143,8 +147,8 @@ pub trait Host: BookFiles {
     /// Puts `part` in the place of the file at `path`, if there is one.
     fn replace_file(&mut self, part: &str, path: &str) -> bool;
 
-    /// One file is open at a time.
-    fn open(&mut self, path: &str) -> bool;
+    /// One file is open at a time. Reading begins `from` so many bytes after its start.
+    fn open(&mut self, path: &str, from: u64) -> bool;
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize>;
     /// Opens a file to write at its end, and makes a new one if `new` is set.
     fn create(&mut self, path: &str, new: bool) -> bool;

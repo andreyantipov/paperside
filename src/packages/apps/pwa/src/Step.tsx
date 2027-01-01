@@ -1,7 +1,7 @@
 import { Row, Tile } from "@paperside/ui"
 
 /** One line of instructions, with its number. */
-export const Step = (props: { number: number; title: string; note?: string; onPress?: () => void }) => (
+export const Step = (props: { number: number; title: string; note?: string | undefined; onPress?: () => void }) => (
   <Row
     title={props.title}
     note={props.note}

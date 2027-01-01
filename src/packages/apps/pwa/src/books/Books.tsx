@@ -23,19 +23,18 @@ import {
   RenameIcon,
   Row,
   RowsIcon,
-  SaveIcon,
-  SyncIcon
+  SaveIcon
 } from "@paperside/ui"
 import type { JSX } from "@solidjs/web"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { sync } from "@pwa/companion/companion.ts"
 import { library } from "@pwa/companion/library.ts"
 import { canRead, folderOf, formats, nameOf } from "@pwa/companion/paths.ts"
 import { arrivedPlaces, placeIn } from "@pwa/companion/places.ts"
-import { Connection, syncOrConnect } from "@pwa/companion/Connection.tsx"
+import { Connection } from "@pwa/companion/Connection.tsx"
 import { transfer } from "@pwa/companion/uploads.ts"
 import { fileUrl } from "@pwa/picco/picco.ts"
+import { partOf } from "@pwa/companion/downloads.ts"
 import { near } from "@pwa/picco/presence.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
 import { createLater } from "@pwa/later.ts"
@@ -94,15 +93,11 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
 
   return (
     <Page
-      title={props.collection === undefined ? "Library" : nameOf(props.collection)}
-      status={<Connection />}
+      title={props.collection === undefined ? "Books" : nameOf(props.collection)}
       covered={props.covered}
       back={props.collection === undefined ? undefined : COLLECTIONS}
       action={
         <>
-          <Button kind="round" label="Sync" busy={sync.asked()} onPress={() => void syncOrConnect()}>
-            <SyncIcon />
-          </Button>
           <Menu
             label="View Options"
             icon={<DotsIcon />}
@@ -115,6 +110,7 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
                 : []
             }
           />
+          <Connection />
           <Button kind="round" label="Add Books" onPress={() => picker.click()}>
             <PlusIcon />
           </Button>
@@ -174,6 +170,7 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
                         {...book}
                         opens={movingBook() === pageOf(item().path)}
                         remote={canRead(item().name) && !item().here}
+                        arrived={partOf(item().path)}
                         onPress={() => open(item())}
                         onMore={() => showActions(item())}
                       />

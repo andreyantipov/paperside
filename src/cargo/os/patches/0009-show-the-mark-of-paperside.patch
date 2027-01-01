@@ -1,0 +1,22 @@
+--- a/src/activities/boot_sleep/BootActivity.cpp
++++ b/src/activities/boot_sleep/BootActivity.cpp
+@@ -4,7 +4,7 @@
+ #include <I18n.h>
+ 
+ #include "fontIds.h"
+-#include "images/Logo120.h"
++#include "paperside/components/Logo.h"
+ 
+ void BootActivity::onEnter() {
+   Activity::onEnter();
+--- a/src/activities/boot_sleep/SleepActivity.cpp
++++ b/src/activities/boot_sleep/SleepActivity.cpp
+@@ -29,7 +29,7 @@
+ #include "activities/reader/ReaderUtils.h"
+ #include "components/UITheme.h"
+ #include "fontIds.h"
+-#include "images/Logo120.h"
++#include "paperside/components/Logo.h"
+ #include "images/MoonIcon.h"
+ 
+ namespace {

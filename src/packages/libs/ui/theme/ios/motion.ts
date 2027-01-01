@@ -13,22 +13,18 @@ export const easings = {
 
 export const keyframes = {
   appear: { from: { opacity: "0" } },
+  vanish: { to: { opacity: "0" } },
   turn: { to: { rotate: "360deg" } },
   fromRight: { from: { transform: "translateX(100%)" } },
   fromLeft: { from: { transform: "translateX(-30%)" } },
   toRight: { to: { transform: "translateX(100%)" } },
   fromBelow: { from: { transform: "translateY(100%)" } },
   toBelow: { to: { transform: "translateY(100%)" } },
-  // Around the back of the book.
-  openCover: { to: { transform: "perspective(1600px) rotateY(-105deg)" } },
-  closeCover: { from: { transform: "perspective(1600px) rotateY(-105deg)" } },
-  sheen: { from: { backgroundPosition: "120% 0" }, to: { backgroundPosition: "-60% 0" } },
   toLeft: { to: { transform: "translateX(-30%)" } }
 }
 
 export const animations = {
   appearLate: { value: "appear 0.2s 0.3s both" },
-  sheen: { value: "sheen 0.9s 0.1s ease-out both" },
   turn: { value: "turn 0.8s linear infinite" }
 }
 
@@ -58,5 +54,7 @@ export const pose = poses({
   menuAway: { scale: "0.4" },
   alertAway: { scale: "1.1" },
   opened: { rotate: "90deg" },
+  /** A circle that begins at its top, not at its right. */
+  fromTop: { rotate: "-90deg" },
   switchedOn: { translate: "21px 0" }
 })

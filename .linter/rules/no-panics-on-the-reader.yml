@@ -3,7 +3,7 @@ language: Rust
 severity: error
 message: "a panic restarts the reader; return a default, an `Option` or a `Result`"
 note: "The firmware is built with `panic = \"abort\"`, and there is nobody to read the message."
-files: ["src/cargo/*/src/**"]
+files: ["src/cargo/**/src/**"]
 rule:
   any:
     - pattern: $X.unwrap()

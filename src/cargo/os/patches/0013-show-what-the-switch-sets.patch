@@ -1,0 +1,41 @@
+--- a/src/SettingsList.h
++++ b/src/SettingsList.h
+@@ -304,6 +304,14 @@
+   const auto isIt = [&](const char* key) { return std::strcmp(key, setting.key) == 0; };
+   return setting.category == StrId::STR_KOREADER_SYNC ||
+          (setting.key && std::any_of(std::begin(KEYS), std::end(KEYS), isIt));
++}
++
++// The switch on the side says what these are. Picco leaves them out, and the app shows that they are locked.
++inline bool isSetBySwitch(const SettingInfo& s) {
++  using S = CrossPointSettings;
++  return (s.valuePtr == &S::frontlightOn && slideSwitchOwnsLight()) ||
++         (s.valuePtr == &S::screenInverted && slideSwitchOwns(S::SLIDE_SWITCH_NIGHT_MODE)) ||
++         (s.valuePtr == &S::touchReaderControls && slideSwitchOwns(S::SLIDE_SWITCH_TOUCH_CONTROLS));
+ }
+ 
+ // True if this board hides the setting at runtime. UI-only: the probes have not
+@@ -327,12 +335,6 @@
+     // Persisted on every button board, but only the X3/X4 renderer uses it.
+     case StrId::STR_SUNLIGHT_FADING_FIX:
+       return !CrossPointSettings::fadingFixSupported();
+-    case StrId::STR_NIGHT_MODE:
+-      return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE);
+-#if FREEINK_CAP_TOUCH
+-    case StrId::STR_TOUCH_READER_CONTROLS:
+-      return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_TOUCH_CONTROLS);
+-#endif
+     // Tilt page turn needs an IMU with a gyroscope. A failed probe on one boot
+     // must not drop the saved value.
+     case StrId::STR_TILT_PAGE_TURN:
+@@ -428,6 +430,9 @@
+   // Room for every base entry and the dictionary, so the list never reallocates.
+   v.reserve(countBaseSettings() + (dictionaries && !dictionaries->empty() ? 1 : 0));
+   forEachSetting(
+-      registry, dictionaries, [](const char*) { return true; }, [&v](SettingInfo& s) { v.push_back(std::move(s)); });
++      registry, dictionaries, [](const char*) { return true; },
++      [&v](SettingInfo& s) {
++        if (!isSetBySwitch(s)) v.push_back(std::move(s));
++      });
+   return v;
+ }

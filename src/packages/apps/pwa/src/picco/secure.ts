@@ -20,6 +20,13 @@ export const nameOfAuthority = async () => {
   return /Paperside [0-9A-F]{4}/.exec(text)?.[0]
 }
 
+/** Only Safari can add an app to the Home Screen, and this is how another app opens an address in it. */
+export const installInSafari = async () => {
+  const { secure } = await run(picco.status)
+  const address = secure !== null && (await isTrusted(secure)) ? secure : location.origin
+  location.assign(`x-safari-${address}/#/install`)
+}
+
 /** Goes on with HTTPS. Returns `false` if the iPhone does not trust the certificate. */
 export const goOnSecurely = async () => {
   const { secure } = await run(picco.status)

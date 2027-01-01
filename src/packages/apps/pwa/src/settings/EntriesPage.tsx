@@ -28,11 +28,13 @@ export function EntriesPage<A, const F extends ReadonlyArray<Field>>(props: {
     <Page
       title={props.title}
       back="/settings"
-      status={<Connection />}
       action={
-        <Button kind="round" label={props.form.title} onPress={() => void adding.open()}>
-          <PlusIcon />
-        </Button>
+        <>
+          <Connection />
+          <Button kind="round" label={props.form.title} onPress={() => void adding.open()}>
+            <PlusIcon />
+          </Button>
+        </>
       }
     >
       <FromPicco>

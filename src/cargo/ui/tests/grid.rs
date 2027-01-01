@@ -1,0 +1,49 @@
+use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
+use paperside_ui::navigation::dock::Dock;
+use paperside_ui::testing::Page;
+
+#[test]
+fn a_bad_grid_is_found() {
+    let found = |draw: fn(&mut Page)| {
+        let mut page = Page::default();
+        draw(&mut page);
+        page.problems().join("\n")
+    };
+    assert_eq!(found(|page| page.touchable(Rect::new(24, 64, 99, 96), 0)), "");
+    assert!(found(|page| page.stroke(Rect::new(10, 64, 99, 96), 1, 0)).contains("outside"));
+    assert!(found(|page| page.touchable(Rect::new(24, 64, 99, 40), 0)).contains("finger"));
+    assert!(
+        found(|page| {
+            page.text(Rect::new(24, 64, 200, 24), "One", Style::new(Font::Body));
+            page.text(Rect::new(24, 80, 200, 24), "Two", Style::new(Font::Body));
+        })
+        .contains("on top")
+    );
+    assert!(
+        found(|page| {
+            page.text(Rect::new(24, 64, 200, 24), "One", Style::new(Font::Body));
+            page.text(Rect::new(27, 90, 200, 24), "Two", Style::new(Font::Body));
+        })
+        .contains("almost in line")
+    );
+    assert!(
+        found(|page| {
+            for x in [24, 135, 252] {
+                page.touchable(Rect::new(x, 64, 99, 96), 0);
+            }
+        })
+        .contains("uneven")
+    );
+}
+
+#[test]
+fn a_dock_has_room_for_one_to_five_apps() {
+    for count in 1..=Dock::MOST {
+        let mut page = Page::default();
+        let icons = [Icon::Books, Icon::Sync, Icon::Settings, Icon::List, Icon::Night];
+        let area = Rect::new(24, 698, 432, Dock::HEIGHT);
+        Dock { icons: &icons[..count], open: 0, value: 0 }.draw(&mut page, area);
+        assert_eq!(page.touch.len(), count);
+        assert_eq!(page.problems(), [""; 0]);
+    }
+}

@@ -1,5 +1,5 @@
-/** Opens an EPUB that is already in memory. */
-import { unzipSync } from "fflate"
+/** Opens an EPUB. */
+import { BlobReader, configure, type FileEntry, type Reader, ZipReader } from "@zip.js/zip.js/lib/zip-core.js"
 import { EPUB, type TocItem } from "foliate-js/epub.js"
 import { SectionProgress, TOCProgress } from "foliate-js/progress.js"
 
@@ -14,17 +14,16 @@ const flat = (items: ReadonlyArray<TocItem>): ReadonlyArray<Chapter> =>
     ...flat(subitems ?? [])
   ])
 
-/** Only what a page needs is unpacked, since a book with pictures is large. */
-export async function openEpub(bytes: Uint8Array) {
-  const sizes = new Map<string, number>()
-  unzipSync(bytes, {
-    filter: (file) => {
-      sizes.set(file.name, file.originalSize)
-      return false
-    }
-  })
-  const read = async (name: string) =>
-    sizes.has(name) ? unzipSync(bytes, { filter: (file) => file.name === name })[name]! : null
+// Safari unpacks by itself, beside the page. The app allows no workers.
+configure({ useWebWorkers: false })
+
+/** Only what a page needs is read, so the book can also still be on Picco. */
+export async function openEpub(source: Reader<unknown>) {
+  const entries = await new ZipReader(source).getEntries()
+  const files = new Map(
+    entries.filter((entry): entry is FileEntry => !entry.directory).map((entry) => [entry.filename, entry])
+  )
+  const read = async (name: string) => (await files.get(name)?.arrayBuffer()) ?? null
   return new EPUB({
     loadText: async (name) => {
       const file = await read(name)
@@ -32,9 +31,9 @@ export async function openEpub(bytes: Uint8Array) {
     },
     loadBlob: async (name) => {
       const file = await read(name)
-      return file && new Blob([new Uint8Array(file)])
+      return file && new Blob([file])
     },
-    getSize: (name) => sizes.get(name) ?? 0,
+    getSize: (name) => files.get(name)?.uncompressedSize ?? 0,
     // Safari hashes only on HTTPS, which Picco does not have. Without the hash a scrambled font
     // of a book is replaced by the usual one, instead of the book not opening at all.
     sha1: async () => new Uint8Array(20)
@@ -43,8 +42,8 @@ export async function openEpub(bytes: Uint8Array) {
 
 export type Book = Awaited<ReturnType<typeof openBook>>
 
-export async function openBook(bytes: Uint8Array) {
-  const epub = await openEpub(bytes)
+export async function openBook(file: Blob) {
+  const epub = await openEpub(new BlobReader(file))
   epub.transformTarget.addEventListener("load", (event) => {
     const { detail } = event as CustomEvent<{ isScript: boolean; allow: boolean }>
     if (detail.isScript) detail.allow = false

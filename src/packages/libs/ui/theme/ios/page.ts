@@ -36,31 +36,27 @@ export const globalCss = defineGlobalStyles({
   "::view-transition-old(tabs)": { display: "none" },
   "::view-transition-new(tabs)": { animation: "none" },
 
-  // A book grows out of its cover, which swings open, and shrinks back under it.
+  // A book grows out of its cover, which fades as it does, and shrinks back into it. It is laid out in its full size all
+  // the time and only drawn smaller, by the app in `turn.ts`.
   "::view-transition-group(book)": {
     zIndex: "1",
-    animationDuration: "0.55s",
+    transformOrigin: "0 0",
+    animationDuration: "0.45s",
     animationTimingFunction: "token(easings.system)"
   },
+  "html[data-grows]::view-transition-group(book)": { width: "100% !important", height: "100% !important" },
   "::view-transition-old(book), ::view-transition-new(book)": {
+    width: "100%",
     height: "100%",
-    objectFit: "cover",
-    objectPosition: "top",
-    overflow: "clip",
-    borderRadius: "cover",
-    mixBlendMode: "normal",
-    animation: "none",
-    transformOrigin: "left"
-  },
-  "html[data-turn=open]::view-transition-old(book)": { animation: slide("openCover"), objectFit: "fill", zIndex: "1" },
-  "html[data-turn=close]::view-transition-new(book)": {
-    animation: slide("closeCover"),
     objectFit: "fill",
-    zIndex: "1"
+    mixBlendMode: "normal",
+    animation: "none"
   },
+  "html[data-turn=open]::view-transition-old(book)": { animation: "vanish 0.3s linear both", zIndex: "1" },
+  "html[data-turn=close]::view-transition-new(book)": { animation: "appear 0.2s linear both", zIndex: "1" },
   // Without a cover on the screen it comes from below and goes back there.
-  "html[data-turn=open]::view-transition-new(book):only-child": { animation: slide("fromBelow"), objectFit: "cover" },
-  "html[data-turn=close]::view-transition-old(book):only-child": { animation: slide("toBelow"), objectFit: "cover" },
+  "html[data-turn=open]::view-transition-new(book):only-child": { animation: slide("fromBelow") },
+  "html[data-turn=close]::view-transition-old(book):only-child": { animation: slide("toBelow") },
 
   // A page comes in from the right and goes back to the right, over the one below it.
   "html[data-turn=forward]::view-transition-new(root)": { animation: slide("fromRight") },

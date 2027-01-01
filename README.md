@@ -27,23 +27,33 @@ pnpm run test:all   # our tests and CrossPoint's
 
 What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
-| Folder                     | What it is                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `src/cargo/os`             | Paperside's part of the firmware: screens in Rust, a C++ bridge, patches to CrossPoint |
-| `src/cargo/webserver`      | The web server on the reader                                                           |
-| `src/packages/apps/pwa`    | The iPhone app                                                                         |
-| `src/packages/libs/tokens` | Spacing, sizes, radii and text styles, for the app and the reader                      |
-| `src/packages/libs/ui`     | Its components: `.style.ts` (Panda CSS), `.primitive.ts` (ui-sdk) and `.tsx` for each  |
-| `tools`                    | The commands above, in TypeScript on Node                                              |
-| `.linter`                  | The architecture: one rule per file, with its reason and its cases                     |
-| `nix`                      | Every program they use                                                                 |
+| Folder                     | What it is                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `src/cargo/launcher`       | What Picco starts with: the desktop, the dock and the controls                        |
+| `src/cargo/apps/books`     | The library and the reader                                                            |
+| `src/cargo/apps/sync`      | How Picco and a phone find each other                                                 |
+| `src/cargo/ui`             | What their screens are made of: components and a canvas, without the firmware         |
+| `src/cargo/webserver`      | The web server on the reader                                                          |
+| `src/cargo/os`             | Connects all this to the firmware: a C++ bridge, and patches to CrossPoint            |
+| `src/packages/apps/pwa`    | The iPhone app                                                                        |
+| `src/packages/libs/tokens` | Spacing, sizes, radii and text styles, for the app and the reader                     |
+| `src/packages/libs/ui`     | Its components: `.style.ts` (Panda CSS), `.primitive.ts` (ui-sdk) and `.tsx` for each |
+| `tools`                    | The commands above, in TypeScript on Node                                             |
+| `.linter`                  | The architecture: one rule per file, with its reason and its cases                    |
+| `nix`                      | Every program they use                                                                |
 
 ## On Picco
 
-The first screen is the library: the book that is open, then the covers of all others, page by page. A touch opens a
-book at its place. In a book the sides and a swipe turn the page, and the middle opens the controls: the library, the
-contents, the size of the text, its lines and its margins. After a link they also lead back. Both screens are
-Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and has all other screens.
+Picco starts with its apps: Books, Sync and Settings. Books has the book that is being read, and below it the library, with
+covers or as a dense list.
+
+- A short swipe from the bottom brings the dock with the same apps over any of them. A long one, to the middle of the
+  screen, leads home. A swipe from the left edge leads back.
+- A swipe from the top brings the controls: brightness and warmth of the light, night, rotation, touch and the remote.
+- In a book a swipe turns the page, and a touch in the middle opens the contents and the size, lines and margins of the
+  text. After a link it also leads back.
+
+All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and has the settings.
 
 ## On the iPhone
 
@@ -53,8 +63,8 @@ way in. The app itself is added over HTTPS, because an icon keeps the address it
 
 After that there is nothing to press. Whenever Picco is awake and the app is open, they find each other: in a Wi-Fi
 network that Picco knows, or in the one that it opens itself. It keeps its own one open until the app has come through
-the other, and never leaves a phone that is in it. The switch Sync on the home screen of Picco says whether they are
-connected and turns all of this on and off. Turning it on shows the codes again. The app says the same at the top of
+the other, and never leaves a phone that is in it. Sync in the dock of Picco says whether they are
+connected, shows the codes again, and turns all of this on and off. The app says the same at the top of
 each page, and how to connect if they are not. There is one library: every EPUB is on both, and what
 is added, renamed or deleted in the app is done on Picco too. The place in a book goes to the device that is behind.
 After a break they go on where they were. Without Picco the app works as well: books can be read, and what is changed is

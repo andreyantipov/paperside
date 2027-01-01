@@ -1,0 +1,11 @@
+id: gestures-are-read-in-one-place
+language: Cpp
+severity: error
+message: "what a movement of the finger means is in `src/cargo/ui/src/gesture.rs`; a screen asks `gesture()` or `meaningOf()`"
+note: "Otherwise each screen closes and turns its pages in another way, and somebody has to learn all of them."
+files: ["src/cargo/os/bridge/**"]
+ignores: ["src/cargo/os/bridge/util/Gesture.cpp"]
+rule:
+  any:
+    - { kind: field_identifier, regex: "^(readSwipe|was\\w*(Swipe|Gesture)|handleHomeGesture)$" }
+    - { kind: qualified_identifier, regex: "SwipeDir::" }

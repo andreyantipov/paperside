@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// The Wi-Fi of Picco, which ../../src/sync.rs uses through the functions in Radio.cpp.
+// The Wi-Fi of Picco, which the crate `sync-app` uses through the functions in Radio.cpp.
 namespace paperside::radio {
 
 bool start(const char* name);

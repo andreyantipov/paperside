@@ -3,7 +3,7 @@ language: Rust
 severity: error
 message: "unsafe code belongs in `os/src/device`, which talks to the C++ of the firmware"
 note: "Everything else then runs, and is tested, on a computer."
-files: ["src/cargo/*/src/**"]
+files: ["src/cargo/**/src/**"]
 ignores: ["src/cargo/os/src/device/**"]
 rule:
   any:
