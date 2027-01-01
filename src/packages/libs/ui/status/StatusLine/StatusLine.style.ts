@@ -11,7 +11,7 @@ export const statusLineStyle = sva({
       minHeight: "touch",
       textStyle: "subheadline",
       color: "label.secondary",
-      "button&:active": { opacity: "pressed" }
+      "&:is(button):active": { opacity: "pressed" }
     },
     dot: { flex: "none", width: "dot", height: "dot", borderRadius: "full", background: "tint.gray" },
     action: { color: "tint.blue", marginLeft: "auto" }
