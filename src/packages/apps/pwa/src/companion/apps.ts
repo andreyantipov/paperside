@@ -12,7 +12,6 @@ import { away } from "@pwa/picco/presence.ts"
 import { available, downloadApp, offerOf } from "@pwa/picco/registry.ts"
 import { Installed } from "@pwa/picco/schema.ts"
 import { recall } from "@pwa/recall.ts"
-import { texts } from "./texts.ts"
 import { inTurn } from "./turns.ts"
 import { fingerprint } from "./uploads.ts"
 
@@ -46,9 +45,7 @@ const keepRemoving = (ids: ReadonlyArray<string>) => {
   localStorage.setItem(REMOVING, JSON.stringify(ids))
   setRemoving(ids)
 }
-let there = installed()
 const learn = (apps: ReadonlyArray<Installed>) => {
-  there = apps
   localStorage.setItem(INSTALLED, JSON.stringify(apps))
   setInstalled(apps)
 }
@@ -67,10 +64,10 @@ const install = async (id: string, file: Blob) => {
     await run(picco.installApp(upload))
   } catch (error) {
     if (!(error instanceof PiccoError) || error.passes) throw error
-    if (error.status !== 404) tell(id, messageOf(error))
+    // What was sent is not there any more, so it is sent again the next time.
+    if (error.status === 404) return
+    tell(id, messageOf(error))
   }
-  // It was removed or lost there, so nothing is missing because somebody has deleted it.
-  if (!there.some((app) => app.id === id)) await texts.forgetPicco(id)
   await iphone.dropApp(id)
 }
 

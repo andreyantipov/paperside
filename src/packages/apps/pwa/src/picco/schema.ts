@@ -8,7 +8,9 @@ export const Status = Schema.Struct({
   /** The one that is read on it, or was last. */
   book: Schema.String,
   /** Its address with HTTPS. */
-  secure: Schema.NullOr(Schema.String)
+  secure: Schema.NullOr(Schema.String),
+  /** Whether this iPhone is in the network that Picco has opened. */
+  direct: Schema.optional(Schema.Boolean)
 })
 
 export const Entry = Schema.Struct({ name: Schema.String, size: Schema.Number, folder: Schema.Boolean })
@@ -51,7 +53,11 @@ export const Installed = Schema.Struct({
 export type Installed = typeof Installed.Type
 
 /** The name of a text, and what tells it from another one under this name. */
-export const Tag = Schema.Struct({ name: Schema.String, tag: Schema.String })
+export const Texts = Schema.Struct({
+  texts: Schema.Array(Schema.Struct({ name: Schema.String, tag: Schema.String })),
+  /** Those that were deleted. A new card has neither these nor any text. */
+  gone: Schema.Array(Schema.String)
+})
 
 const common = {
   key: Schema.String,

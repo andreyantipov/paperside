@@ -33,7 +33,7 @@ export const globalCss = defineGlobalStyles({
   "a, button, label, [role=menuitem]": { WebkitTouchCallout: "none", touchAction: "manipulation" },
   ":focus-visible": { outline: "3px solid token(colors.tint.blue)", outlineOffset: "2px" },
 
-  "::view-transition-group(root)": { animationDuration: "0s" },
+  "::view-transition-group(root), ::view-transition-group(tabs)": { animationDuration: "0s" },
   "::view-transition-old(root), ::view-transition-new(root)": { mixBlendMode: "normal" },
   "::view-transition-old(tabs)": { display: "none" },
   "::view-transition-new(tabs)": { animation: "none" },

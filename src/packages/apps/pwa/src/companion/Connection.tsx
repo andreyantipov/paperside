@@ -1,8 +1,8 @@
 /** Whether the app and Picco are connected, and what to do if they are not. */
-import { Button, createSheet, Group, Row, Sheet, SyncIcon } from "@paperside/ui"
+import { Button, CameraIcon, createSheet, Group, Row, Sheet, SyncIcon, Tile, WifiIcon } from "@paperside/ui"
+import type { JSX } from "@solidjs/web"
 import { createEffect } from "solid-js"
 import { away, near } from "@pwa/picco/presence.ts"
-import { Step } from "@pwa/Step.tsx"
 import { apps } from "./apps.ts"
 import { sync } from "./companion.ts"
 import { isArriving, partOfAll } from "./downloads.ts"
@@ -51,6 +51,10 @@ export const Connection = () => (
   </Button>
 )
 
+const Way = (props: { icon: JSX.Element; title: string; note: string }) => (
+  <Row title={props.title} note={props.note} icon={<Tile color="blue">{props.icon}</Tile>} />
+)
+
 /** It closes by itself as soon as they are connected. */
 export function ConnectSheet() {
   createEffect(near, (isNear) => void (isNear && sheet.close()))
@@ -60,13 +64,23 @@ export function ConnectSheet() {
       {() => (
         <>
           <Group note="This closes as soon as Picco answers.">
-            <Step number={1} title="Open Sync on Picco" note="It is in the dock. Turn it on if it is off." />
-            <Step
-              number={2}
-              title={`Join ${network() ?? "its network"}`}
-              note="Your iPhone does it by itself after a moment. If not, choose it in Settings, Wi-Fi."
+            <Way
+              icon={<SyncIcon />}
+              title="Open Sync on Picco"
+              note="If your iPhone knows its network, it joins by itself."
             />
-            <Step number={3} title="Come back here" note="The app connects and syncs by itself." />
+          </Group>
+          <Group title="The first time">
+            <Way
+              icon={<CameraIcon />}
+              title="Scan the code on Picco"
+              note="With the Camera app of your iPhone. Tap Join when it asks."
+            />
+            <Way
+              icon={<WifiIcon />}
+              title={`Or join ${network() ?? "its network"}`}
+              note="In Settings, Wi-Fi. The password is on Picco, below the code."
+            />
           </Group>
           <Group>
             <Row title={sync.asked() ? "Connecting…" : "Try Now"} color="blue" onPress={() => void sync.start()} />

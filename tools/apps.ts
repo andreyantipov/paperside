@@ -1,4 +1,4 @@
-/** Adds an app to Picco without the internet and Picco at the same time, and writes a note on both. */
+/** Adds an app to Picco without the internet and Picco at the same time, and reads what was written there. */
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { Effect, Exit, FileSystem, Scope } from "effect"
@@ -20,7 +20,7 @@ export const registryOf = (version: string, file = `notes Notes ${version}`, nam
         id: "notes",
         name: "Notes",
         version,
-        summary: "Short texts and lists that you write on your iPhone and check on Picco",
+        summary: "Notes and lists, written on Picco. Your iPhone keeps a copy.",
         icon: Array.from({ length: 32 }, (_, at) => (at % 4 === 0 ? "#" : ".").repeat(32)),
         file: `notes-${version}.wasm`,
         size: file.length,
@@ -35,7 +35,6 @@ const click = (page: Page, label: string) =>
     .getByLabel(label, { exact: true })
     .first()
     .evaluate((element: HTMLElement) => element.click())
-const area = (page: Page) => page.getByRole("textbox", { name: "Note" })
 
 export const testApps = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
@@ -45,7 +44,7 @@ export const testApps = Effect.gen(function* () {
   yield* files.makeDirectory(card, { recursive: true })
   const run = Effect.runPromiseWith(yield* Effect.context<FileSystem.FileSystem>())
   const notes = async () => {
-    const names = (await run(files.readDirectory(folder))).toSorted()
+    const names = (await run(files.readDirectory(folder))).filter((name) => name.endsWith(".txt")).toSorted()
     return Promise.all(names.map((name) => run(files.readFileString(`${folder}/${name}`))))
   }
   const has = async (...texts: ReadonlyArray<string>) => {
@@ -107,77 +106,47 @@ export const testApps = Effect.gen(function* () {
     await until("Picco has the app", () => run(files.exists(`${folder}.wasm`)), 45)
     await until("the app says so", async () => (await page.locator('a[href$="/apps/notes"]').count()) === 1)
 
-    // The return key goes on with the list, and ends it.
     await press(page, "Notes")
     await shows(page, "Nothing Here Yet")
-    await click(page, "New Note")
-    await until("the note opens", async () => (await area(page).count()) === 1)
-    await area(page).focus()
-    await page.keyboard.type("Shopping")
-    await page.keyboard.press("Enter")
-    await click(page, "Checklist")
-    await page.keyboard.type("Milk")
-    await page.keyboard.press("Enter")
-    await page.keyboard.type("Bread")
-    assert.equal(await area(page).inputValue(), "Shopping\n○ Milk\n○ Bread")
-    await page.keyboard.press("Enter")
-    await page.keyboard.press("Enter")
-    assert.equal(await area(page).inputValue(), "Shopping\n○ Milk\n○ Bread\n")
-    await page.keyboard.press("Backspace")
-  })
-  yield* Effect.promise(() => has("Shopping\n- [ ] Milk\n- [ ] Bread"))
-
-  // A box is checked on Picco, while another line is written here. Both are kept, in one note.
-  const [name = ""] = yield* files.readDirectory(folder)
-  yield* files.writeFileString(`${folder}/${name}`, "Shopping\n- [x] Milk\n- [ ] Bread")
-  yield* Effect.promise(async () => {
-    await area(page).fill("Shopping\n○ Milk\n○ Bread\n○ Tea")
-    await hasNow("Shopping\n- [x] Milk\n- [ ] Bread\n- [ ] Tea")
-    await until("the page shows both", async () => (await area(page).inputValue()).includes("◉ Milk"))
-    assert.ok((await area(page).inputValue()).endsWith("Tea"))
-
-    // A touch on a circle checks its line.
-    await area(page).evaluate((element: HTMLTextAreaElement) => {
-      element.setSelectionRange("Shopping\n◉ Milk\n".length, "Shopping\n◉ Milk\n".length)
-      element.click()
-    })
-    await hasNow("Shopping\n- [x] Milk\n- [x] Bread\n- [ ] Tea")
-
-    // Picco gets a text, but its answer is lost, and the writing goes on. It stays one note.
-    let lost = false
-    await page.route("**/api/text?*", async (route) => {
-      if (lost || route.request().method() !== "PUT") return route.continue()
-      lost = true
-      await route.fetch()
-      await area(page).fill("Shopping\nEverything")
-      await route.abort()
-    })
-    await area(page).fill("Shopping\nNothing")
-    await hasNow("Shopping\nEverything")
-    assert.ok(lost)
+    assert.equal(await page.getByRole("textbox").count(), 0, "Notes are written on Picco")
   })
 
-  // Other words on both: nobody can tell which are right, so there are two notes.
-  yield* Effect.promise(() => page.route("**/api/texts?*", (route) => route.fulfill({ status: 503, body: "{}" })))
-  yield* files.writeFileString(`${folder}/${name}`, "Words of Picco")
+  // What is written there is here a moment later, also after a box was checked.
+  const [one, two] = ["20270101-120000.txt", "20270101-120001.txt"]
+  const list = async () => (await page.locator("main").innerText()).split("\n")
+  yield* files.makeDirectory(folder, { recursive: true })
+  yield* files.writeFileString(`${folder}/${one}`, "Shopping\n- [ ] Milk\nBefore six\n")
+  yield* files.writeFileString(`${folder}/${two}`, "Ideas\n")
   yield* Effect.promise(async () => {
-    await area(page).fill("Words of the iPhone")
-    await page.unroute("**/api/texts?*")
-    await hasNow("Words of Picco", "Words of the iPhone")
-  })
-
-  // What is deleted on one is gone on the other, and a new card gets everything back.
-  yield* files.remove(`${folder}/${name}`)
-  yield* Effect.promise(async () => {
-    await click(page, "Back")
-    // The page of a note does not count as a list without the other one.
-    await shows(page, "Words of the iPhone")
     await click(page, "Sync")
-    await until("the app forgets it", async () => !(await page.locator("main").innerText()).includes("of Picco"), 45)
+    await shows(page, "Shopping")
+    const shown = await list()
+    assert.ok(shown.indexOf("Ideas") < shown.indexOf("Shopping"), "The newest comes first")
+    await page.locator(`a[href$="${one}"]`).evaluate((row: HTMLElement) => row.click())
+    await shows(page, "Before six")
+    assert.equal(await page.getByRole("img", { name: "To do" }).count(), 1)
   })
+  yield* files.writeFileString(`${folder}/${one}`, "Shopping\n- [x] Milk\nBefore six\n")
+  yield* Effect.promise(async () => {
+    await click(page, "Sync")
+    await until("the box is checked", async () => (await page.getByRole("img", { name: "Done" }).count()) === 1, 45)
+    await click(page, "Back")
+    await shows(page, "Ideas")
+  })
+
+  // A new card gets everything back.
+  const both = ["Shopping\n- [x] Milk\nBefore six\n", "Ideas\n"]
   yield* files.remove(folder, { recursive: true })
-  yield* files.makeDirectory(folder)
-  yield* Effect.promise(() => hasNow("Words of the iPhone"))
+  yield* Effect.promise(() => hasNow(...both))
+
+  // What is deleted on Picco is gone here, although it was the last one of two.
+  yield* files.remove(`${folder}/${two}`)
+  yield* files.writeFileString(`${folder}/.gone`, `${two}\n`)
+  yield* Effect.promise(async () => {
+    await click(page, "Sync")
+    await until("the app forgets it", async () => !(await list()).includes("Ideas"), 45)
+    await has(both[0]!)
+  })
 
   // A newer version shows on the tab, and the notes stay. Then the app is removed, and added again.
   yield* Effect.promise(async () => {
@@ -200,7 +169,7 @@ export const testApps = Effect.gen(function* () {
       20
     )
     await shows(page, "0.2.0")
-    await hasNow("Words of the iPhone")
+    await hasNow(both[0]!)
     // The note has one of its own, behind a swipe.
     await page
       .getByText("Delete", { exact: true })
@@ -212,7 +181,7 @@ export const testApps = Effect.gen(function* () {
       .evaluate((at: HTMLElement) => at.click())
     await until("Picco no longer has it", async () => !(await run(files.exists(`${folder}.wasm`))), 20)
     await press(page, "Get")
-    await hasNow("Words of the iPhone")
+    await hasNow(both[0]!)
   })
 
   // Somebody else has a registry with a newer app of the same name. Picco keeps the one that it has.
@@ -250,5 +219,5 @@ export const testApps = Effect.gen(function* () {
     await shows(page, "Notes")
     assert.equal(await page.getByText("Clock").count(), 0)
   })
-  yield* Effect.log("Apps: added without internet on Picco, and notes are the same on both")
+  yield* Effect.log("Apps: added without internet on Picco, and what is written there is kept here")
 }).pipe(Effect.scoped)

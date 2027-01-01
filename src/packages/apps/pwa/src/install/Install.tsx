@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router"
 import { createSignal, onSettled, Show } from "solid-js"
 import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
 import { near } from "@pwa/picco/presence.ts"
-import { getCertificate, installInSafari, isSecure, nameOfAuthority, trustedAddress } from "@pwa/picco/secure.ts"
+import { getProfile, installInSafari, isSecure, nameOfAuthority, trustedAddress } from "@pwa/picco/secure.ts"
 import { isOnHomeScreen } from "./safari.ts"
 import { Step } from "@pwa/Step.tsx"
 
@@ -22,14 +22,14 @@ function Certificate() {
   return (
     <Page title="Install Paperside" back={isOnHomeScreen() ? "/settings/status" : undefined} action={<Connection />}>
       <Group
-        title="Step 1 of 3: Certificate"
-        note="With it, nobody else in your Wi-Fi can read what you send to Picco. Your Picco has made it, and it is good for this reader only."
+        title="Step 1 of 3: Profile"
+        note="With it, your iPhone joins Picco by itself, and nobody else can read what you send to it. Your Picco has made it, and it is good for this reader only."
       >
         <Step
           number={1}
-          title="Download the certificate"
+          title="Download the profile"
           note="Tap Allow when the iPhone asks."
-          onPress={() => (near() ? getCertificate() : askToConnect())}
+          onPress={() => (near() ? getProfile() : askToConnect())}
         />
         <Step number={2} title="Install the profile" note="Open Settings and tap Profile Downloaded at the top." />
         <Step number={3} title="Come back here" />

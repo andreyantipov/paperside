@@ -40,7 +40,7 @@ export const testConnection = Effect.gen(function* () {
     await page.goto(app)
     await shows(page, "Install Paperside")
     await syncs(page, "Connected")
-    await shows(page, "Download the certificate")
+    await shows(page, "Download the profile")
     assert.ok(!(await textOf(page)).includes("Open the Share menu"), "The icon would keep the address without HTTPS")
     await press(page, "Continue")
     await shows(page, "Step 2 of 3")
@@ -62,7 +62,7 @@ export const testConnection = Effect.gen(function* () {
     await until("the app goes on with HTTPS", async () => secure.url().startsWith("https://"))
     await shows(secure, "Step 3 of 3")
     await shows(secure, "Open the Share menu")
-    assert.ok(!(await textOf(secure)).includes("Download the certificate"))
+    assert.ok(!(await textOf(secure)).includes("Download the profile"))
     await syncs(secure, "Connected")
   })
 
@@ -84,7 +84,7 @@ export const testConnection = Effect.gen(function* () {
       return { icon, left }
     }
     const old = await toSafari(phone, "Install the certificate")
-    await shows(old.icon, "Download the certificate")
+    await shows(old.icon, "Download the profile")
     await press(old.icon, "Continue")
     await shows(old.icon, "Then tap Continue, and Safari opens")
     await press(old.icon, "Continue")
@@ -102,7 +102,7 @@ export const testConnection = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     await page.goto("about:blank")
     await page.goto(app)
-    await shows(page, "Download the certificate")
+    await shows(page, "Download the profile")
     assert.ok(!(await spins(page)), "The installation waits for Picco")
     await syncs(page, "Not connected")
     await page.getByLabel("Sync", { exact: true }).evaluate((at: HTMLElement) => at.click())

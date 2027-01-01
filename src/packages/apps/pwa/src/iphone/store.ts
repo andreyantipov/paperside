@@ -43,11 +43,8 @@ export type KeptApp = { readonly path: string; readonly version: string; readonl
 export type KeptText = {
   readonly path: string
   readonly text: string
-  /** What both had last, and its tag on Picco. Without a tag Picco never had it. */
-  readonly shared: string
+  /** What Picco calls it as it is. It changes with the text. */
   readonly tag: string
-  /** What went to Picco last. It may have it although its answer never came. */
-  readonly sent?: string
   /** It was deleted here, and Picco still has it. */
   readonly removed: boolean
 }

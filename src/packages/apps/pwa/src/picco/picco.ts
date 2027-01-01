@@ -2,7 +2,7 @@
 import { Duration, Effect, ManagedRuntime, Schedule, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { meet } from "./presence.ts"
-import { Catalog, Entry, Installed, Library, Network, Part, Place, Setting, Status, Tag } from "./schema.ts"
+import { Catalog, Entry, Installed, Library, Network, Part, Place, Setting, Status, Texts } from "./schema.ts"
 
 /** Its message is written for the person who holds the phone. */
 export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
@@ -79,6 +79,16 @@ const getLong = Effect.fn("getLong")(function* (url: string) {
   )
 })
 
+/** In minutes, as a clock on the wall says it: before UTC they are more. */
+const offsetAt = (time: number) => -new Date(time).getTimezoneOffset()
+const HALF_A_YEAR = Duration.toMillis("182 days")
+/** Picco has no other way to know the time. What it is in half a year tells whether there is a summer time. */
+const setClock = Effect.suspend(() => {
+  const now = Date.now()
+  const time = { now: Math.round(now / 1000), offset: offsetAt(now), later: offsetAt(now + HALF_A_YEAR) }
+  return change("POST", "/api/clock", time)
+})
+
 const library = getLong("/api/library").pipe(
   Effect.flatMap((bytes) =>
     Schema.decodeUnknownEffect(Schema.fromJsonString(Library))(new TextDecoder().decode(bytes))
@@ -121,7 +131,7 @@ type Upload = {
 const sendFrom = (from: number, { file, path, isApp, replace, id, onProgress }: Upload) =>
   Effect.callback<void, PiccoError>((resume) => {
     const request = new XMLHttpRequest()
-    const part = query({ id, from: `${from}`, ...(replace ? { replace: "1" } : {}) })
+    const part = query({ id, from: `${from}`, size: `${file.size}`, ...(replace ? { replace: "1" } : {}) })
     request.open("PUT", path === undefined ? `/api/${isApp ? "apps" : "part"}?${part}` : `${fileUrl(path)}&${part}`)
     let silence: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
@@ -156,7 +166,7 @@ const apps = get(Schema.Array(Installed), "/api/apps")
 const installApp = (id: string) => change("POST", `/api/apps?${query({ id })}`)
 const removeApp = (app: string) => change("DELETE", `/api/apps?${query({ app })}`, undefined, within("30 seconds"))
 
-const texts = (app: string) => get(Schema.Array(Tag), `/api/texts?${query({ app })}`)
+const texts = (app: string) => get(Texts, `/api/texts?${query({ app })}`)
 const textUrl = (app: string, name: string, tag = "") => `/api/text?${query({ app, name, tag })}`
 const text = (app: string, name: string) => send(HttpClientRequest.get(textUrl(app, name))).pipe(inTime)
 const Saved = Schema.fromJsonString(Schema.Struct({ tag: Schema.String }))
@@ -187,6 +197,7 @@ const removeCatalog = (index: number) => change("DELETE", "/api/catalogs", { ind
 export const picco = {
   status,
   knock,
+  setClock,
   library,
   files,
   removeFile,
