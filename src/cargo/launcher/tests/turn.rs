@@ -60,6 +60,21 @@ fn it_stays_when_nobody_means_it() {
 }
 
 #[test]
+fn the_moment_of_the_choice_is_enough() {
+    for sensor in sensors() {
+        // Held askew and leaned back a lot, and turned before anything else is felt.
+        for askew in [-20.0, 0.0, 20.0] {
+            let known = Known::learn(sensor.pull(askew), UPRIGHT);
+            let mut turning = Turning::new(Some(known.unwrap()));
+            assert_eq!(hold(&mut turning, sensor.pull(f32::from(TO_THE_LEFT) * 90.0), UPRIGHT), Some(TO_THE_LEFT));
+            assert_eq!(hold(&mut turning, sensor.pull(90.0), UPRIGHT), Some(1));
+        }
+        assert_eq!(Known::learn(sensor.pull(45.0), UPRIGHT), None, "it could be either side");
+    }
+    assert_eq!(Known::learn([0.1, 0.1, 1.0], UPRIGHT), None, "on a table");
+}
+
+#[test]
 fn what_it_learned_is_kept() {
     let known = Known { angle: -90.0, side: TO_THE_LEFT, mirrored: true };
     assert_eq!(Known::from_text(&known.to_text()), Some(known));

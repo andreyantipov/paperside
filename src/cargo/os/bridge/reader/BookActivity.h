@@ -100,7 +100,6 @@ class BookActivity final : public ReaderActivity, public Surface {
   int queued = 0;
   uint8_t orientation = 0;
   // Picco finds out by itself how it is held.
-  bool turnsItself = false;
   uint32_t feltAt = 0;
 
   // Somebody waits for a page.

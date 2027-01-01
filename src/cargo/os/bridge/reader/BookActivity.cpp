@@ -50,7 +50,8 @@ struct PsState {
 // Of ../../src/device/apps.rs.
 void ps_keep_open(const uint8_t* path, size_t length);
 // Of ../../src/device/turn.rs.
-bool ps_turn_begin();
+void ps_turn_begin();
+bool ps_turns_itself();
 void ps_turn_feel(float x, float y, float z);
 void* ps_reader_new(void* host);
 void ps_reader_free(void* reader);
@@ -251,6 +252,7 @@ bool BookActivity::loadBook() {
     return static_cast<Epub*>(book)->extractItemToFile(from, to);
   });
   orientation = SETTINGS.orientation;
+  ps_turn_begin();
   RenderLock lock;
   openSurface();
   reader = ps_reader_new(host());
@@ -344,10 +346,10 @@ bool BookActivity::send(const uint8_t kind, const size_t value) {
 
 void BookActivity::feelTurn() {
   const uint32_t now = millis();
-  // The controls were over the book, or it was just opened.
-  if (now - feltAt > 4 * TURN_PAUSE) halTiltSensor.watchGravity(turnsItself = ps_turn_begin());
   if (now - feltAt < TURN_PAUSE) return;
   feltAt = now;
+  const bool turnsItself = ps_turns_itself();
+  halTiltSensor.watchGravity(turnsItself);
   float x = 0;
   float y = 0;
   float z = 0;
