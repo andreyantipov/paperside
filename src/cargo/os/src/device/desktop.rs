@@ -7,6 +7,8 @@ use super::{Device, apps::APPS, input};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ps_desktop_new() -> *mut Desktop {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(super::spike::run);
     Box::into_raw(Box::new(Desktop::new(&APPS)))
 }
 

@@ -16,3 +16,4 @@ launcher.workspace = true
 paperside-ui.workspace = true
 paperside-webserver.workspace = true
 sync-app.workspace = true
+wasmi = { version = "2.0.6", default-features = false, features = ["auto-dispatch", "validate"] }

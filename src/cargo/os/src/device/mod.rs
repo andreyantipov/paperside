@@ -14,6 +14,7 @@ mod encryption;
 mod gesture;
 mod networks;
 mod reader;
+mod spike;
 mod sync_screen;
 mod webserver;
 
