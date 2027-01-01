@@ -199,12 +199,12 @@ importers:
       '@solidjs/web':
         specifier: 2.0.6
         version: 2.0.6(solid-js@2.0.6)
+      '@zip.js/zip.js':
+        specifier: 2.28.0
+        version: 2.28.0
       effect:
         specifier: 4.2.3
         version: 4.2.3
-      fflate:
-        specifier: 0.8.4
-        version: 0.8.4
       foliate-js:
         specifier: github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1
         version: https://codeload.github.com/johnfactotum/foliate-js/tar.gz/78914aef4466eb960965702401634c2cb348e9b1
@@ -959,6 +959,10 @@ packages:
       '@solidjs/web': ^2.0.0
       '@ui-sdk/core': ^0.1.0-beta.26
       solid-js: ^2.0.0
+
+  '@zip.js/zip.js@2.28.0':
+    resolution: {integrity: sha512-yqKlftN+fOTLFoxJSHQaJ5PuZSq24insaQQOStErUUHvmkeNnCdHQVYWppfch9HHCFIOjmim8E16O6uMuuqKkw==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
   ansi-regex@6.6.0:
     resolution: {integrity: sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g==}
@@ -1763,6 +1767,8 @@ snapshots:
       '@solidjs/web': 2.0.6(solid-js@2.0.6)
       '@ui-sdk/core': 0.1.0-beta.26
       solid-js: 2.0.6
+
+  '@zip.js/zip.js@2.28.0': {}
 
   ansi-regex@6.6.0: {}
 

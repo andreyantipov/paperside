@@ -15,8 +15,7 @@ export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
   }
 }
 
-const unreachable = () =>
-  new PiccoError({ message: "Picco is not connected. Turn on Sync on its home screen.", status: 0 })
+const unreachable = () => new PiccoError({ message: "Picco is not connected. Turn on Sync there.", status: 0 })
 const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 
 const refusal = (status: number, text: string) =>
@@ -96,7 +95,11 @@ const removeFolder = (path: string) => change("DELETE", `/api/file?${query({ pat
 const createFolder = (path: string) => change("POST", `/api/folder?${query({ path })}`)
 const move = (from: string, to: string) => change("POST", `/api/move?${query({ from, to })}`, undefined, manyBooks)
 
-const download = (path: string) => getLong(fileUrl(path))
+/** Reading twice is harmless. */
+const piece = (path: string, from: number, most: number) =>
+  getLong(`${fileUrl(path)}&${query({ from: `${from}`, most: `${most}` })}`).pipe(
+    Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 2, while: (error) => error.status === 0 })
+  )
 
 const placeUrl = (path: string) => `/api/place?${query({ path })}`
 const place = (path: string) => get(Schema.NullOr(Place), placeUrl(path))
@@ -166,7 +169,7 @@ export const picco = {
   files,
   removeFile,
   removeFolder,
-  download,
+  piece,
   createFolder,
   move,
   upload,

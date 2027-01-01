@@ -11,7 +11,7 @@ import { isInSafari } from "./install/safari.ts"
 import { Catalogs } from "./settings/Catalogs.tsx"
 import { Networks } from "./settings/Networks.tsx"
 import { Category, Settings } from "./settings/Settings.tsx"
-import { Secure } from "./settings/Secure.tsx"
+import { Status } from "./settings/Status.tsx"
 import { Update } from "./settings/Update.tsx"
 import { inTab, useTurns } from "./turn.ts"
 
@@ -25,7 +25,7 @@ const Router = createRouter({
     { path: "/books/*path", component: () => <Shelf page={LIBRARY} /> },
     { path: "/collections/*path", component: () => <Shelf page={COLLECTIONS} /> },
     { path: "/settings/update", component: Update },
-    { path: "/settings/secure", component: Secure },
+    { path: "/settings/status", component: Status },
     { path: "/settings", component: Settings },
     { path: "/settings/wifi", component: Networks },
     { path: "/settings/catalogs", component: Catalogs },
@@ -46,7 +46,7 @@ const Shell: ParentComponent = (props) => {
       <Show when={!location.pathname.startsWith("/install")}>
         <TabBar
           tabs={[
-            { title: "Library", href: LIBRARY, icon: BooksIcon },
+            { title: "Books", href: LIBRARY, icon: BooksIcon },
             { title: "Settings", href: "/settings", icon: SettingsIcon, isNew: update() !== undefined }
           ]}
           covered={location.query["read"] !== undefined}

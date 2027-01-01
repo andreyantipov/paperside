@@ -3,7 +3,7 @@
 pub mod encryption;
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 
@@ -26,6 +26,7 @@ pub struct Folder {
     pub recent: Vec<String>,
     pub last_book: String,
     pub installed: Vec<u8>,
+    pub receiving: bool,
 }
 
 impl Folder {
@@ -62,6 +63,7 @@ impl Folder {
             recent: Vec::new(),
             last_book: String::new(),
             installed: Vec::new(),
+            receiving: false,
         }
     }
 
@@ -111,6 +113,9 @@ impl Host for Folder {
             Some(version) => String::from_utf8_lossy(version).into(),
             None => "0.1.0".into(),
         }
+    }
+    fn receiving(&mut self, comes: bool) {
+        self.receiving = comes;
     }
     fn install(&mut self, firmware: &str) -> Result<(), String> {
         self.changes("the firmware");
@@ -207,9 +212,9 @@ impl Host for Folder {
         self.changes(path);
         self.rename(part, path)
     }
-    fn open(&mut self, path: &str) -> bool {
+    fn open(&mut self, path: &str, from: u64) -> bool {
         self.file = File::open(self.at(path)).ok();
-        self.file.is_some()
+        self.file.as_mut().is_some_and(|file| file.seek(SeekFrom::Start(from)).is_ok())
     }
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         self.file.as_mut()?.read(buffer).ok()

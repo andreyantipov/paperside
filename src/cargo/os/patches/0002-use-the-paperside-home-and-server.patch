@@ -21,7 +21,7 @@
  #include "network/UsbDriveActivity.h"
 +#include "paperside/home/HomeActivity.h"
 +#include "paperside/network/Link.h"
-+#include "paperside/network/PhoneActivity.h"
++#include "paperside/network/SyncActivity.h"
  #include "plugins/PluginCatalogActivity.h"
  #include "reader/ReaderActivity.h"
  #include "reader/RemoteTurnGate.h"
@@ -54,7 +54,7 @@
  
  void ActivityManager::goToFileTransfer() {
 -  replaceActivity(std::make_unique<CrossPointWebServerActivity>(renderer, mappedInput));
-+  replaceActivity(std::make_unique<paperside::PhoneActivity>(renderer, mappedInput));
++  replaceActivity(std::make_unique<paperside::SyncActivity>(renderer, mappedInput));
  }
  
  void ActivityManager::goToJoinNetwork() {
@@ -63,7 +63,7 @@
    }
  #endif
 -  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
-+  replaceActivity(std::make_unique<paperside::HomeActivity>(renderer, mappedInput, cleanInitialRefresh));
++  replaceActivity(std::make_unique<paperside::HomeActivity>(renderer, mappedInput));
  }
  void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
  

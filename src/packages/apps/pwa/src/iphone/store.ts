@@ -33,7 +33,10 @@ export type KeptCover = {
   readonly chapters: ReadonlyArray<number>
 }
 
-type Stores = { books: KeptBook; places: KeptPlace; covers: KeptCover }
+/** Some bytes of a book that is not here as a whole. Its path is that of the book, its size and where they begin. */
+type KeptPiece = { readonly path: string; readonly bytes: ArrayBuffer }
+
+type Stores = { books: KeptBook; places: KeptPlace; covers: KeptCover; pieces: KeptPiece }
 
 const answer = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -41,16 +44,16 @@ const answer = <T>(request: IDBRequest<T>) =>
     request.addEventListener("error", () => reject(request.error))
   })
 
-const names = ["books", "places", "covers"] as const
+const names = ["books", "places", "covers", "pieces"] as const
 
 let opened: Promise<IDBDatabase> | undefined
 const database = () => {
   opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("paperside", 3)
-    request.addEventListener("upgradeneeded", () => {
+    const request = indexedDB.open("paperside", 4)
+    request.addEventListener("upgradeneeded", ({ oldVersion }) => {
       const { result } = request
       // Older ones were kept as files. They are drawn again from the books.
-      if (result.objectStoreNames.contains("covers")) result.deleteObjectStore("covers")
+      if (oldVersion < 3 && result.objectStoreNames.contains("covers")) result.deleteObjectStore("covers")
       for (const name of names) {
         if (!result.objectStoreNames.contains(name)) result.createObjectStore(name, { keyPath: "path" })
       }
@@ -114,7 +117,8 @@ const move = async (from: string, to: string) => {
       mine(await all("books")()).map(async (book) => ({ ...book, file: await copyOf(book.file) }))
     ),
     places: mine(await all("places")()),
-    covers: mine(await all("covers")())
+    covers: mine(await all("covers")()),
+    pieces: mine(await all("pieces")())
   }
   await change((store) => {
     for (const name of names) {
@@ -135,7 +139,23 @@ const remove = (path: string) =>
     }
   })
 
-const keepBook = (book: KeptBook) => change((store) => void store("books").put(book))
+/** All keys that begin with this. */
+const below = (start: string) => IDBKeyRange.bound(start, `${start}\uffff`)
+
+/** With the whole book here, its pieces are of no use. */
+const keepBook = (book: KeptBook) =>
+  change((store) => {
+    store("books").put(book)
+    store("pieces").delete(below(`${book.path}/`))
+  })
+
+/** What is here of a book of this size, from its start on. */
+const pieces = async (path: string, size: number) => {
+  const found = await answer((await begin("readonly")).objectStore("pieces").getAll(below(`${path}/${size}/`)))
+  return (found as ReadonlyArray<KeptPiece>).map(({ bytes }) => bytes)
+}
+const keepPiece = (path: string, size: number, from: number, bytes: ArrayBuffer) =>
+  change((store) => void store("pieces").put({ path: `${path}/${size}/${`${from}`.padStart(12, "0")}`, bytes }))
 
 const markBook = async (path: string, waiting: boolean) => {
   const book = await reader("books")(path)
@@ -146,6 +166,8 @@ export const iphone = {
   book: reader("books"),
   books: all("books"),
   keepBook,
+  pieces,
+  keepPiece,
   markBook,
   /** The place in it stays: the book can come back from Picco. */
   dropBook: (path: string) => change((store) => void store("books").delete(path)),

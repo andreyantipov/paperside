@@ -4,6 +4,8 @@ import { Connection } from "@pwa/companion/Connection.tsx"
 import { install, problem, step } from "@pwa/companion/updating.ts"
 import { checkForUpdate, installed, update } from "@pwa/picco/firmware.ts"
 
+declare const APP_VERSION: string
+
 /** Works without Picco too: what it had last is known. */
 export function Update() {
   const [checked, setChecked] = createSignal("")
@@ -16,10 +18,13 @@ export function Update() {
     }
   }
   return (
-    <Page title="Software Update" back="/settings" status={<Connection />}>
+    <Page title="Software Update" back="/settings" action={<Connection />}>
       <Group note={update() ? undefined : checked() || undefined}>
-        <Row title="Installed">
+        <Row title="On Picco">
           <Detail text={installed() ?? "Not Known Yet"} />
+        </Row>
+        <Row title="On This iPhone" note="The app comes with the system of Picco.">
+          <Detail text={APP_VERSION} />
         </Row>
         <Show when={!update()}>
           <Row title="Check for Updates" color="blue" onPress={() => void check()} />

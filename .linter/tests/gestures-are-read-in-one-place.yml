@@ -1,0 +1,8 @@
+id: gestures-are-read-in-one-place
+valid:
+  - "void f() { if (gesture() == Meaning::Close) finish(); }"
+  - "void f() { if (mappedInput.wasReleased(Button::Back)) finish(); }"
+invalid:
+  - "void f() { if (mappedInput.wasSwipe() == other) finish(); }"
+  - "void f() { if (mappedInput.wasHomeGesture()) finish(); }"
+  - "void f() { const auto down = MappedInputManager::SwipeDir::Down; }"

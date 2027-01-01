@@ -26,7 +26,7 @@ pub fn card(host: &mut dyn Host) -> Option<String> {
 }
 
 fn read_name(host: &mut dyn Host) -> Option<String> {
-    if host.find(NAME)?.size != LENGTH as u64 || !host.open(NAME) {
+    if host.find(NAME)?.size != LENGTH as u64 || !host.open(NAME, 0) {
         return None;
     }
     let mut bytes = [0; LENGTH];

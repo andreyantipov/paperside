@@ -1,13 +1,17 @@
 #include "Surface.h"
 
+#include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
+#include <HalPowerManager.h>
 
+#include <atomic>
 #include <iterator>
 #include <utility>
 
 #include "HapticFeedback.h"
+#include "Icons.h"
+#include "components/UIScale.h"
 #include "components/UITheme.h"
-#include "components/icons/settings2.h"
 #include "paperside/util/RustText.h"
 #include "util/QrUtils.h"
 
@@ -20,7 +24,7 @@ extern "C" {
 struct PsStyle {
   uint8_t font;
   bool bold;
-  bool centered;
+  uint8_t align;
   uint8_t lines;
 };
 }
@@ -29,6 +33,12 @@ namespace {
 
 constexpr fui::ActionId TOUCH = 1;
 
+// CrossPoint puts the clock and the battery here on every screen. As much is left below them as above.
+constexpr int BAR = 2 * BaseTheme::HEADER_STATUS_TOP + BaseTheme::HEADER_STATUS_HEIGHT;
+
+constexpr int NOT_SHOWN = -1;
+std::atomic<int> shownBattery{NOT_SHOWN};
+
 fui::Rect rect(const PsRect& area) { return {area.x, area.y, area.width, area.height}; }
 
 Surface& surfaceOf(void* host) { return *static_cast<Surface*>(host); }
@@ -36,7 +46,7 @@ Surface& surfaceOf(void* host) { return *static_cast<Surface*>(host); }
 fui::TextStyle textStyle(const fui::ThemeTokens& theme, const PsStyle& style) {
   fui::TextStyle result = style.font == 0 ? theme.smallText : style.font == 1 ? theme.bodyText : theme.titleText;
   result.bold = result.bold || style.bold;
-  if (style.centered) result.align = fui::TextAlign::Center;
+  result.align = static_cast<fui::TextAlign>(style.align);
   result.maxLines = style.lines;
   return result;
 }
@@ -58,6 +68,25 @@ int32_t ps_text_height(void* host, const uint8_t* value, const size_t length, co
       .height;
 }
 
+int32_t ps_text_width(void* host, const uint8_t* value, const size_t length, const PsStyle* style) {
+  auto& screen = *surfaceOf(host).shown;
+  const auto look = textStyle(screen.theme(), *style);
+  return screen.target().measureText(look.font, text(value, length).c_str(), look).width;
+}
+
+void ps_pattern(void* host, const PsRect* area) {
+  // Two pixels of eight in each direction, and the same between them: gray that does not hide the edge of a plate.
+  constexpr int DOT = 2;
+  constexpr int STEP = 8;
+  const auto& gfx = surfaceOf(host).target();
+  for (int y = area->y; y < area->y + area->height; ++y) {
+    for (int x = area->x; x < area->x + area->width; ++x) {
+      const int shift = y % STEP / (STEP / 2) * (STEP / 2);
+      if (y % (STEP / 2) < DOT && (x + shift) % STEP < DOT) gfx.drawPixel(x, y);
+    }
+  }
+}
+
 void ps_stroke(void* host, const PsRect* area, const uint8_t line, const uint8_t radius) {
   surfaceOf(host).shown->target().stroke(rect(*area), fui::Paint::solid(fui::Color::Black), line, radius);
 }
@@ -66,17 +95,18 @@ void ps_fill(void* host, const PsRect* area, const uint8_t radius) {
   surfaceOf(host).shown->target().fill(rect(*area), fui::Paint::solid(fui::Color::Black), radius);
 }
 
-void ps_draw_sheet(void* host, const PsRect* area) {
-  constexpr int16_t LINE = 2;
-  auto& target = surfaceOf(host).shown->target();
-  target.fill(rect(*area), fui::Paint::solid(fui::Color::White), 0);
-  target.fill({area->x, area->y, area->width, LINE}, fui::Paint::solid(fui::Color::Black), 0);
+void ps_clear(void* host, const PsRect* area, const uint8_t radius) {
+  surfaceOf(host).shown->target().fill(rect(*area), fui::Paint::solid(fui::Color::White), radius);
 }
 
-void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y) {
-  static constexpr const uint8_t* ICONS[] = {Settings2Icon};
-  constexpr int SIZE = 32;
-  if (icon < std::size(ICONS)) surfaceOf(host).target().drawIcon(ICONS[icon], x, y, SIZE);
+void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y, const bool white) {
+  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &rotateIcon, &touchIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon};
+  if (icon >= std::size(ICONS)) return;
+  const auto& image = *ICONS[icon];
+  const fui::Rect area{static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(image.w),
+                       static_cast<int16_t>(image.h)};
+  surfaceOf(host).shown->target().bitmap(area, fui::bitmapFromIcon(image), fui::BitmapMode::Center,
+                                         fui::Paint::solid(white ? fui::Color::White : fui::Color::Black));
 }
 
 bool ps_draw_cover(void* host, const size_t slot, const uint8_t* path, const size_t length, const PsRect* area) {
@@ -90,6 +120,11 @@ void ps_draw_code(void* host, const PsRect* area, const uint8_t* value, const si
 void ps_touchable(void* host, const PsRect* area, const size_t value) {
   surfaceOf(host).shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value), fui::InputTouch,
                                      fui::StateNormal);
+}
+
+void ps_slidable(void* host, const PsRect* area, const size_t value) {
+  surfaceOf(host).shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value),
+                                     fui::InputTouch | fui::InputDrag, fui::StateNormal);
 }
 
 }  // extern "C"
@@ -109,10 +144,8 @@ void Surface::openSurface() {
   app.setScreen(
       [](UiScreen& screen, void* user) {
         auto& self = *static_cast<Surface*>(user);
-        const auto& metrics = UITheme::getInstance().getMetrics();
-        const int top = metrics.topPadding + metrics.batteryBarHeight;
-        const PsRect area{0, static_cast<int16_t>(top), static_cast<int16_t>(self.gfx.getScreenWidth()),
-                          static_cast<int16_t>(self.gfx.getScreenHeight() - top)};
+        const PsRect area{0, BAR, static_cast<int16_t>(self.gfx.getScreenWidth()),
+                          static_cast<int16_t>(self.gfx.getScreenHeight() - BAR)};
         self.shown = &screen;
         self.draw(area);
         self.shown = nullptr;
@@ -127,12 +160,26 @@ std::optional<size_t> Surface::tapped(const MappedInputManager& input) {
   return std::exchange(touched, std::nullopt);
 }
 
-void Surface::paint() {
-  gfx.clearScreen();
+void Surface::paint(const bool over) {
+  if (over) {
+    gfx.fillRect(0, 0, gfx.getScreenWidth(), BAR, false);
+  } else {
+    gfx.clearScreen();
+  }
   renderUi();
   // The same band as on every other screen, so the clock and the battery never move.
   const auto& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(gfx, Rect{0, metrics.topPadding, gfx.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
+  const Rect header{0, metrics.topPadding, gfx.getScreenWidth(), metrics.batteryBarHeight};
+  GUI.drawHeader(gfx, header, nullptr);
+  shownBattery = powerManager.getBatteryPercentage();
+  shownSigns = signs::count();
 }
+
+uint8_t Surface::battery() {
+  const int shown = shownBattery;
+  return static_cast<uint8_t>(shown == NOT_SHOWN ? powerManager.getBatteryPercentage() : shown);
+}
+
+Surface::~Surface() { shownBattery = NOT_SHOWN; }
 
 }  // namespace paperside

@@ -1,6 +1,8 @@
 id: every-page-says-whether-picco-is-there
 valid:
-  - "const a = <Page title=\"Wi-Fi\" status={<Connection />}>Home</Page>"
+  - "const a = <Page title=\"Wi-Fi\" action={<Connection />}>Home</Page>"
   - "const a = <FullPage title=\"Dune\">Text</FullPage>"
+  - "const a = <Page title=\"Wi-Fi\" action={<><Connection /><Button>Add</Button></>}>Home</Page>"
 invalid:
+  - "const a = <Page title=\"Wi-Fi\" action={<Button>Add</Button>}>Home</Page>"
   - "const a = <Page title=\"Wi-Fi\" back=\"/settings\">Home</Page>"

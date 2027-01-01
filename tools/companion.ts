@@ -5,7 +5,7 @@ import { createServer, request } from "node:http"
 import { gunzipSync, gzipSync } from "node:zlib"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
-import { booksOn, choose, buildServer, epub, press, runServer, shows, until } from "./browser.ts"
+import { booksOn, choose, buildServer, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
 import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
@@ -111,7 +111,7 @@ const testMeetings = Effect.gen(function* () {
     await shows(page, "Never opened")
     const more = await page.getByLabel("More about Read").elementHandle()
     // Each book comes to the iPhone by itself, and then has nothing left to come from Picco.
-    await shows(page, "Connected · Synced")
+    await syncs(page, "Connected, synced")
     assert.equal(await booksOn(page), 5, "It says that it is synced before every book is there")
     await until("the library shows them", async () => (await page.locator("main svg").count()) > 0)
     assert.ok(await more?.evaluate((button) => button.isConnected), "A finger on a button must not lose it")
@@ -122,6 +122,11 @@ const testMeetings = Effect.gen(function* () {
     assert.ok(!/fonts|music|Classics|License/.test(library), "The library shows folders")
     await press(page, "Deep")
     await until("the deep book opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
+    const start = await page.frames()[1]!.evaluate(() => {
+      const { left } = document.querySelector("h1")!.getBoundingClientRect()
+      return left / document.documentElement.getBoundingClientRect().width
+    })
+    assert.ok(start < 1, "An empty page stands in front of the chapter")
     await page
       .getByLabel("Back")
       .last()
@@ -179,7 +184,7 @@ const testMeetings = Effect.gen(function* () {
       buffer: Buffer.from(newBook)
     })
     await shows(page, "New")
-    await shows(page, "Not connected · Changes wait")
+    await syncs(page, "Not connected, changes wait", 30)
     await choose(page, "Old", "Delete")
     await shows(page, "from all your devices")
     await page
@@ -198,7 +203,7 @@ const testMeetings = Effect.gen(function* () {
     await press(page, "Display")
     await shows(page, "Night mode")
     await page.getByRole("switch").evaluate((element: HTMLElement) => element.click())
-    await shows(page, "Not connected · Changes wait")
+    await syncs(page, "Not connected, changes wait", 30)
     await page.goto(`http://localhost:${port}/#/settings/wifi`)
     await shows(page, "Home")
     await page.goto(app)
@@ -219,7 +224,7 @@ const testMeetings = Effect.gen(function* () {
       const names = await run(files.readDirectory(card))
       return names.includes("Final.epub") && !names.includes("Draft.epub") && !names.includes("Old.epub")
     })
-    await shows(page, "Connected · Synced")
+    await syncs(page, "Connected, synced")
   })
   assert.ok(Buffer.from(newBook).equals(yield* files.readFile(`${card}/New.epub`)))
 
@@ -228,7 +233,7 @@ const testMeetings = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     await page.getByLabel("Sync").evaluate((at: HTMLElement) => at.click())
     await hides(page, "Never opened")
-    await shows(page, "Connected · Synced")
+    await syncs(page, "Connected, synced")
     assert.equal(await booksOn(page), 4)
   })
   yield* files.remove(card, { recursive: true })

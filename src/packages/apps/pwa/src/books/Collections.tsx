@@ -36,12 +36,14 @@ export function Collections() {
   return (
     <Page
       title="Collections"
-      status={<Connection />}
       back={LIBRARY}
       action={
-        <Button kind="round" label="New Collection" onPress={() => void creation.open()}>
-          <PlusIcon />
-        </Button>
+        <>
+          <Connection />
+          <Button kind="round" label="New Collection" onPress={() => void creation.open()}>
+            <PlusIcon />
+          </Button>
+        </>
       }
     >
       <Show

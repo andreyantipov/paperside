@@ -23,7 +23,6 @@ import {
   Group,
   Menu,
   Page,
-  StatusLine,
   Picker,
   Progress,
   RemovableRow,
@@ -59,12 +58,8 @@ function Gallery() {
       <Page
         title="Components"
         back="#"
-        status={<StatusLine on text="Connected" action={{ title: "Do It", onPress: nothing }} />}
         action={
           <>
-            <Button kind="round" label="Sync" busy>
-              <SyncIcon />
-            </Button>
             <Menu
               label="View Options"
               icon={<DotsIcon />}
@@ -76,13 +71,24 @@ function Gallery() {
               onChange={nothing}
               items={[{ title: "Collections", icon: FolderIcon, onSelect: nothing }]}
             />
+            <Button kind="round" label="Sync" busy on>
+              <SyncIcon />
+            </Button>
           </>
         }
       >
         <SearchField value={text()} onInput={setText} />
         <SegmentedControl label="Shown" options={["Books", "Notes", "Files"]} value={segment()} onChange={setSegment} />
         <Covers>
-          <Cover title="Dune" author="Frank Herbert" note="42%" remote onPress={nothing} onMore={nothing} />
+          <Cover
+            title="Dune"
+            author="Frank Herbert"
+            note="42%"
+            remote
+            arrived={0.4}
+            onPress={nothing}
+            onMore={nothing}
+          />
           <Cover
             title="The Life and Strange Surprizing Adventures of Robinson Crusoe"
             onPress={nothing}

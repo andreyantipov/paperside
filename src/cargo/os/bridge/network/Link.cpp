@@ -24,7 +24,7 @@
 #include "components/UITheme.h"
 #include "network/FirmwareFlasher.h"
 
-// ../../src/sync.rs decides which networks there are.
+// The crate `sync-app` decides which networks there are.
 extern "C" {
 void* ps_networks_new();
 void ps_networks_free(void* networks);
@@ -317,6 +317,17 @@ bool Link::replacePlace(const std::string& pages, const std::string& part, const
   place = next;
   reopenBook = true;
   return true;
+}
+
+void Link::receiving(const bool comes) {
+  // Only a word about it, so nothing waits for the turn if Picco is busy.
+  if (hold(nullptr) == Hold::Busy) return;
+  if (comes) {
+    GUI.drawPopup(renderer, "Receiving the update");
+  } else {
+    activityManager.requestUpdate();
+  }
+  release();
 }
 
 const char* Link::install(const std::string& firmware) {

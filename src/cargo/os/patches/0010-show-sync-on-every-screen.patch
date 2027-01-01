@@ -1,0 +1,36 @@
+--- a/src/components/CatalogScreens.cpp
++++ b/src/components/CatalogScreens.cpp
+@@ -11,6 +11,7 @@
+ #include "HeaderBackTapTarget.h"
+ #include "UITheme.h"
+ #include "icons/headerIcons.h"
++#include "paperside/components/Signs.h"
+ 
+ namespace fui = freeink::ui;
+ 
+@@ -63,6 +64,7 @@
+   header.sidePadding = theme.headerSidePadding;
+   header.minTouchSize = theme.minTouchSize;
+   fui::header(screen.frame(), band, header);
++  paperside::signs::draw(renderer, band, header.status);
+   screen.setContentMarginFromScreen(UiAppHost::fullWidthContentMargin());
+ }
+ 
+--- a/src/components/themes/BaseTheme.cpp
++++ b/src/components/themes/BaseTheme.cpp
+@@ -26,6 +26,7 @@
+ #include "components/icons/cover.h"
+ #include "components/icons/headerIcons.h"
+ #include "fontIds.h"
++#include "paperside/components/Signs.h"
+ 
+ void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
+   item.value = nullptr;
+@@ -468,6 +469,7 @@
+     props.styles.normal.borderWidth = tokens.headerUnderline;
+   }
+   fui::header(ui.frame, band, props);
++  paperside::signs::draw(renderer, band, props.status);
+ }
+ 
+ void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {

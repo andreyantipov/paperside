@@ -1,5 +1,6 @@
 import { Show, type ParentComponent } from "solid-js"
 import { CloudIcon, DotsIcon } from "@ui/layout/Icon/Icon.tsx"
+import { Ring } from "@ui/status/Ring/Ring.tsx"
 import { createHold } from "./Cover.primitive.ts"
 import { coversStyle, coverStyle, jacketStyle } from "./Cover.style.ts"
 
@@ -56,6 +57,8 @@ export type CoverProps = JacketProps & {
   readonly note?: string | undefined
   /** It still has to come from somewhere else. */
   readonly remote?: boolean
+  /** How much of it has come, from 0 to 1, while it does. */
+  readonly arrived?: number | undefined
   readonly onPress: () => void
   /** Opens what else can be done with it. */
   readonly onMore: () => void
@@ -77,7 +80,9 @@ export const Cover = (props: CoverProps) => {
         <span class={styles.note}>{props.note}</span>
         <Show when={props.remote}>
           <span class={styles.remote}>
-            <CloudIcon />
+            <Show when={props.arrived !== undefined} fallback={<CloudIcon />}>
+              <Ring value={props.arrived ?? 0} />
+            </Show>
           </span>
         </Show>
         <button class={styles.more} aria-label={`More about ${props.title}`} onClick={() => props.onMore()}>

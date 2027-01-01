@@ -3,13 +3,17 @@ import assert from "node:assert/strict"
 import { createServer, request, type ServerResponse } from "node:http"
 import { Effect, FileSystem } from "effect"
 import { webkit } from "playwright-core"
-import { booksOn, choose, epub, runServer, shows, until } from "./browser.ts"
+import { booksOn, choose, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
 
 const port = 8148
+/** As large as the app takes them. */
+const PIECE = 256 * 1024
 
 /** Passes everything on to the server at the next port, but the first book stops halfway. */
-const link = { losesAnswers: false, isAway: false }
+const link = { losesAnswers: false, isAway: false, isBusy: false, stopsAt: Infinity }
+/** Where the pieces began that were asked for of the large book. */
+const asked: Array<number> = []
 const silent = Effect.acquireRelease(
   Effect.promise(async () => {
     let isFirst = true
@@ -17,6 +21,13 @@ const silent = Effect.acquireRelease(
     const server = createServer((question, answer) => {
       const { url = "/", method = "GET", headers } = question
       if (link.isAway) return
+      if (link.isBusy && url === "/api/settings") return void answer.writeHead(503).end('{"error":"Picco is busy"}')
+      const piece = new URLSearchParams(url.split("?")[1])
+      if (piece.get("path") === "/Large.epub" && piece.get("most") === `${PIECE}`) {
+        const from = Number(piece.get("from"))
+        if (from >= link.stopsAt) return
+        asked.push(from)
+      }
       const stops = isFirst && method === "GET" && url.startsWith("/api/file?")
       if (stops) isFirst = false
       const ask = request({ host: "127.0.0.1", port: port + 1, path: url, method, headers }, async (reply) => {
@@ -56,6 +67,28 @@ export const testSilence = Effect.gen(function* () {
     await shows(page, "One")
     await until("the app asks again for the book that stopped", async () => (await booksOn(page)) === 2, 20)
 
+    // Picco has no time for its settings. The books come all the same, and what a large one looks like comes first.
+    Object.assign(link, { isBusy: true, stopsAt: 2 * PIECE })
+    await run(files.writeFile(`${card}/Large.epub`, epub(["Large"], "How it is called", 900_000)))
+    await page.getByLabel("Sync", { exact: true }).evaluate((at: HTMLElement) => at.click())
+    await shows(page, "How it is called")
+    await until("two pieces are here", async () => asked.includes(PIECE))
+    assert.equal(await booksOn(page), 2)
+    // Somebody closes the app. The next time the book goes on where it was.
+    await page.waitForTimeout(500)
+    await page.goto("about:blank")
+    Object.assign(link, { isBusy: false, stopsAt: Infinity })
+    asked.length = 0
+    await page.goto(`http://localhost:${port}/#/books`)
+    await until("the large book is here", async () => (await booksOn(page)) === 3, 20)
+    assert.equal(asked[0], 2 * PIECE, "The book came from its start again")
+    await press(page, "How it is called")
+    await until("it opens", async () => /^\d+%$/.test(await page.locator("main > p").last().innerText()))
+    await run(files.remove(`${card}/Large.epub`))
+    await page.goto("about:blank")
+    await page.goto(`http://localhost:${port}/#/books`)
+    await until("it is gone here too", async () => (await booksOn(page)) === 2)
+
     // A book arrives, but the app does not hear of it. Then it is deleted there, so it must not come back.
     link.losesAnswers = true
     const buffer = Buffer.from(epub(["Three"], "Three"))
@@ -88,7 +121,7 @@ export const testSilence = Effect.gen(function* () {
     await page
       .getByLabel("Books to add")
       .setInputFiles({ name: "Four.epub", mimeType: "application/epub+zip", buffer: four })
-    await shows(page, "Connected · Synced")
+    await syncs(page, "Connected, synced")
     await until("the fourth book arrives", async () => (await names()).includes("Four.epub"))
     await until("the app has heard of it", () =>
       page.evaluate(() => Storage.prototype.setItem.toString() === "() => {}")

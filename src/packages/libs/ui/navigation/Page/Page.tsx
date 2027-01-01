@@ -11,8 +11,6 @@ import { pageStyle } from "./Page.style.ts"
  */
 export const Page: ParentComponent<{
   title: string
-  /** One line under the title. */
-  status?: JSX.Element
   back?: string | undefined
   action?: JSX.Element
   /** Another page lies over it. */
@@ -48,7 +46,6 @@ export const Page: ParentComponent<{
       <Show when={props.back}>
         <Title />
       </Show>
-      <Show when={props.status}>{(status) => <div class={styles().status}>{status()}</div>}</Show>
       <div class={styles().content}>
         <Answer on={props.title}>{props.children}</Answer>
       </div>

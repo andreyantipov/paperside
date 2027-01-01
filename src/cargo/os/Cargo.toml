@@ -6,12 +6,13 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-# The firmware links the static library; the tests use the other one.
+# The firmware links the static library.
 crate-type = ["lib", "staticlib"]
 
-# Only the device runs it here; on a computer it is a program of its own.
+# There is nothing in it for a computer, where the web server is a program of its own.
 [target.'cfg(target_os = "espidf")'.dependencies]
+books-app.workspace = true
+launcher.workspace = true
+paperside-ui.workspace = true
 paperside-webserver.workspace = true
-
-[build-dependencies]
-serde_json.workspace = true
+sync-app.workspace = true

@@ -49,6 +49,7 @@ unsafe extern "C" {
     fn ps_version(out: Out, context: *mut c_void);
     fn ps_battery() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
+    fn ps_receiving(comes: bool);
     fn ps_install(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
     fn ps_reading(out: Out, context: *mut c_void);
     fn ps_settings(each: EachSetting, context: *mut c_void);
@@ -69,6 +70,7 @@ unsafe extern "C" {
     fn ps_replace_file(part: *const u8, part_length: usize, path: *const u8, length: usize) -> bool;
     /// `mode` is 0 to read, 1 to write at the end and 2 to write anew.
     fn ps_open(path: *const u8, length: usize, mode: u8) -> bool;
+    fn ps_seek(to: u64) -> bool;
     fn ps_read(buffer: *mut u8, length: usize) -> i32;
     fn ps_write(bytes: *const u8, length: usize) -> bool;
     fn ps_close() -> bool;
@@ -181,6 +183,9 @@ impl Host for Device {
         };
         text(write).1
     }
+    fn receiving(&mut self, comes: bool) {
+        unsafe { ps_receiving(comes) }
+    }
     fn install(&mut self, firmware: &str) -> Result<(), String> {
         let (path, length) = (firmware.as_ptr(), firmware.len());
         let (installed, problem) = text(|out, context| unsafe { ps_install(path, length, out, context) });
@@ -249,8 +254,8 @@ impl Host for Device {
     fn replace_file(&mut self, part: &str, path: &str) -> bool {
         unsafe { ps_replace_file(part.as_ptr(), part.len(), path.as_ptr(), path.len()) }
     }
-    fn open(&mut self, path: &str) -> bool {
-        unsafe { ps_open(path.as_ptr(), path.len(), 0) }
+    fn open(&mut self, path: &str, from: u64) -> bool {
+        unsafe { ps_open(path.as_ptr(), path.len(), 0) && (from == 0 || ps_seek(from)) }
     }
     fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         usize::try_from(unsafe { ps_read(buffer.as_mut_ptr(), buffer.len()) }).ok()

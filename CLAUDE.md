@@ -22,6 +22,9 @@ part that you need before using an API, and do not build what a library already 
 - `src/packages/apps` put things together, `src/packages/libs` know no app. A library is imported by its name.
 - Logic is in Rust. `src/cargo/os/bridge` is C++ only where the firmware can be reached no other way: thin services, with
   the folders and names of CrossPoint. `unsafe` is only in `src/cargo/os/src/device`.
+- An app of the reader is a crate in `src/cargo/apps`, made of `src/cargo/ui` and opened by `src/cargo/launcher`. None of
+  them knows the firmware: the FreeInk SDK is behind `Canvas`, and `src/cargo/os` implements the traits.
+- What the finger means is one table for all screens, `src/cargo/ui/src/gesture.rs`. A screen only says what it is.
 - What differs between the reader and a computer is behind a trait, so everything else is tested on a computer.
 - Tools are TypeScript with Effect in `tools`. No shell scripts.
 

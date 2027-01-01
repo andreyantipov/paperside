@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { devices, webkit, type Page } from "playwright-core"
-import { browser, epub, press, runServer, shows, until } from "./browser.ts"
+import { browser, epub, press, runServer, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
 
 const port = 8152
@@ -37,7 +37,7 @@ export const testConnection = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     await page.goto(app)
     await shows(page, "Install Paperside")
-    await shows(page, "Connected")
+    await syncs(page, "Connected")
     await shows(page, "Download the certificate")
     assert.ok(!(await textOf(page)).includes("Open the Share menu"), "The icon would keep the address without HTTPS")
     await press(page, "Continue")
@@ -61,7 +61,7 @@ export const testConnection = Effect.gen(function* () {
     await shows(secure, "Step 3 of 3")
     await shows(secure, "Open the Share menu")
     assert.ok(!(await textOf(secure)).includes("Download the certificate"))
-    await shows(secure, "Connected")
+    await syncs(secure, "Connected")
   })
   yield* Scope.close(first, Exit.void)
 
@@ -71,9 +71,9 @@ export const testConnection = Effect.gen(function* () {
     await page.goto(app)
     await shows(page, "Download the certificate")
     assert.ok(!(await spins(page)), "The installation waits for Picco")
-    await shows(page, "Not connected")
-    await press(page, "Connect")
-    await shows(page, "Turn on Sync on Picco")
+    await syncs(page, "Not connected")
+    await page.getByLabel("Sync", { exact: true }).evaluate((at: HTMLElement) => at.click())
+    await shows(page, "Open Sync on Picco")
     await press(page, "Try Now")
     await until("it gives up", async () => (await textOf(page)).includes("Try Now"))
     assert.ok(await isOpen(page), "What to do is gone although nothing has changed")
@@ -84,20 +84,20 @@ export const testConnection = Effect.gen(function* () {
   yield* runServer(card, port).pipe(Scope.provide(second))
   yield* Effect.promise(async () => {
     await until("the sheet closes by itself", async () => !(await isOpen(page)), 20)
-    await shows(page, "Connected")
+    await syncs(page, "Connected")
     await page.goto(`${app}#/books`)
-    await shows(page, "Connected · Synced")
+    await syncs(page, "Connected, synced")
   })
   yield* Scope.close(second, Exit.void)
 
   // Every page says it, and the round button leads to the way back.
   yield* Effect.promise(async () => {
-    await until("the app sees that Picco is gone", async () => (await textOf(page)).includes("Not connected"), 30)
-    for (const path of ["settings", "settings/wifi", "settings/update", "collections", "books"]) {
+    await syncs(page, "Not connected", 30)
+    for (const path of ["settings", "settings/wifi", "settings/update", "settings/status", "collections", "books"]) {
       // The text of the page before must not count.
       await page.goto("about:blank")
       await page.goto(`${app}#/${path}`)
-      await shows(page, "Not connected")
+      await syncs(page, "Not connected")
     }
     await page
       .getByLabel("Sync")

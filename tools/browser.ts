@@ -38,14 +38,23 @@ export const shows = async (page: Page, text: string) => {
     throw new Error(`${error.message}, but “${shown}”`, { cause: error })
   })
 }
+/** What the button for the connection says to somebody who cannot see its light. */
+export const syncs = async (page: Page, state: string, seconds = 10) => {
+  let told: string | null = ""
+  const look = async () =>
+    (told = await page.getByLabel("Sync", { exact: true }).first().getAttribute("aria-description"))!.startsWith(state)
+  await until(`the connection is “${state}”`, look, seconds).catch((error: Error) => {
+    throw new Error(`${error.message}, but “${told}”`, { cause: error })
+  })
+}
 /** From inside the page: WebKit loses the mouse on a Mac whose screen is off. */
 export const press = (page: Page, text: string) =>
   page
     .getByText(text, { exact: true })
     .first()
     .evaluate((element: HTMLElement) => element.click())
-/** The smallest book that opens, with these chapters. */
-export const epub = (chapters: ReadonlyArray<string>, title = "A book") => {
+/** The smallest book that opens, with these chapters, or one that is as heavy as this. */
+export const epub = (chapters: ReadonlyArray<string>, title = "A book", ballast = 0) => {
   const html = (body: string) =>
     `<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`
   const files = {
@@ -62,10 +71,19 @@ export const epub = (chapters: ReadonlyArray<string>, title = "A book") => {
         .join("")}</ol></nav>`
     ),
     "text.xhtml": html(
-      chapters.map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`).join("")
+      // Most books ask for a new page where a chapter starts.
+      `<div style="page-break-before: always">${chapters
+        .map((title, at) => `<h1 id="c${at}">${title}</h1><p>${"A word. ".repeat(400)}</p>`)
+        .join("")}</div>`
     )
   }
-  return zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])))
+  // Something that cannot be packed smaller.
+  let last = 1
+  const heavy = Uint8Array.from({ length: ballast }, () => (last = (last * 48_271) % 2_147_483_647) & 0xff)
+  return zipSync({
+    ...Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
+    ...(ballast > 0 ? { heavy } : {})
+  })
 }
 
 /** How many books the app keeps in this browser. */

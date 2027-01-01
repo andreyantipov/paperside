@@ -54,9 +54,20 @@ test("a file with a component is named as one", () => {
 })
 
 test("code is where it is built: crates in src/cargo, apps and libraries in src/packages", () => {
-  const known = /^src\/(cargo\/(os|webserver)|packages\/(apps|libs)\/[a-z-]+)\//
+  const known = /^src\/(cargo\/(launcher|os|ui|webserver|apps\/[a-z-]+)|packages\/(apps|libs)\/[a-z-]+)\//
   assert.deepEqual(
     under("src").filter((file) => !known.test(file)),
+    []
+  )
+})
+
+test("an app of the reader knows no other app, and what opens them knows none", () => {
+  // Only what puts them together does. The tests of the launcher show one in it.
+  const closed = files.filter((file) => /^src\/cargo\/(ui|launcher|apps\/[^/]+)\/Cargo\.toml$/.test(file))
+  const needs = (file: string) => text(file).split("\n[dependencies]\n")[1]?.split(/^\[/m)[0] ?? ""
+  assert.ok(closed.length >= 4)
+  assert.deepEqual(
+    closed.filter((file) => /^(launcher|paperside-os|[a-z]+-app)\b/m.test(needs(file))),
     []
   )
 })

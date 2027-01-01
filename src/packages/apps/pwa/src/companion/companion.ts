@@ -1,38 +1,60 @@
 /** What the app does by itself whenever Picco is near. */
 import { createEffect, createSignal, onSettled } from "solid-js"
+import { isInSafari } from "@pwa/install/safari.ts"
 import { checkForUpdate, noteVersion } from "@pwa/picco/firmware.ts"
 import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
-import { away } from "@pwa/picco/presence.ts"
+import { away, miss } from "@pwa/picco/presence.ts"
 import { renew } from "@pwa/picco/renew.ts"
+import { recall } from "@pwa/recall.ts"
 import { exchangePlace, exchangePlaces } from "./places.ts"
 import { reader } from "./settings.ts"
 import { library } from "./library.ts"
 import { canRead } from "./paths.ts"
 import { transfer } from "./uploads.ts"
 
-/** How often it tries again while something waits for Picco. */
+/** How often it tries again while Picco is away. */
 const PAUSE = 3000
 /** How often it looks otherwise: somebody may read on Picco, or carry it away. The app says so soon after. */
 const REST = 6000
 
-/** Since they met, everything was exchanged. */
+/** Since they met, everything was exchanged that Picco had time for. */
 const [done, setDone] = createSignal(false)
+const LAST = "synced"
+/** When that was last. */
+const [last, setLast] = createSignal(recall(LAST, Number))
 /** Somebody has asked for it. */
 const [asked, setAsked] = createSignal(false)
-let syncNow = async () => {}
+let syncNow = async () => true
 
-/** What there is to say about all of this. */
-export const sync = { done, asked, start: () => syncNow() }
+/** What there is to say about all of this. `start` tells whether Picco has answered. */
+export const sync = { done, last, asked, start: () => syncNow() }
+
+/** Tells whether it is done. If Picco only has no time for one thing, the others go on, and this one comes again. */
+const unlessRefused = async (work: () => Promise<unknown>) => {
+  try {
+    await work()
+    return true
+  } catch (error) {
+    if (error instanceof PiccoError && error.status !== 0) return false
+    throw error
+  }
+}
 
 export const useCompanion = () => {
-  // Any answer of Picco shows that it is back, but only `look` does what waits for that.
+  /** What was exchanged since they met. */
+  let had = { books: false, settings: false, places: false, files: false }
+  const forget = () => void (had = { books: false, settings: false, places: false, files: false })
   let due = 0
+  // Any answer of Picco shows that it is back, but only `look` does what waits for that.
   createEffect(away, (isAway) => {
-    if (isAway) due = 0
+    if (!isAway) return
+    forget()
+    due = 0
+    setDone(false)
   })
   onSettled(() => {
     let meeting = false
-    let running = Promise.resolve()
+    let running = Promise.resolve(true)
     const look = () => {
       if (meeting || document.hidden) return running
       meeting = true
@@ -40,50 +62,59 @@ export const useCompanion = () => {
     }
     const meet = async () => {
       void checkForUpdate().catch(() => {})
+      let isThere = false
       try {
-        const { book, version } = await run(picco.knock).catch(async (error: unknown) => {
+        const status = await run(picco.knock).catch(async (error: unknown) => {
           // It is there, but speaks as another version of the app does.
           if (error instanceof PiccoError && error.status !== 0) await renew()
           throw error
         })
-        noteVersion(version)
-        await renew()
-        // First, since a book can take a while.
-        if (due === 0 || reader.waiting() > 0) await reader.exchange()
-        const isNew = due === 0 || library.pending() > 0
-        if (isNew) await library.exchange()
-        const sent = await transfer.sendWaiting()
-        const exchanged = await exchangePlaces(isNew)
-        // The book that is read on Picco right now.
-        if (!isNew && canRead(book)) await exchangePlace(book)
-        due = sent && exchanged && !away() ? Date.now() + REST : 0
-        if (isNew) {
-          // Not everything is there before the books are.
-          setDone(false)
-          await library.bring()
+        isThere = true
+        noteVersion(status.version)
+        reader.note(status)
+        // A newer app can come the next time as well.
+        await renew().catch(() => {})
+        // The books come first: they are what the app is for. Everything else can wait for them.
+        if (!had.books || library.pending() > 0) {
+          had.books = await unlessRefused(library.exchange)
+          had.files = false
         }
-        setDone(due > 0)
+        if (!had.settings || reader.waiting() > 0) had.settings = await unlessRefused(reader.exchange)
+        await transfer.sendWaiting()
+        const wasNew = !had.places
+        had.places = await exchangePlaces(wasNew)
+        // The book that is read on Picco right now.
+        if (!wasNew && canRead(status.book)) await exchangePlace(status.book)
+        // Safari only installs the app, which does not get what is stored here.
+        if (!had.files && !isInSafari()) had.files = await unlessRefused(library.bring)
+        due = Date.now() + REST
+        setDone(true)
+        setLast(Date.now())
+        localStorage.setItem(LAST, `${Date.now()}`)
       } catch (error) {
         // It is away, or left in the middle. What is left waits for the next time.
         due = 0
-        setDone(false)
         if (!(error instanceof PiccoError)) reportError(error)
       } finally {
         meeting = false
       }
+      return isThere
     }
     const lookAgain = () => {
+      forget()
       due = 0
       void look()
     }
     syncNow = async () => {
-      if (asked()) return
+      if (asked()) return true
       setAsked(true)
       // One that is under way can have begun before what is new.
       await running
-      due = 0
-      await look()
+      forget()
+      const isThere = await look()
+      if (!isThere) miss()
       setAsked(false)
+      return isThere
     }
     const timer = setInterval(() => void (Date.now() >= due && look()), PAUSE)
     document.addEventListener("visibilitychange", lookAgain)
@@ -91,7 +122,7 @@ export const useCompanion = () => {
     void look()
     return () => {
       clearInterval(timer)
-      syncNow = async () => {}
+      syncNow = async () => true
       document.removeEventListener("visibilitychange", lookAgain)
     }
   })

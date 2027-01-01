@@ -3,12 +3,13 @@
  * what is new there comes by itself.
  */
 import { Schema } from "effect"
-import { createSignal } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
+import { describeFrom } from "@pwa/books/covers.ts"
 import { iphone } from "@pwa/iphone/store.ts"
 import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
-import { away } from "@pwa/picco/presence.ts"
 import { Library } from "@pwa/picco/schema.ts"
 import { recall } from "@pwa/recall.ts"
+import { download, setTurn } from "./downloads.ts"
 import { canRead, isWithin, moved } from "./paths.ts"
 import { inTurn } from "./turns.ts"
 
@@ -145,27 +146,45 @@ const exchange = () =>
     await compare()
   })
 
+/** How many of the books there are on the iPhone, such as "3 of 4". */
+export const booksHere = createMemo(async () => {
+  arrivals()
+  const books = entries().filter(({ path, folder }) => !folder && canRead(path))
+  const here = new Set((await iphone.books()).map(({ path }) => path))
+  return `${books.filter(({ path }) => here.has(path)).length} of ${books.length}`
+})
+
 let isFull = false
-/** Has every book on the iPhone, one after another, as long as there is room. */
+/**
+ * Has every book on the iPhone, one after another, as long as there is room. Before the first one comes, the library
+ * already shows how all of them look. Tells whether nothing is left to come.
+ */
 const bring = async () => {
   const have = new Set((await iphone.books()).map(({ path }) => path))
-  for (const { path, size, folder } of entries()) {
-    if (isFull || away()) return
-    if (folder || !canRead(path) || have.has(path)) continue
-    await inTurn(async () => {
-      // Picco knows it under another name until that is changed there too.
-      if (!known?.entries.some((entry) => entry.path === path)) return
-      const file = new Blob([await run(picco.download(path))])
-      const isWanted = current().some((entry) => entry.path === path)
-      if (!isWanted || file.size !== size) return
-      try {
-        await iphone.keepBook({ path, file, waiting: false })
-      } catch {
-        isFull = true
-      }
-      arrived()
-    })
+  // Picco knows a book under another name until that is changed there too.
+  const isThere = (path: string) => known?.entries.some((entry) => entry.path === path) ?? false
+  const missing = entries().filter(({ path, folder }) => !folder && canRead(path) && !have.has(path) && isThere(path))
+  for (const { path, size } of missing) {
+    if (await describeFrom(path, size, (from, most) => inTurn(() => run(picco.piece(path, from, most))))) arrived()
   }
+  const all = missing.reduce((sum, { size }) => sum + size, 0)
+  let before = 0
+  for (const { path, size } of missing) {
+    if (isFull) return true
+    const isWanted = () => isThere(path) && current().some((entry) => entry.path === path && entry.size === size)
+    if (!isWanted()) continue
+    setTurn({ path, size, before, all })
+    const file = await download(path, size)
+    before += size
+    if (!isWanted()) continue
+    try {
+      await iphone.keepBook({ path, file, waiting: false })
+    } catch {
+      isFull = true
+    }
+    arrived()
+  }
+  return true
 }
 
 let start = () => {}

@@ -19,7 +19,7 @@ export const Install = () => (
 function Certificate() {
   const navigate = useNavigate()
   return (
-    <Page title="Install Paperside" status={<Connection />}>
+    <Page title="Install Paperside" action={<Connection />}>
       <Group
         title="Step 1 of 3: Certificate"
         note="With it, nobody else in your Wi-Fi can read what you send to Picco. Your Picco has made it, and it is good for this reader only."
@@ -51,7 +51,6 @@ export function Trust() {
   }
   const goOn = async () => {
     setBusy(true)
-    // Without an answer the line at the top says that Picco is gone.
     const isThere = await look().catch(() => undefined)
     setBusy(false)
     setRefused(isThere === false)
@@ -64,7 +63,7 @@ export function Trust() {
     return () => document.removeEventListener("visibilitychange", lookAgain)
   })
   return (
-    <Page title="Install Paperside" back="/install" status={<Connection />}>
+    <Page title="Install Paperside" back="/install" action={<Connection />}>
       <Group title="Step 2 of 3: Trust" note="Then Paperside goes on with HTTPS by itself.">
         <Step number={1} title="Open Settings, General, About" />
         <Step number={2} title="Tap Certificate Trust Settings" note="It is at the very bottom." />
@@ -89,7 +88,7 @@ export function Trust() {
 
 /** On the Home Screen the app keeps its files and opens without Picco. */
 const AddToHomeScreen = () => (
-  <Page title="Install Paperside" status={<Connection />}>
+  <Page title="Install Paperside" action={<Connection />}>
     <Group
       title="Step 3 of 3: Home Screen"
       note="From there, Paperside also opens without Picco, with all your books. Remove an older icon."

@@ -22,19 +22,22 @@ import { createMemo, For, Match, Show, Switch } from "solid-js"
 import { reader } from "@pwa/companion/settings.ts"
 import { Connection } from "@pwa/companion/Connection.tsx"
 import { update } from "@pwa/picco/firmware.ts"
-import { isSecure } from "@pwa/picco/secure.ts"
 import { near } from "@pwa/picco/presence.ts"
 import type { Setting } from "@pwa/picco/schema.ts"
 import { FromPicco } from "./FromPicco.tsx"
+import { isSetUp } from "./Status.tsx"
 
 /** Shows what the iPhone knows, so it opens at once, with or without Picco. */
 export function Settings() {
   const categories = createMemo(() => [...new Set(reader.settings().map((setting) => setting.category))])
   return (
-    <Page title="Settings" status={<Connection />}>
+    <Page title="Settings" action={<Connection />}>
       <Group>
         <Row href="/settings/update" title="Software Update" icon={<Tile color="gray" children={<SyncIcon />} />}>
           <Show when={update()}>{(release) => <Detail text={release().version} />}</Show>
+        </Row>
+        <Row href="/settings/status" title="Status" icon={<Tile color="green" children={<LockIcon />} />}>
+          <Detail text={isSetUp() ? "Ready" : "Not Finished"} />
         </Row>
       </Group>
       <FromPicco>
@@ -50,9 +53,6 @@ export function Settings() {
             title="Book Catalogs"
             icon={<Tile color="orange" children={<CatalogIcon />} />}
           />
-          <Row href="/settings/secure" title="Secure Connection" icon={<Tile color="green" children={<LockIcon />} />}>
-            <Detail text={isSecure() ? "On" : "Off"} />
-          </Row>
         </Group>
         <Group>
           <For each={categories()}>
@@ -89,7 +89,7 @@ export function Category() {
   const params = useParams()
   const category = () => params["category"] ?? ""
   return (
-    <Page title={category()} back="/settings" status={<Connection />}>
+    <Page title={category()} back="/settings" action={<Connection />}>
       <FromPicco>
         <Group>
           <For each={reader.settings().filter((setting) => setting.category === category())} keyed={(item) => item.key}>

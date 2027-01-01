@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <string>
 
+#include "Signs.h"
 #include "components/UiAppHost.h"
 
 struct PsRect {
@@ -19,10 +21,12 @@ class Surface : protected UiAppHost {
   // Draws the image of a cover. `slot` is its place on the screen.
   virtual bool cover(size_t slot, const std::string& path, const freeink::ui::Rect& area) { return false; }
   GfxRenderer& target() { return gfx; }
+  // In percent, as it is on the screen if that shows it, so that the app never says something else.
+  static uint8_t battery();
 
  protected:
   explicit Surface(GfxRenderer& renderer) : UiAppHost(renderer), gfx(renderer) {}
-  ~Surface() = default;
+  ~Surface();
 
   // Draws below the clock.
   virtual void draw(const PsRect& area) = 0;
@@ -32,12 +36,15 @@ class Surface : protected UiAppHost {
   void openSurface();
   // The value of what was tapped in this pass.
   std::optional<size_t> tapped(const MappedInputManager& input);
-  // Fills the whole screen, which is not shown yet.
-  void paint();
+  // Fills the screen, which is not shown yet. Only what is drawn covers what was there if this lies `over` it.
+  void paint(bool over = false);
+  // Whether something else would stand beside the battery now.
+  bool isStatusOld() const { return shownSigns != signs::count(); }
 
  private:
   GfxRenderer& gfx;
   std::optional<size_t> touched;
+  std::atomic<uint8_t> shownSigns{0};
 };
 
 }  // namespace paperside

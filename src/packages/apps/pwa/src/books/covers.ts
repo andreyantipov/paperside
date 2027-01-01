@@ -1,5 +1,7 @@
-/** What a book is called, who wrote it and how it looks. Only a book on the iPhone can be asked. */
+/** What a book is called, who wrote it and how it looks. */
+import { BlobReader, Reader } from "@zip.js/zip.js/lib/zip-core.js"
 import { iphone, type KeptCover } from "@pwa/iphone/store.ts"
+import { PiccoError } from "@pwa/picco/picco.ts"
 import type { Place } from "@pwa/picco/schema.ts"
 import { openEpub } from "@pwa/reader/book.ts"
 import type { Contributor, Text } from "foliate-js/epub.js"
@@ -35,8 +37,8 @@ const shrink = async (picture: Blob) => {
   }
 }
 
-const describe = async (path: string, file: Blob): Promise<KeptCover> => {
-  const epub = await openEpub(new Uint8Array(await file.arrayBuffer()))
+const describe = async (path: string, source: Reader<unknown>): Promise<KeptCover> => {
+  const epub = await openEpub(source)
   try {
     const picture = await epub
       .getCover()
@@ -44,7 +46,7 @@ const describe = async (path: string, file: Blob): Promise<KeptCover> => {
       .catch(() => null)
     const { title, author } = epub.metadata
     const chapters = epub.sections.map((section) => (section.linear === "no" ? 0 : section.size))
-    return { path, size: file.size, title: textOf(title), author: authorOf(author), picture, chapters }
+    return { path, size: source.size, title: textOf(title), author: authorOf(author), picture, chapters }
   } finally {
     epub.destroy()
   }
@@ -70,12 +72,44 @@ export const recallCovers = () =>
     .then((covers) => covers.forEach(show))
     .catch(() => {}))
 
-const find = async (path: string, size: number) => {
-  const book = await iphone.book(path)
-  if (book?.file.size !== size) return undefined
-  const cover = await describe(path, book.file)
+const learn = async (path: string, source: Reader<unknown>) => {
+  const cover = await describe(path, source)
   await iphone.keepCover(cover).catch(() => {})
   return show(cover)
+}
+
+const find = async (path: string, size: number) => {
+  const book = await iphone.book(path)
+  return book?.file.size === size ? learn(path, new BlobReader(book.file)) : undefined
+}
+
+type Read = (from: number, most: number) => Promise<Uint8Array>
+class Far extends Reader<Read> {
+  readonly #read: Read
+  constructor(size: number, read: Read) {
+    super(read)
+    this.size = size
+    this.#read = read
+  }
+  override readUint8Array(from: number, most: number) {
+    return this.#read(from, most)
+  }
+}
+
+/** Nothing can be learned from them. */
+const damaged = new Set<string>()
+/** Asks a book that is not here for the few parts that tell of it. Tells whether it has said something new. */
+export const describeFrom = async (path: string, size: number, read: Read) => {
+  const name = `${path}/${size}`
+  if (damaged.has(name) || known.get(path)?.size === size) return false
+  try {
+    await learn(path, new Far(size, read))
+    return true
+  } catch (error) {
+    if (error instanceof PiccoError) throw error
+    damaged.add(name)
+    return false
+  }
 }
 
 /** One book after another: each is unpacked in memory. */

@@ -52,6 +52,7 @@ export const install = async ({ version, ...release }: Release) => {
     const id = await fingerprint(version, file)
     await inTurn(async () => {
       const onProgress = (progress: number) => setStep({ title: "Sending to Picco", progress })
+      onProgress(0)
       await patiently(() => run(picco.upload({ file, id, onProgress })))
       setStep({ title: "Installing on Picco" })
       // Its answer can get lost. Then the version tells whether it went well.

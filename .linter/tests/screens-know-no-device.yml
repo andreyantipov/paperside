@@ -1,6 +1,0 @@
-id: screens-know-no-device
-valid:
-  - "use crate::canvas::Canvas;"
-invalid:
-  - "use crate::device::home;"
-  - "use crate::{canvas, device};"

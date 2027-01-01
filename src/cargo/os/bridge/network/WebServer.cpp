@@ -13,12 +13,12 @@
 #include "CrossPointSettings.h"
 #include "Encryption.h"
 #include "Link.h"
-#include "HalPowerManager.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
 #include "WifiCredentialStore.h"
 #include "network/ProtectedPaths.h"
+#include "paperside/components/Surface.h"
 #include "paperside/util/RustText.h"
 #include "util/DictionaryRegistry.h"
 
@@ -156,6 +156,8 @@ bool ps_replace_place(const PsText* pages, const PsText* part, const PsText* fil
   return paperside::link.replacePlace(read(pages), read(part), read(file));
 }
 
+void ps_receiving(const bool comes) { paperside::link.receiving(comes); }
+
 bool ps_install(const uint8_t* path, const size_t length, const PsOut out, void* context) {
   const char* problem = paperside::link.install(text(path, length));
   if (problem) paperside::send(out, context, problem);
@@ -166,7 +168,7 @@ void ps_reading(const PsOut out, void* context) { paperside::send(out, context, 
 
 void ps_version(const PsOut out, void* context) { paperside::send(out, context, CROSSPOINT_VERSION); }
 
-uint8_t ps_battery() { return static_cast<uint8_t>(powerManager.getBatteryPercentage()); }
+uint8_t ps_battery() { return paperside::Surface::battery(); }
 
 void ps_network(const PsOut out, void* context) {
   // The one where a phone finds it.
@@ -281,6 +283,8 @@ bool ps_open(const uint8_t* path, const size_t length, const uint8_t mode) {
   file = Storage.open(name.c_str(), O_WRONLY | O_APPEND);
   return static_cast<bool>(file);
 }
+
+bool ps_seek(const uint64_t to) { return file.seek64(to); }
 
 int32_t ps_read(uint8_t* buffer, const size_t length) {
   paperside::link.noteTransfer();
