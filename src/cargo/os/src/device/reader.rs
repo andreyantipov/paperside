@@ -251,6 +251,6 @@ pub unsafe extern "C" fn ps_reader_keep(reader: *mut Reader, host: *mut c_void) 
 /// # Safety
 /// As for [`ps_reader_state`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_reader_draw(reader: *const Reader, host: *mut c_void, area: *const Rect) {
+pub unsafe extern "C" fn ps_reader_draw(reader: *mut Reader, host: *mut c_void, area: *const Rect) {
     unsafe { (*reader).draw(&mut Device(host), *area, &mut Device(host)) }
 }

@@ -20,6 +20,8 @@ pub struct Page {
     lines: Vec<Rect>,
     /// Smaller than a finger, as an icon is: their edges say nothing about the grid.
     signs: Vec<Rect>,
+    /// If it is not `SCREEN`.
+    screen: Option<Rect>,
 }
 
 impl Canvas for Page {
@@ -58,6 +60,11 @@ impl Canvas for Page {
 }
 
 impl Page {
+    #[allow(dead_code, reason = "not every test turns the screen")]
+    pub fn on(screen: Rect) -> Self {
+        Self { screen: Some(screen), ..Self::default() }
+    }
+
     fn shape(&mut self, area: Rect) {
         let small = area.width < sizes::TOUCH && area.height < sizes::TOUCH;
         if small { self.signs.push(area) } else { self.lines.push(area) }
@@ -69,7 +76,7 @@ impl Page {
         let words: Vec<Rect> = self.words.iter().chain(&self.centered).copied().collect();
 
         // The line around what the buttons are on is outside of it.
-        let inside = page(SCREEN).inset(-spacing::XS);
+        let inside = page(self.screen.unwrap_or(SCREEN)).inset(-spacing::XS);
         for area in touch.iter().chain(&words).chain(&self.lines).chain(&self.signs) {
             let fits = area.x >= inside.x && area.right() <= inside.right();
             if !fits || area.y < inside.y || area.bottom() > inside.bottom() || area.width <= 0 || area.height <= 0 {

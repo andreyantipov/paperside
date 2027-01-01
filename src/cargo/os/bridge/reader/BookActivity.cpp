@@ -52,7 +52,7 @@ bool ps_reader_input(void* reader, void* host, uint8_t kind, size_t value);
 bool ps_reader_follow(void* reader, void* host, const uint8_t* link, size_t length);
 void ps_reader_prepare(void* reader, void* host, void* scene);
 void ps_reader_keep(void* reader, void* host);
-void ps_reader_draw(const void* reader, void* host, const PsRect* area);
+void ps_reader_draw(void* reader, void* host, const PsRect* area);
 }
 
 namespace {

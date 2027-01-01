@@ -23,6 +23,14 @@ impl Rect {
     pub const fn inset(&self, by: i16) -> Self {
         Self::new(self.x + by, self.y + by, self.width - 2 * by, self.height - 2 * by)
     }
+    /// Parts of it beside each other. What is left over goes to the last one, so the edges stay in line.
+    pub fn columns(self, count: i16, gap: i16) -> impl Iterator<Item = Self> {
+        let width = (self.width - (count - 1) * gap) / count;
+        (0..count).map(move |at| {
+            let x = self.x + at * (width + gap);
+            Self { x, width: if at + 1 == count { self.right() - x } else { width }, ..self }
+        })
+    }
 }
 
 /// The text styles of the app that Picco has a font for. The fonts are bitmaps, so their sizes

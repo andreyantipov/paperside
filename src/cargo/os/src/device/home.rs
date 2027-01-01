@@ -43,11 +43,7 @@ extern "C" fn each(
 ) -> bool {
     // SAFETY: the context is the closure passed with this function, and the texts live for this call.
     unsafe {
-        let book = Book {
-            path: string(path, path_length),
-            title: string(title, title_length),
-            author: string(author, author_length),
-        };
+        let book = Book::new(string(path, path_length), string(title, title_length), string(author, author_length));
         (*context.cast::<&mut dyn FnMut(Book, Option<usize>) -> bool>())(book, usize::try_from(row).ok())
     }
 }

@@ -62,7 +62,7 @@ test("code is where it is built: crates in src/cargo, apps and libraries in src/
 })
 
 test("the bridge has the folders and names of CrossPoint", () => {
-  const known = /^src\/cargo\/os\/bridge\/(components|home|network|util)\/[A-Z][A-Za-z]+\.(cpp|h)$/
+  const known = /^src\/cargo\/os\/bridge\/(components|home|network|reader|util)\/[A-Z][A-Za-z]+\.(cpp|h)$/
   assert.deepEqual(
     under("src/cargo/os/bridge").filter((file) => !known.test(file)),
     []

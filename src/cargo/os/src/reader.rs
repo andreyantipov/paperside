@@ -198,6 +198,8 @@ pub struct Reader {
     saved: Option<Place>,
     way_back: Vec<Place>,
     panel: Panel,
+    /// How many lines of the contents fit on the screen.
+    rows: usize,
 }
 
 impl Reader {
@@ -227,6 +229,7 @@ impl Reader {
             saved,
             way_back: Vec::new(),
             panel: Panel::None,
+            rows: 1,
         }
     }
 
@@ -368,7 +371,7 @@ impl Reader {
 
     /// Turns the pages of what lies over the page, if it has any.
     pub fn turn_panel(&mut self, forward: bool, book: &mut dyn Book) -> bool {
-        self.panel.turn(forward, book)
+        self.panel.turn(forward, self.rows, book)
     }
 
     pub fn close_panel(&mut self) {
@@ -376,7 +379,7 @@ impl Reader {
     }
 
     /// Draws what lies over the page, or why there is none.
-    pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect, book: &mut dyn Book) {
+    pub fn draw(&mut self, canvas: &mut dyn Canvas, screen: Rect, book: &mut dyn Book) {
         panel::draw(self, canvas, screen, book);
     }
 

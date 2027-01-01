@@ -38,6 +38,16 @@ pub struct Book {
     pub author: String,
 }
 
+impl Book {
+    /// A book that says nothing about itself comes with the name of its file as the title.
+    pub fn new(path: String, title: String, author: String) -> Self {
+        let file = path.rsplit('/').next().unwrap_or_default();
+        let name = file.rsplit_once('.').map_or(file, |(name, _)| name);
+        let title = if title.is_empty() || title == file { name.into() } else { title };
+        Self { path, title, author }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Place {

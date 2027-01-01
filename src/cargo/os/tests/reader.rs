@@ -2,6 +2,7 @@ mod support;
 
 use std::collections::HashMap;
 
+use paperside_os::canvas::Rect;
 use paperside_os::reader::{Book, Cover, Entry, Layout, Place, Reader, Scene, Setting, Start, State};
 use support::{Page, SCREEN};
 
@@ -380,6 +381,28 @@ fn the_contents_lead_to_a_chapter() {
     reader.draw(&mut page, SCREEN, &mut book);
     assert!(page.texts.iter().any(|text| text.starts_with("Chapter 12 ")));
     assert!(page.texts.contains(&"2 of 4".into()));
+}
+
+#[test]
+fn everything_fits_on_a_screen_that_is_turned() {
+    let wide = Rect::new(0, 32, 800, 448);
+    let mut book = Fake::new(&[2; 30]);
+    let mut reader = Reader::new(&mut book);
+    show(&mut reader, &mut book);
+    assert!(reader.follow("20#0", &mut book));
+    reader.prepare(&mut book);
+    for panel in [None, Some(TEXT), Some(CONTENTS)] {
+        reader.open_panel();
+        if let Some(panel) = panel {
+            reader.press(panel, &mut book);
+        }
+        let mut page = Page::on(wide);
+        reader.draw(&mut page, wide, &mut book);
+        assert_eq!(page.problems(), [""; 0], "{:?}", page.texts);
+    }
+    let mut page = Page::on(wide);
+    reader.draw(&mut page, wide, &mut book);
+    assert!(page.texts.iter().any(|text| text.starts_with("Chapter 20 ")), "{:?}", page.texts);
 }
 
 #[test]

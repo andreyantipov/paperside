@@ -80,6 +80,14 @@ const FORWARD: Input = Input::Turn { forward: true };
 const BACKWARD: Input = Input::Turn { forward: false };
 
 #[test]
+fn a_book_without_a_title_has_the_name_of_its_file() {
+    let title = |path: &str, title: &str| Book::new(path.into(), title.into(), String::new()).title;
+    assert_eq!(title("/Folder/Vol. 1.epub", "Vol. 1.epub"), "Vol. 1");
+    assert_eq!(title("/Folder/Vol. 1.epub", ""), "Vol. 1");
+    assert_eq!(title("/Folder/Vol. 1.epub", "Dracula"), "Dracula");
+}
+
+#[test]
 fn the_library_follows_the_books_that_were_opened_without_repeats() {
     let mut reader = Fake {
         recent: vec![book("a"), book("b")],
