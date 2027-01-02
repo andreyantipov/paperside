@@ -2,7 +2,7 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import { Effect, FileSystem, Schema } from "effect"
-import type { Page } from "playwright-core"
+import type { BrowserContextOptions, Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
 import { GITHUB, registryOf } from "./apps.ts"
 import { browser, buildServer, epub, runPicco, serveSite, syncs } from "./browser.ts"
@@ -382,9 +382,9 @@ export const testGrid = Effect.gen(function* () {
   /** Each problem once, with the phones that have it. */
   const problems = new Map<string, Array<string>>()
   const opened = yield* browser
-  const openPage = (width: number) =>
+  const openPage = (width: number, options: BrowserContextOptions = {}) =>
     Effect.acquireRelease(
-      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 }, hasTouch: true })),
+      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 }, hasTouch: true, ...options })),
       (view) => Effect.promise(() => view.close())
     )
   const onPhone = ({ width, text }: (typeof PHONES)[number], index: number) =>
@@ -393,20 +393,26 @@ export const testGrid = Effect.gen(function* () {
       const own = port + index
       yield* serveSite(own)
       const address = yield* runPicco(card, own)
-      const view = yield* openPage(width)
+      const app = yield* openPage(width)
       const look = yield* openPage(width)
       yield* Effect.tryPromise(async () => {
         // The same on every computer, whatever there is for Picco today.
         const body = registryOf("0.1.0").list
-        await view.route(GITHUB, (route) =>
+        await app.route(GITHUB, (route) =>
           route.request().url().endsWith("/registry.json")
             ? route.fulfill({ body, headers: { "access-control-allow-origin": "*" } })
             : route.abort()
         )
-        await view.goto(address)
-        await syncs(view, "Connected, synced", 30)
+        await app.goto(address)
+        await syncs(app, "Connected, synced", 30)
       })
-      for (const [name, at, button] of screens) {
+      // Only Safari has the page that installs the app.
+      const safari = yield* openPage(width, { userAgent: "iPhone" })
+      yield* Effect.tryPromise(() =>
+        safari.addInitScript(() => void Object.defineProperty(navigator, "standalone", { value: false }))
+      )
+      const all = [["Installation", address, undefined, safari] as const, ...screens.map((one) => [...one] as const)]
+      for (const [name, at, button, view = app] of all) {
         const url = at.startsWith("/") ? `http://localhost:${own}/app${at}` : at
         const found = yield* examine(view, url, button, text)
         const off = text === 17 ? yield* Effect.tryPromise(() => iconsOff(view, look)) : []

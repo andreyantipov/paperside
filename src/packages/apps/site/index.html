@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Who comes from the code on a Picco goes on to the app. What is after "#" says which Picco it is.
+      if (/^#[\w-]{55}$/.test(location.hash)) location.replace(`/app/${location.hash}`)
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Paperside</title>
     <meta
@@ -12,10 +16,7 @@
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Paperside" />
-    <link rel="manifest" href="/app/manifest.webmanifest" />
     <link rel="stylesheet" href="./site.css" />
-    <script type="module" src="./install.ts"></script>
   </head>
   <body>
     <header>
@@ -24,21 +25,7 @@
       <a href="https://github.com/andreyantipov/paperside">GitHub</a>
     </header>
 
-    <main class="install">
-      <section>
-        <h1>Add Paperside to your Home Screen</h1>
-        <ol>
-          <li><b>1</b> Tap ••• next to the address, then Share</li>
-          <li><b>2</b> Choose Add to Home Screen. It may be under View More</li>
-          <li><b>3</b> Tap Add</li>
-          <li><b>4</b> Open Paperside from the Home Screen</li>
-        </ol>
-        <p>Then it also opens without internet, and knows your Picco from the code.</p>
-        <a class="button elsewhere" href="/app/">Open Paperside</a>
-      </section>
-    </main>
-
-    <main class="about">
+    <main>
       <section class="first">
         <div class="words">
           <h1>The same books on Picco and iPhone</h1>

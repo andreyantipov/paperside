@@ -84,56 +84,6 @@ header a {
   font-size: 17px;
 }
 
-/* Whoever comes with the code of a Picco wants the app, and nothing else here. */
-.install,
-[data-installs] .about,
-[data-installs] footer {
-  display: none;
-}
-[data-installs] .install {
-  display: block;
-}
-.install section {
-  display: grid;
-  gap: 28px;
-  justify-items: start;
-  padding-block: 28px 56px;
-}
-.install h1 {
-  max-width: 14ch;
-}
-.install ol {
-  grid-template-columns: 1fr;
-  gap: 0;
-  width: min(100%, 560px);
-  margin: 0;
-  border-top: 2px solid;
-}
-.install li {
-  grid-template-columns: 32px 1fr;
-  gap: 16px;
-  align-items: center;
-  min-height: 64px;
-  padding-block: 12px;
-  border-bottom: 2px solid;
-  font-size: 19px;
-  line-height: 1.3;
-}
-.install b {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 17px;
-}
-[data-installs="here"] .install :is(ol, p),
-[data-installs="iphone"] .elsewhere {
-  display: none;
-}
-
 /* The dots of the icon: paper on the left becomes the glass of the phone on the right. */
 .first {
   position: relative;

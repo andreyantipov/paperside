@@ -4,12 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "check": "tsc --noEmit",
     "dev": "vite"
   },
   "devDependencies": {
     "@fontsource/ubuntu": "5.2.8",
-    "typescript": "7.1.2",
     "vite": "8.4.6"
   }
 }

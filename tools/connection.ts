@@ -47,15 +47,11 @@ export const testConnection = Effect.gen(function* () {
   const safari = yield* iPhone(false)
   yield* Effect.promise(async () => {
     await safari.goto(`${site}${code}`)
-    await shows(safari, "Add Paperside to your Home Screen")
-    assert.ok(!(await textOf(safari)).includes("Get Paperside"), "The page is about something else")
+    await shows(safari, "Tap Add to Home Screen")
     assert.equal(safari.url(), `${app}${code}`)
-    await safari.goto("about:blank")
-    await safari.goto(`${app}${code}`)
-    await until("a page that is opened again still knows the code", async () => safari.url() === `${app}${code}`)
-    await shows(safari, "Add Paperside to your Home Screen")
     // Without a code it is the page of the project.
-    await safari.goto(site)
+    await safari.goto("about:blank")
+    await safari.goto(app)
     await shows(safari, "Get Paperside")
   })
 

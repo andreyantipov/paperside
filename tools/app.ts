@@ -36,8 +36,8 @@ export const testOurs = Effect.gen(function* () {
   yield* run("tsc", ["--noEmit"])
   yield* buildSite
   yield* Effect.all(
-    [ui, pwa, site].map((cwd) => run("pnpm", ["run", "check"], { cwd })),
-    { concurrency: 3 }
+    [ui, pwa].map((cwd) => run("pnpm", ["run", "check"], { cwd })),
+    { concurrency: 2 }
   )
   yield* run("cargo", ["test", "--quiet"])
   yield* testGrid

@@ -1,11 +1,14 @@
 import { render } from "@solidjs/web"
 import { App } from "./App.tsx"
+import { Install } from "./install/Install.tsx"
 import { keepItself } from "./keep.ts"
+import { hasCode } from "./picco/pairing.ts"
 import { isInSafari } from "./safari.ts"
 import "@paperside/ui/ui.css"
 
-// The page of the project shows how it is added, and needs the code of Picco for that.
-if (isInSafari) location.replace(`/${location.hash}`)
+// Without a code somebody only looks around, and the page of the project tells what this is.
+if (isInSafari && !hasCode) location.replace("/")
+else if (isInSafari) render(() => <Install />, document.body)
 else {
   keepItself()
   render(() => <App />, document.body)
