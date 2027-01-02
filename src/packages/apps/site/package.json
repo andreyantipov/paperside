@@ -1,0 +1,13 @@
+{
+  "name": "@paperside/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "devDependencies": {
+    "@fontsource/ubuntu": "5.2.8",
+    "vite": "8.4.6"
+  }
+}

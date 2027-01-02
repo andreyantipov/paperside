@@ -228,6 +228,15 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@26.6.12)
 
+  src/packages/apps/site:
+    devDependencies:
+      '@fontsource/ubuntu':
+        specifier: 5.2.8
+        version: 5.2.8
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@26.6.12)
+
   src/packages/libs/registries: {}
 
   src/packages/libs/tokens: {}
@@ -301,6 +310,9 @@ packages:
 
   '@emnapi/wasi-threads@1.2.3':
     resolution: {integrity: sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==}
+
+  '@fontsource/ubuntu@5.2.8':
+    resolution: {integrity: sha512-esSJCpgigwWOm4Ug9f7AMozUyBq5Iobea5C9QYsl2OlCb62wZABBUbXahHLdFv5Ru4lJCD9tUX6xEAeLwUTNBg==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1336,6 +1348,8 @@ snapshots:
   '@emnapi/wasi-threads@1.2.3':
     dependencies:
       tslib: 2.9.1
+
+  '@fontsource/ubuntu@5.2.8': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
