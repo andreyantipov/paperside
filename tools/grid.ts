@@ -254,8 +254,13 @@ const press = (title: string) =>
   )})`
 
 const settled = `Promise.all(document.getAnimations()
-  .filter((at) => at.effect.getComputedTiming().iterations !== Infinity)
+  // That of a sheet follows the finger, not the clock, and has no end.
+  .filter((at) => at.timeline === document.timeline && at.effect.getComputedTiming().iterations !== Infinity)
   .map((at) => at.finished.catch(() => {})))`
+
+/** Where the sheet, the menu or the alert is that is open. */
+const place = `JSON.stringify([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")]
+  .map((at) => at.getBoundingClientRect()))`
 
 const examine = Effect.fn("examine")(function* (page: Page, url: string, button?: string, text = 17) {
   return yield* Effect.tryPromise(async () => {
@@ -271,11 +276,14 @@ const examine = Effect.fn("examine")(function* (page: Page, url: string, button?
     if (button !== undefined) await wait(`${press(button)} !== undefined`, 30)
     // The app asks the server for what it shows. Some screens say for ever that they wait for it.
     await wait(`!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`, 2)
-    if (button !== undefined) {
-      await page.evaluate(`void ${press(button)}.click()`)
+    if (button !== undefined) await page.evaluate(`void ${press(button)}.click()`)
+    // On a slow computer a sheet begins to move only some time after it was opened.
+    for (let before = "", now = "-"; before !== now;) {
+      before = now
       await page.waitForTimeout(100)
+      await page.evaluate(settled)
+      now = await page.evaluate<string>(place)
     }
-    await page.evaluate(settled)
     return await page.evaluate<Array<string>>(`(${audit})(${text === 17 ? tokens.spacing.xs : 0}, ${FINGER})`)
   })
 })
@@ -411,7 +419,7 @@ export const testGrid = Effect.gen(function* () {
       yield* Effect.tryPromise(() =>
         safari.addInitScript(() => void Object.defineProperty(navigator, "standalone", { value: false }))
       )
-      const all = [["Installation", address, undefined, safari] as const, ...screens.map((one) => [...one] as const)]
+      const all = [["Installation", address, "Install", safari] as const, ...screens.map((one) => [...one] as const)]
       for (const [name, at, button, view = app] of all) {
         const url = at.startsWith("/") ? `http://localhost:${own}/app${at}` : at
         const found = yield* examine(view, url, button, text)
