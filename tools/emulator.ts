@@ -1,21 +1,26 @@
 /**
  * Runs the built firmware in QEMU and shows its screen in the browser.
  *
- * The server in the firmware answers at `api`, so the app works with this Picco as with a real one:
- * the books it lists are on the card. Its server starts by itself.
+ * The app at `/app` works with this Picco as with a real one: the books it lists are on the card.
  */
 import { createServer } from "node:http"
 import { NodeHttpServer } from "@effect/platform-node"
 import { Effect, FileSystem, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { buildSite } from "./app.ts"
+import { serveSite } from "./browser.ts"
 import { card, makeCard } from "./card.ts"
 import { buildFirmware, firmware } from "./firmware.ts"
 import { makeFlash } from "./flash.ts"
-import { cache, read, root } from "./project.ts"
+import { cache, pwa, read, root, run } from "./project.ts"
 
 const out = `${cache}/emulator`
 const port = 8137
-const api = 8138
+/**
+ * The page of the app and the link of Picco have the same one. A second one for the link would not work: QEMU answers
+ * from either of them, and a browser expects the answer where it has asked.
+ */
+const link = 8138
 
 const qemu = (command: string, ...steps: ReadonlyArray<string>) =>
   read("eink-qemu", [command, "--session", out, ...steps])
@@ -46,7 +51,7 @@ const startPicco = Effect.gen(function* () {
     "--input-quiet",
     "0",
     "wait-log:Joined",
-    `hmp:hostfwd_add tcp:127.0.0.1:${api}-:80`
+    `hmp:hostfwd_add udp:127.0.0.1:${link}-:41234`
   ])
 })
 
@@ -65,6 +70,9 @@ const page = Effect.gen(function* () {
     yield* qemu("do", step)
     return HttpServerResponse.empty()
   }
+  // What the code on its screen says. Only a build for a computer writes it down.
+  const code = (yield* files.readFileString(`${out}/log.txt`)).match(/#[\w-]{55}/g)?.at(-1) ?? ""
+  if (pathname === "/app") return HttpServerResponse.redirect(`http://localhost:${link}/app/${code}`)
   if (pathname === "/") return yield* HttpServerResponse.file(`${root}/tools/emulator.html`)
   const frames = (yield* files.readDirectory(`${out}/frames`)).filter((name) => name.endsWith(".png")).toSorted()
   if (pathname === "/latest") return HttpServerResponse.text(frames.at(-1) ?? "")
@@ -74,11 +82,24 @@ const page = Effect.gen(function* () {
     : HttpServerResponse.empty({ status: 404 })
 }).pipe(Effect.orDie)
 
-export const runEmulator = Effect.gen(function* () {
+const showPicco = Effect.gen(function* () {
   yield* picco
-  yield* Effect.log(`Picco: http://localhost:${port}`)
+  yield* Effect.log(`Picco: http://localhost:${port}, and the app with it: http://localhost:${port}/app`)
   yield* HttpRouter.serve(HttpRouter.add("*", "*", page), { disableLogger: true }).pipe(
     Layer.provide(NodeHttpServer.layer(() => createServer(), { port, host: "127.0.0.1" })),
     Layer.launch
   )
 }).pipe(Effect.scoped)
+
+/** With the app as it is at paperside.app. */
+export const runEmulator = Effect.gen(function* () {
+  yield* buildSite
+  yield* serveSite(link)
+  yield* showPicco
+}).pipe(Effect.scoped)
+
+/** With the app from the source, which changes as it is edited. */
+export const runApp = Effect.all([showPicco, run("pnpm", ["run", "dev", "--port", `${link}`], { cwd: pwa })], {
+  concurrency: 2,
+  discard: true
+})

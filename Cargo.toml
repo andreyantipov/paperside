@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "src/cargo/apps/*",
   "src/cargo/launcher",
+  "src/cargo/link",
   "src/cargo/os",
   "src/cargo/runtime",
   "src/cargo/sdk",
@@ -11,14 +12,16 @@ members = [
 ]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 license = "MIT"
 publish = false
 
 [workspace.dependencies]
 books-app = { path = "src/cargo/apps/books" }
+dimpl = { version = "0.10", default-features = false, features = ["rcgen", "rust-crypto"] }
 launcher = { path = "src/cargo/launcher" }
+paperside-link = { path = "src/cargo/link" }
 paperside-runtime = { path = "src/cargo/runtime" }
 paperside-sdk = { path = "src/cargo/sdk" }
 paperside-ui = { path = "src/cargo/ui" }

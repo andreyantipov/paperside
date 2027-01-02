@@ -18,6 +18,13 @@ export const BookIcon = icon(
 )
 export const FileIcon = icon("M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9ZM13 3v6h6")
 export const FolderIcon = icon("M3 8V6.500a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z")
+export const ShareIcon = icon(
+  "M12 15V3.500m-4 4 4-4 4 4M8.500 10.500H7a1.500 1.500 0 0 0-1.500 1.500v7A1.500 1.500 0 0 0 7 20.500h10a1.500 1.500 0 0 0 1.500-1.500v-7a1.500 1.500 0 0 0-1.500-1.500h-1.500"
+)
+/** As Safari shows what goes onto the Home Screen. */
+export const AddIcon = icon(
+  "M7.500 4h9A3.500 3.500 0 0 1 20 7.500v9a3.500 3.500 0 0 1-3.500 3.500h-9A3.500 3.500 0 0 1 4 16.500v-9A3.500 3.500 0 0 1 7.500 4ZM12 8v8M8 12h8"
+)
 export const SaveIcon = icon(
   "M12 3.500V15m-4.500-4.500L12 15l4.500-4.500M5 12.500V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.500"
 )

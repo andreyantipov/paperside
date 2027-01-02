@@ -1,0 +1,246 @@
+/* Black on white, or the other way round at night. Colour comes only from the books. */
+@import "@fontsource/ubuntu/latin-400.css";
+@import "@fontsource/ubuntu/latin-700.css";
+
+/* The sheet that installs the app brings its own styles, which are stronger than those of this page. */
+@layer reset, base, site, tokens, recipes, utilities;
+@layer site {
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#fff, #000);
+    --ink: light-dark(#000, #fff);
+    --quiet: light-dark(#4a4a4a, #b8b8b8);
+    --side: max(24px, env(safe-area-inset-left));
+  }
+  * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  html {
+    height: auto;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    display: block;
+    isolation: isolate;
+    height: auto;
+    margin: 0;
+    user-select: auto;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+      17px/1.5 Ubuntu,
+      system-ui,
+      sans-serif;
+    overflow-x: clip;
+  }
+  img {
+    display: block;
+    height: auto;
+  }
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  a:focus-visible {
+    outline: 3px solid;
+    outline-offset: 3px;
+  }
+  p {
+    margin: 0;
+    color: var(--quiet);
+    text-wrap: pretty;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-weight: 700;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(36px, 5.4vw, 64px);
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: clamp(30px, 4vw, 46px);
+    letter-spacing: -0.015em;
+  }
+  h3 {
+    font-size: 22px;
+  }
+
+  header,
+  main > section {
+    padding-inline: max(var(--side), calc(50vw - 560px));
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: max(16px, env(safe-area-inset-top)) 16px;
+    font-size: 20px;
+  }
+  header img {
+    border-radius: 10px;
+    outline: 1px solid light-dark(transparent, #555);
+  }
+  header a {
+    margin-left: auto;
+    padding-block: 10px;
+    font-size: 17px;
+  }
+
+  /* The dots of the icon: paper on the left becomes the glass of the phone on the right. */
+  .first {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+    align-items: center;
+    min-height: min(760px, calc(100svh - 76px));
+    overflow: clip;
+  }
+  .first::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 47%;
+    background: var(--ink);
+    mask:
+      url("./pictures/dots.svg") calc(100% + 24px) 0 / 1296px 18px repeat-y,
+      linear-gradient(90deg, transparent, #000 24%);
+    mask-composite: intersect;
+  }
+  .words {
+    display: grid;
+    gap: 24px;
+    justify-items: start;
+  }
+  .button {
+    display: block;
+    padding: 16px 28px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .together {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: end;
+    padding-block: 40px;
+  }
+  .picco {
+    width: 100%;
+    border: solid #000;
+    border-width: 14px 12px 26px;
+    border-radius: 22px;
+    outline: 1px solid light-dark(transparent, #555);
+  }
+  .iphone {
+    position: relative;
+    width: 100%;
+    margin: 0 0 -28px -14%;
+    border: 7px solid #000;
+    border-radius: 34px;
+    outline: 3px solid #fff;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: clamp(32px, 8vw, 112px);
+    align-items: center;
+    padding-block: clamp(56px, 9vw, 112px);
+  }
+  .pair > div {
+    display: grid;
+    gap: 20px;
+    max-width: 560px;
+    font-size: 19px;
+  }
+
+  .get {
+    background: #000;
+    color: #fff;
+    padding-block: clamp(56px, 8vw, 96px) max(clamp(56px, 8vw, 96px), env(safe-area-inset-bottom));
+    border-top: 2px solid #fff;
+  }
+  .get p {
+    color: #c4c4c4;
+  }
+  .get a {
+    color: #fff;
+  }
+  ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+  }
+
+  @media (max-width: 800px) {
+    .first {
+      grid-template-columns: 1fr;
+      gap: 0;
+      padding-top: 24px;
+    }
+    .first::after {
+      content: none;
+    }
+    .together::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0 calc(50% - 50vw);
+      background: var(--ink);
+      mask: url("./pictures/dots.svg") calc(100% + 12px) 0 / 864px 12px repeat-y;
+    }
+    .together {
+      position: relative;
+      width: min(100%, 420px);
+      margin: 32px auto 0;
+      padding-block: 36px 52px;
+    }
+    .picco {
+      border-width: 9px 8px 17px;
+      border-radius: 16px;
+    }
+    .iphone {
+      border-width: 5px;
+      border-radius: 26px;
+    }
+    .pair {
+      grid-template-columns: 1fr;
+    }
+    .pair > div {
+      order: -1;
+      font-size: 17px;
+    }
+    .pair .picco {
+      width: min(64vw, 280px);
+      margin-inline: auto;
+    }
+    ol {
+      grid-template-columns: 1fr;
+      gap: 36px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

@@ -2,8 +2,8 @@
 
 namespace paperside {
 
-// HTTPS for WebServer, with certificates that this Picco makes itself. The first connection prepares it.
-// Call this once no connection is left, to have the memory back.
+// DTLS for the link with a phone, with the one certificate of this Picco. The first use makes it ready.
+// Call this once no phone is left, to have the memory back.
 void releaseEncryption();
 
 }  // namespace paperside

@@ -1,19 +1,29 @@
 /** Takes Picco away from the app and brings it back, as it happens to an iPhone that leaves the house. */
 /// <reference lib="dom" />
 import assert from "node:assert/strict"
-import { createServer, request } from "node:http"
-import { gunzipSync, gzipSync } from "node:zlib"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
-import { booksOn, choose, buildServer, epub, press, runServer, shows, syncs, until } from "./browser.ts"
-import { cache } from "./project.ts"
+import {
+  apiOf,
+  booksOn,
+  buildServer,
+  choose,
+  epub,
+  press,
+  runPicco,
+  serveSite,
+  shows,
+  syncs,
+  until
+} from "./browser.ts"
+import { cache, www } from "./project.ts"
 import { testApps } from "./apps.ts"
 import { testConnection } from "./connection.ts"
 import { testSilence } from "./silence.ts"
 import { testUpdate } from "./update.ts"
 
 const port = 8142
-const app = `http://localhost:${port}/#/books`
+const app = `http://localhost:${port}/app/#/books`
 
 const hides = (page: Page, text: string) =>
   until(`the app no longer shows “${text}”`, async () => !(await page.locator("body").innerText()).includes(text))
@@ -37,36 +47,23 @@ const bytesOf = (offset: number) => {
   return new Uint8Array(view.buffer)
 }
 
-/** The same server with another version of the app in its page. */
-const newApp = Effect.acquireRelease(
-  Effect.promise(async () => {
-    const server = createServer((question, answer) => {
-      const { url = "/", method = "GET", headers } = question
-      const isPage = url.split("?")[0] === "/"
-      const ask = request({ host: "127.0.0.1", port: port + 1, path: url, method, headers }, async (reply) => {
-        const { "content-length": _, ...rest } = reply.headers
-        answer.writeHead(reply.statusCode ?? 500, rest)
-        if (!isPage) return reply.pipe(answer)
-        const page = gunzipSync(Buffer.concat(await reply.toArray())).toString()
-        answer.end(gzipSync(page.replace(/app\.js\?v=\w+/, "app.js?v=new")))
-      })
-      // The version of the page itself is another one too.
-      if (isPage) ask.removeHeader("if-none-match")
-      // A page that reloads does not wait for its answers.
-      ask.on("error", () => answer.destroy())
-      question.pipe(ask)
-    })
-    await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
-    return server
-  }),
-  (server) =>
-    Effect.promise(async () => {
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
-    })
-)
+/** The same site with another version of the app, as it is after a release. */
+const newSite = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem
+  const folder = `${cache}/companion/www`
+  yield* files.remove(folder, { recursive: true, force: true })
+  yield* files.makeDirectory(folder, { recursive: true })
+  yield* files.copy(www, folder)
+  const change = (name: string, from: RegExp, to: string) =>
+    files
+      .readFileString(`${folder}/app/${name}`)
+      .pipe(Effect.flatMap((text) => files.writeFileString(`${folder}/app/${name}`, text.replace(from, to))))
+  yield* change("index.html", /<title>.*<\/title>/, "<title>The new one</title>")
+  yield* change("worker.js", /VERSION = ".*"/, 'VERSION = "new"')
+  return folder
+})
 
-const testMeetings = Effect.gen(function* () {
+export const testMeetings = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
   const card = `${cache}/companion/card`
   yield* files.remove(card, { recursive: true, force: true })
@@ -92,8 +89,10 @@ const testMeetings = Effect.gen(function* () {
 
   // Each closes earlier than the test, and also if the test fails.
   const visit = Effect.flatMap(Effect.scope, (scope) => Scope.fork(scope))
+  const online = yield* visit
+  yield* serveSite(port).pipe(Scope.provide(online))
   const near = yield* visit
-  yield* runServer(card, port).pipe(Scope.provide(near))
+  const address = yield* runPicco(card, port).pipe(Scope.provide(near))
   // Only a browser with a folder keeps the files of the app, as the iPhone does.
   const profile = yield* files.makeTempDirectoryScoped()
   const phone = yield* Effect.acquireRelease(
@@ -101,14 +100,8 @@ const testMeetings = Effect.gen(function* () {
     (context) => Effect.promise(() => context.close())
   )
   const page = yield* Effect.promise(() => phone.newPage())
-  // iOS does not open a page from the Home Screen that `fetch` has saved. This browser is not that strict.
-  const wrong: Array<string> = []
-  page.on("request", (asked) => {
-    if (asked.resourceType() === "fetch" && asked.url().endsWith(`:${port}/`)) wrong.push(asked.url())
-  })
-
   const last = yield* Effect.promise(async () => {
-    await page.goto(app)
+    await page.goto(address)
     await shows(page, "Never opened")
     const more = await page.getByLabel("More about Read").elementHandle()
     // Each book comes to the iPhone by itself, and then has nothing left to come from Picco.
@@ -169,8 +162,10 @@ const testMeetings = Effect.gen(function* () {
     return now
   })
 
-  // Picco is gone.
+  // Picco is gone, and so is the internet.
   yield* Scope.close(near, Exit.void)
+  yield* Effect.promise(() => page.evaluate(async () => void (await navigator.serviceWorker.ready)))
+  yield* Scope.close(online, Exit.void)
   yield* Effect.promise(async () => {
     await page.goto("about:blank")
     await page.goto(app)
@@ -200,13 +195,13 @@ const testMeetings = Effect.gen(function* () {
     await until("the sheet closes", async () => (await page.getByRole("dialog").count()) === 0)
 
     // Its settings are here as well, and can be changed.
-    await page.goto(`http://localhost:${port}/#/settings`)
+    await page.goto(`http://localhost:${port}/app/#/settings`)
     await shows(page, "BOOX Picco")
     await press(page, "Display")
     await shows(page, "Night mode")
     await page.getByRole("switch").evaluate((element: HTMLElement) => element.click())
     await syncs(page, "Not connected, changes wait", 30)
-    await page.goto(`http://localhost:${port}/#/settings/wifi`)
+    await page.goto(`http://localhost:${port}/app/#/settings/wifi`)
     await shows(page, "Home")
     await page.goto(app)
   })
@@ -214,12 +209,12 @@ const testMeetings = Effect.gen(function* () {
 
   // It is back, and nobody touches the iPhone.
   const back = yield* visit
-  yield* runServer(card, port).pipe(Scope.provide(back))
+  yield* runPicco(card, port).pipe(Scope.provide(back))
   yield* Effect.promise(async () => {
     await until("the new book is on Picco", () => run(files.exists(`${card}/New.epub`)))
     await until("Picco knows the page that was read without it", async () => (await place()).offset > further)
     await until("Picco has the changed setting", async () => {
-      const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json()
+      const settings = await (await fetch(`${apiOf(port)}/settings`)).json()
       return settings.some((one: { key: string; value: unknown }) => one.key === "nightMode" && one.value === 1)
     })
     await until("Picco has what was done without it", async () => {
@@ -232,14 +227,14 @@ const testMeetings = Effect.gen(function* () {
 
   // The light follows the slider, and what the switch on the side sets is locked.
   yield* Effect.promise(async () => {
-    await page.goto(`http://localhost:${port}/#/settings/reader/Frontlight`)
+    await page.goto(`http://localhost:${port}/app/#/settings/reader/Frontlight`)
     await shows(page, "Set by the side switch")
     assert.ok(await page.getByRole("switch").isDisabled())
     // Not with the mouse, which WebKit loses on a Mac whose screen is off.
     await page.getByRole("slider", { name: "Brightness" }).focus()
     await page.keyboard.press("End")
     await until("Picco has the new brightness", async () => {
-      const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json()
+      const settings = await (await fetch(`${apiOf(port)}/settings`)).json()
       return settings.some((one: { key: string; value: number }) => one.key === "brightness" && one.value === 100)
     })
     await page.goto(app)
@@ -268,26 +263,28 @@ const testMeetings = Effect.gen(function* () {
   }
   yield* Scope.close(back, Exit.void)
 
-  // It has new firmware, and the iPhone takes the new app from it for good.
-  const version = () => page.locator("script[src]").first().getAttribute("src")
+  // The iPhone has the internet again, and there is a newer app. Somebody only opens the one that they have.
+  const isNew = async () => (await page.title()) === "The new one"
   yield* Effect.promise(async () => {
     await page.goto("about:blank")
     await page.goto(app)
     await shows(page, "Read")
-    assert.notEqual(await version(), "/app.js?v=new")
+    assert.ok(!(await isNew()))
   })
-  const updated = yield* visit
-  yield* runServer(card, port + 1).pipe(Scope.provide(updated))
-  yield* newApp.pipe(Scope.provide(updated))
-  yield* Effect.promise(() => until("the app is the new one", async () => (await version()) === "/app.js?v=new"))
-  yield* Scope.close(updated, Exit.void)
+  const again = yield* visit
+  yield* serveSite(port, yield* newSite).pipe(Scope.provide(again))
+  yield* Effect.promise(async () => {
+    await page.goto("about:blank")
+    await page.goto(app)
+    await until("the app is the new one", isNew)
+  })
+  yield* Scope.close(again, Exit.void)
   yield* Effect.promise(async () => {
     await page.goto("about:blank")
     await page.goto(app)
     await shows(page, "Read")
-    assert.equal(await version(), "/app.js?v=new")
+    assert.ok(await isNew(), "It is the old one without the internet")
   })
-  assert.deepEqual(wrong, [], "The app fetches its own page")
   yield* Effect.log("Companion: works without Picco, and catches up with it")
 }).pipe(Effect.scoped)
 

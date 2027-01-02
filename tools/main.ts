@@ -2,9 +2,9 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect } from "effect"
 import { Command, Flag } from "effect/cli"
-import { buildApp, fix, lint, runApp, testOurs } from "./app.ts"
+import { buildSite, fix, lint, testOurs } from "./app.ts"
 import { testCompanion } from "./companion.ts"
-import { runEmulator } from "./emulator.ts"
+import { runApp, runEmulator } from "./emulator.ts"
 import { testGrid } from "./grid.ts"
 import { testOptics } from "./optics.ts"
 import project from "#package" with { type: "json" }
@@ -22,11 +22,12 @@ const test = Command.make(
 Command.make("paperside").pipe(
   Command.withDescription("Build, run and test Paperside. Flashing a real Picco is deliberately not here."),
   Command.withSubcommands([
-    command("app", "Run the iPhone app with an emulated Picco", Effect.all([runEmulator, runApp], { concurrency: 2 })),
+    command("app", "Run the web app with an emulated Picco", runApp),
     command("build", "Build the BOOX Picco firmware", buildFirmware),
+    command("site", "Build paperside.app with the web app", buildSite),
     command("emulator", "Run the built firmware in the emulator", runEmulator),
-    command("companion", "Take Picco away from the app and bring it back", Effect.andThen(buildApp, testCompanion)),
-    command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildApp, testGrid)),
+    command("companion", "Take Picco away from the app and bring it back", Effect.andThen(buildSite, testCompanion)),
+    command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildSite, testGrid)),
     command("optics", "Look at the ink on the screens of Picco", testOptics),
     command("lint", "Find what breaks the rules of the project", lint),
     command("fix", "Format the code and correct what the linter can", fix),

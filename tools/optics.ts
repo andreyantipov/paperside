@@ -39,6 +39,7 @@ const back = "touch:40,72"
 const TOURS: ReadonlyArray<ReadonlyArray<Screen>> = [
   [
     { name: "sync", steps: [], page: 798 },
+    { name: "code of the network", steps: ["touch:240,640"], page: 798 },
     { name: "menu", steps: ["touch:36,24"], hangs: true },
     { name: "settings", steps: ["touch:100,160"], page: 798 },
     { name: "display", steps: ["touch:200,135"], page: 798 },

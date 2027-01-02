@@ -3,7 +3,6 @@ import {
   Detail,
   DisplayIcon,
   Group,
-  LockIcon,
   Page,
   Row,
   RowsIcon,
@@ -25,7 +24,6 @@ import { update } from "@pwa/picco/firmware.ts"
 import { away, near } from "@pwa/picco/presence.ts"
 import type { Setting } from "@pwa/picco/schema.ts"
 import { FromPicco } from "./FromPicco.tsx"
-import { isSetUp } from "./Status.tsx"
 
 const AGAIN = 5000
 
@@ -43,9 +41,7 @@ export function Settings() {
         <Row href="/settings/update" title="Software Update" icon={<Tile color="gray" children={<SyncIcon />} />}>
           <Show when={update()}>{(release) => <Detail text={release().version} />}</Show>
         </Row>
-        <Row href="/settings/status" title="Status" icon={<Tile color="green" children={<LockIcon />} />}>
-          <Detail text={isSetUp() ? "Ready" : "Not Finished"} />
-        </Row>
+        <Row href="/settings/status" title="Sync" icon={<Tile color="green" children={<SyncIcon />} />} />
       </Group>
       <FromPicco>
         <Group>

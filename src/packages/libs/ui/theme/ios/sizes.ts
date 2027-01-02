@@ -29,6 +29,9 @@ export const sizes = {
   sign: { value: "96px" },
   pixel: { value: "8px" },
   pixels: { value: "48px" },
+  /** What the camera sees, in a sheet. */
+  viewfinder: { value: "min(280px, 70vw)" },
+  appIcon: { value: "{sizes.sign}" },
   page: { value: "44rem" },
   bar: { value: "calc(env(safe-area-inset-top) + 52px)" },
   fade: { value: "{spacing.s}" },
@@ -59,6 +62,8 @@ export const radii = {
   ...px(tokens.radii),
   pixel: { value: "2px" },
   cover: { value: "{spacing.xs}" },
+  /** As iOS cuts an icon of this size. */
+  appIcon: { value: "22px" },
   full: { value: "999px" }
 }
 

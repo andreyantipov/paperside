@@ -1,10 +1,8 @@
 /** What the app does by itself whenever Picco is near. */
 import { createEffect, createSignal, onSettled } from "solid-js"
-import { isInSafari } from "@pwa/install/safari.ts"
 import { checkForUpdate, noteVersion } from "@pwa/picco/firmware.ts"
 import { picco, PiccoError, run } from "@pwa/picco/picco.ts"
 import { away, miss } from "@pwa/picco/presence.ts"
-import { renew } from "@pwa/picco/renew.ts"
 import { recall } from "@pwa/recall.ts"
 import { checkForApps } from "@pwa/picco/registry.ts"
 import { apps } from "./apps.ts"
@@ -71,16 +69,10 @@ export const useCompanion = () => {
       void checkForApps().catch(() => {})
       let isThere = false
       try {
-        const status = await run(picco.knock).catch(async (error: unknown) => {
-          // It is there, but speaks as another version of the app does.
-          if (error instanceof PiccoError && error.status !== 0) await renew()
-          throw error
-        })
+        const status = await run(picco.knock)
         isThere = true
         noteVersion(status.version)
         reader.note(status)
-        // A newer app can come the next time as well.
-        await renew().catch(() => {})
         // Notes and a calendar need it.
         if (!had.clock) had.clock = await unlessRefused(() => run(picco.setClock))
         // The books come first: they are what the app is for. Everything else can wait for them.
@@ -100,8 +92,7 @@ export const useCompanion = () => {
         had.places = await exchangePlaces(wasNew)
         // The book that is read on Picco right now.
         if (!wasNew && canRead(status.book)) await exchangePlace(status.book)
-        // Safari only installs the app, which does not get what is stored here.
-        if (!had.files && !isInSafari()) had.files = await unlessRefused(library.bring)
+        if (!had.files) had.files = await unlessRefused(library.bring)
         due = Date.now() + REST
         setDone(true)
         setLast(Date.now())

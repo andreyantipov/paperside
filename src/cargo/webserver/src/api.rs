@@ -1,15 +1,12 @@
 //! What each address does.
 
 use std::io;
-use std::net::Ipv4Addr;
 
 use crate::apps;
-use crate::assets::ASSETS;
 use crate::documents::{self, Document};
-use crate::http::{Chunks, Connection, Request};
+use crate::http::{Connection, Parts, Request};
 use crate::place::{self, Place};
-use crate::profile::profile;
-use crate::{Hold, Host, Session, files, library, path};
+use crate::{Hold, Host, Stream, files, library, path};
 
 const JSON: &str = "application/json";
 const MAX_JSON: u64 = 16 * 1024;
@@ -61,34 +58,16 @@ pub fn start_over(path: &str, host: &mut dyn Host) -> bool {
     held(Some(path), host, write).is_ok()
 }
 
-/// Answers one request, and returns the connection if there can be another.
-pub fn serve(session: Box<dyn Session>, host: &mut dyn Host) -> io::Result<Option<Box<dyn Session>>> {
-    let mut connection = Connection::new(session)?;
+/// Answers one request. An error means that the phone is gone, or that it does not get all of the answer.
+pub fn answer(stream: &mut dyn Stream, host: &mut dyn Host) -> io::Result<()> {
+    let mut connection = Connection::new(stream);
     match connection.read_request(host)? {
-        None => reply_error(&mut connection, BAD, "Bad request", host)?,
-        Some(request) => answer(&request, &mut connection, host)?,
+        None => reply_error(&mut connection, BAD, "Bad request", host),
+        Some(request) => answer_request(&request, &mut connection, host),
     }
-    connection.finish(host)
 }
 
-fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-    if !is_own_name(&request.host) {
-        // An iPhone asks this in every network, and by itself comes back only to those that answer.
-        if request.host == "captive.apple.com" && request.path == "/hotspot-detect.html" {
-            let page = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>";
-            return connection.reply("200 OK", "text/html", page.as_bytes(), host);
-        }
-        return reply_error(connection, "421 Misdirected Request", "Open the address shown on the reader", host);
-    }
-    if request.path.starts_with("/api/") {
-        host.question(connection.peer());
-    }
-    let reads = request.method == "GET";
-    let own = format!("{}://{}", connection.scheme(), request.host);
-    if !reads && request.origin.as_ref().is_some_and(|origin| *origin != own) {
-        return reply_error(connection, FORBIDDEN, "Another site cannot change this reader", host);
-    }
-
+fn answer_request(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
     if let Some(answered) = apps::answer(request, connection, host) {
         return answered;
     }
@@ -101,21 +80,6 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
             None => fail(FAILED, "The card could not be read"),
         },
         ("GET", "/api/part") => return read_part(request, connection, host),
-        ("GET", "/paperside.cer") => match host.certificate() {
-            // With this type Safari offers to install it.
-            Some(certificate) => {
-                return connection.reply("200 OK", "application/x-x509-ca-cert", &certificate, host);
-            }
-            None => fail(MISSING, "This reader has no certificate"),
-        },
-        ("GET", "/paperside.mobileconfig") => match host.certificate() {
-            Some(certificate) => {
-                let network = host.own_network(connection.peer());
-                let profile = profile(&certificate, network.as_ref());
-                return connection.reply("200 OK", "application/x-apple-aspen-config", profile.as_bytes(), host);
-            }
-            None => fail(MISSING, "This reader has no certificate"),
-        },
         ("POST", "/api/place") => change_place(request, connection, host),
         ("PUT", "/api/file") => upload(request, connection, host),
         ("DELETE", "/api/file") => remove(request, host),
@@ -134,19 +98,6 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
                     "POST" | "DELETE" if document != Document::Status => change(document, request, connection, host),
                     _ => fail("405 Method Not Allowed", "Not possible here"),
                 }
-            } else if let Some(asset) = ASSETS.iter().find(|asset| reads && asset.path == address) {
-                let tag = format!("\"{:016x}\"", asset.tag);
-                if request.if_none_match.as_deref() == Some(&tag) {
-                    return connection.head("304 Not Modified", &format!("ETag: {tag}\r\n"), host);
-                }
-                let (kind, length) = (asset.kind, asset.bytes.len());
-                let encoding = if asset.gzip { "Content-Encoding: gzip\r\n" } else { "" };
-                // The iPhone keeps the app and opens it without the reader. The app itself asks for a newer one.
-                let headers = format!(
-                    "Content-Type: {kind}\r\nContent-Length: {length}\r\n{encoding}Cache-Control: max-age=31536000\r\nETag: {tag}\r\n"
-                );
-                connection.head("200 OK", &headers, host)?;
-                return connection.send(asset.bytes, host);
             } else {
                 fail(MISSING, "Not found")
             }
@@ -156,12 +107,6 @@ fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
         Ok(()) => connection.reply("200 OK", JSON, b"{}", host),
         Err((status, message)) => reply_error(connection, status, &message, host),
     }
-}
-
-/// Other names could be a site that points its own address at the reader.
-fn is_own_name(host: &str) -> bool {
-    let name = host.split(':').next().unwrap_or_default();
-    name.parse::<Ipv4Addr>().is_ok() || name.ends_with(".local") || name == "localhost"
 }
 
 fn document(address: &str) -> Option<Document> {
@@ -184,11 +129,7 @@ pub fn reply_error(connection: &mut Connection, status: &str, message: &str, hos
 
 fn read_document(document: Document, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
     let json = match document {
-        Document::Status => {
-            let mut status = documents::read(document, host);
-            status["direct"] = host.own_network(connection.peer()).is_some().into();
-            Ok(status)
-        }
+        Document::Status => Ok(documents::read(document, host)),
         _ => held(None, host, |host| Ok(documents::read(document, host))),
     };
     match json {
@@ -239,7 +180,7 @@ pub fn receive_body(
     host: &mut dyn Host,
 ) -> Result<Vec<u8>, Failure> {
     let length = request.length.unwrap_or(0);
-    if request.chunked || length > most {
+    if length > most {
         return fail(BAD, "Bad request");
     }
     let mut body = vec![0; length as usize];
@@ -322,9 +263,9 @@ fn list(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> 
     if !found {
         return reply_error(connection, MISSING, "This folder is gone", host);
     }
-    let headers = format!("Content-Type: {JSON}\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\n");
+    let headers = format!("Content-Type: {JSON}\r\n");
     connection.head("200 OK", &headers, host)?;
-    let mut reply = Chunks::new();
+    let mut reply = Parts::new();
     reply.write(b"[", connection, host);
     let mut separator = "";
     for entry in entries {
@@ -370,7 +311,7 @@ fn send_file(name: &str, size: u64, connection: &mut Connection, host: &mut dyn 
         }
     }
     let headers = format!(
-        "Content-Type: application/octet-stream\r\nContent-Length: {size}\r\nCache-Control: no-store\r\n\
+        "Content-Type: application/octet-stream\r\nContent-Length: {size}\r\n\
          Content-Disposition: attachment; filename*=UTF-8''{encoded}\r\n"
     );
     connection.head("200 OK", &headers, host)?;
@@ -405,7 +346,7 @@ fn upload(request: &Request, connection: &mut Connection, host: &mut dyn Host) -
 /// A lost connection must never leave half a book, or damage the one it replaces. What has arrived stays, and the
 /// next try goes on from there.
 fn receive_part(request: &Request, connection: &mut Connection, host: &mut dyn Host) -> Result<String, Failure> {
-    let Some(size) = request.length.filter(|_| !request.chunked) else {
+    let Some(size) = request.length else {
         return fail("411 Length Required", "The size of the file is unknown");
     };
     let part = part(request)?;

@@ -1,6 +1,5 @@
 /** Builds the firmware: CrossPoint from the flake, our patches and `src/cargo/os`. */
 import { Effect, FileSystem, Schedule } from "effect"
-import { buildApp } from "./app.ts"
 import { addNotices, revisions } from "./notices.ts"
 import { cache, read, root, run } from "./project.ts"
 import project from "#package" with { type: "json" }
@@ -67,7 +66,6 @@ const installToolchain = Effect.fn("installToolchain")(function* (build: Build) 
 })
 
 const make = Effect.fn("make")(function* (build: Build) {
-  yield* buildApp
   yield* Effect.all([copySource.pipe(Effect.andThen(installToolchain(build))), buildOs], { concurrency: 2 })
   yield* pio("run", "-d", work, "-e", build)
 })

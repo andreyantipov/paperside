@@ -1,6 +1,6 @@
 /** The license file of a release: what the firmware is made of, and under which terms. */
 import { Effect, FileSystem } from "effect"
-import { cache, read, root } from "./project.ts"
+import { read, root } from "./project.ts"
 
 const section = (title: string, body: string) => {
   const line = "=".repeat(72)
@@ -46,7 +46,6 @@ export const addNotices = Effect.fn("addNotices")(function* (path: string) {
   const parts = [
     yield* files.readFileString(path),
     section("Paperside MIT license", yield* files.readFileString(`${root}/LICENSE`)),
-    section("The iPhone app", yield* files.readFileString(`${cache}/site/.vite/license.md`)),
     ...(yield* rustNotices)
   ]
   yield* files.writeFileString(path, parts.join(""))

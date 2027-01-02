@@ -5,7 +5,7 @@ use std::io;
 
 use serde_json::json;
 
-use crate::http::{Chunks, Connection};
+use crate::http::{Connection, Parts};
 use crate::{Entry, Host, place};
 
 const FOLDER: &str = "/.paperside";
@@ -39,9 +39,9 @@ fn read_name(host: &mut dyn Host) -> Option<String> {
 /// One folder is in memory at a time. If one cannot be read, the answer breaks off: half a list would look as if
 /// the other half was deleted.
 pub fn send(card: &str, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-    let headers = "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\n";
+    let headers = "Content-Type: application/json\r\n";
     connection.head("200 OK", headers, host)?;
-    let mut reply = Chunks::new();
+    let mut reply = Parts::new();
     reply.write(format!("{{\"card\":\"{card}\",\"entries\":[").as_bytes(), connection, host);
     let mut separator = "";
     let mut left = vec![String::new()];

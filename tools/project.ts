@@ -5,6 +5,9 @@ import { resolve } from "node:path"
 
 export const root = resolve(import.meta.dirname, "..")
 export const cache = `${root}/.cache`
+export const pwa = `${root}/src/packages/apps/pwa`
+/** What is at https://paperside.app. */
+export const www = `${cache}/www`
 
 export class CommandFailed extends Schema.TaggedError<CommandFailed>()("CommandFailed", {
   command: Schema.String,

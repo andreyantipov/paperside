@@ -1,14 +1,11 @@
 /** Opens every screen of the iPhone app in a browser and finds what is wrong with its grid. */
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-import { createServer } from "node:http"
-import { NodeHttpServer } from "@effect/platform-node"
-import { Effect, FileSystem, Layer, Schema } from "effect"
-import { HttpRouter, HttpStaticServer } from "effect/http"
-import type { Page } from "playwright-core"
+import { Effect, FileSystem, Schema } from "effect"
+import type { BrowserContextOptions, Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
 import { GITHUB, registryOf } from "./apps.ts"
-import { browser, buildServer, epub, runServer } from "./browser.ts"
+import { browser, buildServer, epub, runPicco, serveSite, syncs } from "./browser.ts"
 import { iconsOff } from "./ink.ts"
 import { cache, root, run } from "./project.ts"
 
@@ -257,8 +254,13 @@ const press = (title: string) =>
   )})`
 
 const settled = `Promise.all(document.getAnimations()
-  .filter((at) => at.effect.getComputedTiming().iterations !== Infinity)
+  // That of a sheet follows the finger, not the clock, and has no end.
+  .filter((at) => at.timeline === document.timeline && at.effect.getComputedTiming().iterations !== Infinity)
   .map((at) => at.finished.catch(() => {})))`
+
+/** Where the sheet, the menu or the alert is that is open. */
+const place = `JSON.stringify([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")]
+  .map((at) => at.getBoundingClientRect()))`
 
 const examine = Effect.fn("examine")(function* (page: Page, url: string, button?: string, text = 17) {
   return yield* Effect.tryPromise(async () => {
@@ -274,11 +276,14 @@ const examine = Effect.fn("examine")(function* (page: Page, url: string, button?
     if (button !== undefined) await wait(`${press(button)} !== undefined`, 30)
     // The app asks the server for what it shows. Some screens say for ever that they wait for it.
     await wait(`!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`, 2)
-    if (button !== undefined) {
-      await page.evaluate(`void ${press(button)}.click()`)
+    if (button !== undefined) await page.evaluate(`void ${press(button)}.click()`)
+    // On a slow computer a sheet begins to move only some time after it was opened.
+    for (let before = "", now = "-"; before !== now;) {
+      before = now
       await page.waitForTimeout(100)
+      await page.evaluate(settled)
+      now = await page.evaluate<string>(place)
     }
-    await page.evaluate(settled)
     return await page.evaluate<Array<string>>(`(${audit})(${text === 17 ? tokens.spacing.xs : 0}, ${FINGER})`)
   })
 })
@@ -330,7 +335,8 @@ const makeCard = Effect.gen(function* () {
   return { card, long }
 })
 
-const port = 8140
+/** The first of four. */
+const port = 8170
 
 export const testGrid = Effect.gen(function* () {
   const { card, long } = yield* makeCard
@@ -344,76 +350,78 @@ export const testGrid = Effect.gen(function* () {
     ],
     { concurrency: 2 }
   )
-  yield* runServer(card, port)
-  const galleryPort = port + 1
-  yield* HttpRouter.serve(HttpStaticServer.layer({ root: gallery }), {
-    disableLogger: true,
-    disableListenLog: true
-  }).pipe(
-    Layer.provide(NodeHttpServer.layer(() => createServer(), { port: galleryPort, host: "127.0.0.1" })),
-    Layer.build
-  )
-  const app = `http://localhost:${port}`
+  const galleryPort = port - 1
+  yield* serveSite(galleryPort, gallery)
 
   const page = `http://localhost:${galleryPort}/index.html`
-  const screens: ReadonlyArray<readonly [name: string, url: string, button?: string]> = [
+  const screens: ReadonlyArray<readonly [name: string, at: string, button?: string]> = [
     ["Components", page],
     ["Menu", page, "View Options"],
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
     ["Prompt", page, "Prompt"],
     ["Alert", page, "Alert"],
-    ["Installation", `${app}/#/install`],
-    ["Trust in the certificate", `${app}/#/install/trust`],
-    ["Books", `${app}/#/books`],
-    ["View of the books", `${app}/#/books`, "View Options"],
-    ["Collections", `${app}/#/collections`],
-    ["New collection", `${app}/#/collections`, "New Collection"],
-    ["Collection", `${app}/#/collections/Fiction/${encodeURIComponent(long)}`],
-    ["Empty collection", `${app}/#/collections/Empty`],
-    ["Book", `${app}/#/books/Fiction/Read.epub?read`],
-    ["Contents of a book", `${app}/#/books/Fiction/Read.epub?read`, "Contents"],
-    ["Broken book", `${app}/#/books/Fiction/Dune.epub?read`],
-    ["Settings", `${app}/#/settings`],
-    ["Status", `${app}/#/settings/status`],
-    ["Software Update", `${app}/#/settings/update`],
-    ["Wi-Fi", `${app}/#/settings/wifi`],
-    ["Apps", `${app}/#/apps`],
-    ["Menu of the apps", `${app}/#/apps`, "More"],
-    ["Registries", `${app}/#/apps/registries`],
-    ["New registry", `${app}/#/apps/registries`, "Add Registry"],
-    ["App Books", `${app}/#/apps/books`],
-    ["Book Catalogs", `${app}/#/apps/books/catalogs`],
-    ["Reader settings", `${app}/#/apps/books/Reader`],
-    ["App with texts", `${app}/#/apps/notes`],
-    ["Text", `${app}/#/apps/notes/long.txt`],
-    ["Missing app", `${app}/#/apps/gone`],
-    ["Display settings", `${app}/#/settings/reader/Display`],
-    ["Frontlight", `${app}/#/settings/reader/Frontlight`]
+    ["Books", "/#/books"],
+    ["View of the books", "/#/books", "View Options"],
+    ["Collections", "/#/collections"],
+    ["New collection", "/#/collections", "New Collection"],
+    ["Collection", `/#/collections/Fiction/${encodeURIComponent(long)}`],
+    ["Empty collection", "/#/collections/Empty"],
+    ["Book", "/#/books/Fiction/Read.epub?read"],
+    ["Contents of a book", "/#/books/Fiction/Read.epub?read", "Contents"],
+    ["Broken book", "/#/books/Fiction/Dune.epub?read"],
+    ["Settings", "/#/settings"],
+    ["Status", "/#/settings/status"],
+    ["Software Update", "/#/settings/update"],
+    ["Wi-Fi", "/#/settings/wifi"],
+    ["Apps", "/#/apps"],
+    ["Menu of the apps", "/#/apps", "More"],
+    ["Registries", "/#/apps/registries"],
+    ["New registry", "/#/apps/registries", "Add Registry"],
+    ["App Books", "/#/apps/books"],
+    ["Book Catalogs", "/#/apps/books/catalogs"],
+    ["Reader settings", "/#/apps/books/Reader"],
+    ["App with texts", "/#/apps/notes"],
+    ["Text", "/#/apps/notes/long.txt"],
+    ["Missing app", "/#/apps/gone"],
+    ["Display settings", "/#/settings/reader/Display"],
+    ["Frontlight", "/#/settings/reader/Frontlight"]
   ]
   /** Each problem once, with the phones that have it. */
   const problems = new Map<string, Array<string>>()
   const opened = yield* browser
-  const openPage = (width: number) =>
+  const openPage = (width: number, options: BrowserContextOptions = {}) =>
     Effect.acquireRelease(
-      Effect.tryPromise(async () => {
-        const view = await opened.newPage({ viewport: { width, height: 874 }, hasTouch: true })
+      Effect.tryPromise(() => opened.newPage({ viewport: { width, height: 874 }, hasTouch: true, ...options })),
+      (view) => Effect.promise(() => view.close())
+    )
+  const onPhone = ({ width, text }: (typeof PHONES)[number], index: number) =>
+    Effect.gen(function* () {
+      // Each has a Picco of its own.
+      const own = port + index
+      yield* serveSite(own)
+      const address = yield* runPicco(card, own)
+      const app = yield* openPage(width)
+      const look = yield* openPage(width)
+      yield* Effect.tryPromise(async () => {
         // The same on every computer, whatever there is for Picco today.
         const body = registryOf("0.1.0").list
-        await view.route(GITHUB, (route) =>
+        await app.route(GITHUB, (route) =>
           route.request().url().endsWith("/registry.json")
             ? route.fulfill({ body, headers: { "access-control-allow-origin": "*" } })
             : route.abort()
         )
-        return view
-      }),
-      (view) => Effect.promise(() => view.close())
-    )
-  const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
-    Effect.gen(function* () {
-      const view = yield* openPage(width)
-      const look = yield* openPage(width)
-      for (const [name, url, button] of screens) {
+        await app.goto(address)
+        await syncs(app, "Connected, synced", 30)
+      })
+      // Only Safari has the page that installs the app.
+      const safari = yield* openPage(width, { userAgent: "iPhone" })
+      yield* Effect.tryPromise(() =>
+        safari.addInitScript(() => void Object.defineProperty(navigator, "standalone", { value: false }))
+      )
+      const all = [["Installation", address, "Install", safari] as const, ...screens.map((one) => [...one] as const)]
+      for (const [name, at, button, view = app] of all) {
+        const url = at.startsWith("/") ? `http://localhost:${own}/app${at}` : at
         const found = yield* examine(view, url, button, text)
         const off = text === 17 ? yield* Effect.tryPromise(() => iconsOff(view, look)) : []
         for (const problem of [...found, ...off]) {

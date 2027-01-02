@@ -1,4 +1,5 @@
-import { Show } from "solid-js"
+import type { JSX } from "@solidjs/web"
+import { Show, type ParentComponent } from "solid-js"
 import { Button, type ButtonProps } from "@ui/actions/Button/Button.tsx"
 import { buttonStyle } from "@ui/actions/Button/Button.style.ts"
 import { CloseIcon } from "@ui/layout/Icon/Icon.tsx"
@@ -14,16 +15,18 @@ const close = buttonStyle({ kind: "round" })
 
 type Action = { readonly title: string } & Pick<ButtonProps, "disabled" | "onPress">
 
-/** A sheet about one thing that goes on: a sign that moves, what it is, and what to do. */
-export const PromptSheet = (props: {
+/** A sheet about one thing: a sign that moves while it goes on, what it is, and what to do. */
+export const PromptSheet: ParentComponent<{
   controller: SheetController
-  state: PixelSignProps["state"]
+  state?: PixelSignProps["state"]
+  /** Takes the place of the sign. */
+  picture?: JSX.Element | undefined
   title: string
-  text: string
-  action: Action
+  text?: string
+  action?: Action | undefined
   /** Another way, for who cannot take the first one. */
   other?: Action | undefined
-}) => (
+}> = (props) => (
   <Primitive.Root controller={props.controller}>
     <Primitive.Backdrop class={sheet.backdrop} />
     <Primitive.Content<undefined> class={sheet.content} initialFocus="content">
@@ -36,22 +39,34 @@ export const PromptSheet = (props: {
             </Primitive.Close>
           </div>
           <div class={styles.body} aria-live="polite">
-            <PixelSign state={props.state} />
+            <Show when={props.picture} fallback={<PixelSign state={props.state ?? "working"} />}>
+              {/* Read once: each time makes another one. */}
+              {(picture) => picture()}
+            </Show>
             <Primitive.Title class={styles.title}>{props.title}</Primitive.Title>
-            <p class={styles.text}>{props.text}</p>
-          </div>
-          <div class={styles.actions}>
-            <Button kind="prominent" disabled={props.action.disabled ?? false} onPress={() => props.action.onPress?.()}>
-              {props.action.title}
-            </Button>
-            <Show when={props.other}>
-              {(other) => (
-                <Button kind="plain" onPress={() => other().onPress?.()}>
-                  {other().title}
-                </Button>
-              )}
+            <Show when={props.text}>
+              <p class={styles.text}>{props.text}</p>
             </Show>
           </div>
+          {props.children}
+          <Show when={props.action ?? props.other}>
+            <div class={styles.actions}>
+              <Show when={props.action}>
+                {(action) => (
+                  <Button kind="prominent" disabled={action().disabled ?? false} onPress={() => action().onPress?.()}>
+                    {action().title}
+                  </Button>
+                )}
+              </Show>
+              <Show when={props.other}>
+                {(other) => (
+                  <Button kind="plain" onPress={() => other().onPress?.()}>
+                    {other().title}
+                  </Button>
+                )}
+              </Show>
+            </div>
+          </Show>
         </>
       )}
     </Primitive.Content>

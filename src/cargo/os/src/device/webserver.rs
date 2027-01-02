@@ -1,14 +1,10 @@
 use std::ffi::c_void;
-use std::net::{Ipv4Addr, TcpStream};
 use std::slice;
 
 use paperside_runtime::manifest::Manifest;
-use paperside_webserver::{
-    APPS, Catalog, Entry, Hold, Host, Installed, Network, NewValue, OwnNetwork, Server, Session, Setting, Value,
-};
+use paperside_webserver::{APPS, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Setting, Value};
 
-use super::encryption::Encrypted;
-use super::{Out, Text, apps, clock, collect, string, text, words};
+use super::{Out, Text, apps, clock, string, text, words};
 
 type Each =
     extern "C" fn(context: *mut c_void, name: *const u8, length: usize, size: u64, folder: bool, hidden: bool) -> bool;
@@ -45,16 +41,11 @@ struct RawCatalog {
 
 unsafe extern "C" {
     fn ps_tick() -> bool;
-    fn ps_question(address: u32);
     fn ps_hold(path: *const u8, length: usize) -> u8;
     fn ps_release();
-    fn ps_secure_address(out: Out, context: *mut c_void) -> bool;
-    fn ps_certificate(out: Out, context: *mut c_void) -> bool;
-    fn ps_is_in_own_network(address: u32) -> bool;
     fn ps_version(out: Out, context: *mut c_void);
     fn ps_battery() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
-    fn ps_network_password(out: Out, context: *mut c_void);
     fn ps_receiving(comes: bool);
     fn ps_install(path: *const u8, length: usize, out: Out, context: *mut c_void) -> bool;
     fn ps_apps_changed();
@@ -150,9 +141,6 @@ impl Host for Device {
     fn tick(&mut self) -> bool {
         unsafe { ps_tick() }
     }
-    fn question(&mut self, from: Ipv4Addr) {
-        unsafe { ps_question(u32::from_le_bytes(from.octets())) }
-    }
     fn hold(&mut self, path: Option<&str>) -> Hold {
         let path = path.unwrap_or_default();
         match unsafe { ps_hold(path.as_ptr(), path.len()) } {
@@ -163,23 +151,6 @@ impl Host for Device {
     }
     fn release(&mut self) {
         unsafe { ps_release() }
-    }
-    fn secure_address(&mut self) -> Option<String> {
-        let (known, address) = text(|out, context| unsafe { ps_secure_address(out, context) });
-        known.then_some(address)
-    }
-    fn certificate(&mut self) -> Option<Vec<u8>> {
-        let (made, certificate) = collect(|out, context| unsafe { ps_certificate(out, context) });
-        made.then_some(certificate)
-    }
-    fn own_network(&mut self, phone: Ipv4Addr) -> Option<OwnNetwork> {
-        if !unsafe { ps_is_in_own_network(u32::from_le_bytes(phone.octets())) } {
-            return None;
-        }
-        Some(OwnNetwork { name: words(ps_network), password: words(ps_network_password) })
-    }
-    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
-        Encrypted::open(stream).map(|session| Box::new(session) as Box<dyn Session>)
     }
     fn version(&mut self) -> String {
         words(ps_version)
@@ -302,29 +273,4 @@ impl Host for Device {
     fn close(&mut self) -> bool {
         unsafe { ps_close() }
     }
-}
-
-/// Starts the server on the ports of HTTP and HTTPS. Null if one is not free.
-#[unsafe(no_mangle)]
-pub extern "C" fn ps_server_start() -> *mut Server {
-    let start = || {
-        let mut server = Server::bind("0.0.0.0:80")?;
-        server.bind_secure("0.0.0.0:443")?;
-        std::io::Result::Ok(server)
-    };
-    start().map_or(std::ptr::null_mut(), |server| Box::into_raw(Box::new(server)))
-}
-
-/// # Safety
-/// `server` comes from [`ps_server_start`] and is not stopped yet.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_server_poll(server: *mut Server) -> bool {
-    unsafe { &mut *server }.poll(&mut Device)
-}
-
-/// # Safety
-/// As for [`ps_server_poll`]. The server must not be used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_server_stop(server: *mut Server) {
-    drop(unsafe { Box::from_raw(server) });
 }

@@ -64,13 +64,11 @@ const show = ({ picture, ...cover }: KeptCover) => {
   return shown
 }
 
-let recalled: Promise<void> | undefined
-/** Has the covers ready before the books are shown. */
-export const recallCovers = () =>
-  (recalled ??= iphone
-    .covers()
-    .then((covers) => covers.forEach(show))
-    .catch(() => {}))
+/** Those of an earlier day. They are here for books as well that only Picco has. */
+const recalled = iphone
+  .covers()
+  .then((covers) => covers.forEach(show))
+  .catch(() => {})
 
 const learn = async (path: string, source: Reader<unknown>) => {
   const cover = await describe(path, source)
@@ -101,6 +99,7 @@ const damaged = new Set<string>()
 /** Asks a book that is not here for the few parts that tell of it. Tells whether it has said something new. */
 export const describeFrom = async (path: string, size: number, read: Read) => {
   const name = `${path}/${size}`
+  await recalled
   if (damaged.has(name) || known.get(path)?.size === size) return false
   try {
     await learn(path, new Far(size, read))
@@ -113,14 +112,13 @@ export const describeFrom = async (path: string, size: number, read: Read) => {
 }
 
 /** One book after another: each is unpacked in memory. */
-let queue: Promise<unknown> = Promise.resolve()
+let queue: Promise<unknown> = recalled
 export const coverOf = (path: string, size: number, kept: boolean) => {
-  const cover = known.get(path)
-  if (cover?.size === size) return cover
-  if (!kept) return undefined
-  const found = queue
-    .then(() => (known.get(path)?.size === size ? known.get(path) : find(path, size)))
-    .catch(() => undefined)
+  const ofThisSize = () => (known.get(path)?.size === size ? known.get(path) : undefined)
+  const cover = ofThisSize()
+  if (cover) return cover
+  if (!kept) return recalled.then(ofThisSize)
+  const found = queue.then(() => ofThisSize() ?? find(path, size)).catch(() => undefined)
   queue = found
   return found
 }

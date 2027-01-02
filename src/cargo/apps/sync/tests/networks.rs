@@ -136,11 +136,22 @@ fn the_codes_lead_to_a_network_that_is_there() {
 }
 
 #[test]
-fn picco_does_not_look_around_while_it_shows_the_codes() {
+fn who_reads_the_codes_finds_picco_at_home_and_in_its_own_network() {
     let mut world = World::new(at_home());
     world.moment.inviting = true;
+    world.wait(20);
+    assert_eq!(world.air.joined.as_deref(), Some(HOME));
+    assert!(world.air.own);
+
+    // Away from home it looks around once, and then it stays where the codes lead.
+    let mut world = World::new(Air { known: 1, ..Air::default() });
+    world.moment.inviting = true;
+    world.wait(20);
+    assert!(world.air.own);
+    let looked = world.air.looking;
+    world.air.around.push(HOME);
     world.wait(600);
-    assert_eq!((world.air.looking, world.air.own), (None, true));
+    assert_eq!((world.air.looking, world.air.own), (looked, true));
     world.moment.inviting = false;
     world.wait(20);
     assert_eq!(world.air.joined.as_deref(), Some(HOME));

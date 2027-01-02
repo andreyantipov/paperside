@@ -14,7 +14,7 @@ export function Update() {
       await checkForUpdate(true)
       setChecked(update() ? "" : "Picco has the newest version.")
     } catch {
-      setChecked("The iPhone needs the internet to look for updates.")
+      setChecked("The phone needs the internet to look for updates.")
     }
   }
   return (
@@ -23,7 +23,7 @@ export function Update() {
         <Row title="On Picco">
           <Detail text={installed() ?? "Not Known Yet"} />
         </Row>
-        <Row title="On This iPhone" note="The app comes with the system of Picco.">
+        <Row title="On This Phone" note="The app updates itself.">
           <Detail text={APP_VERSION} />
         </Row>
         <Show when={!update()}>

@@ -54,7 +54,8 @@ test("a file with a component is named as one", () => {
 })
 
 test("code is where it is built: crates in src/cargo, apps and libraries in src/packages", () => {
-  const known = /^src\/(cargo\/(launcher|os|runtime|sdk|ui|webserver|apps\/[a-z-]+)|packages\/(apps|libs)\/[a-z-]+)\//
+  const known =
+    /^src\/(cargo\/(launcher|link|os|runtime|sdk|ui|webserver|apps\/[a-z-]+)|packages\/(apps|libs)\/[a-z-]+)\//
   assert.deepEqual(
     under("src").filter((file) => !known.test(file)),
     []
@@ -67,6 +68,7 @@ const LAYERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   sdk: ["paperside-ui"],
   launcher: ["paperside-ui"],
   runtime: ["paperside-sdk", "paperside-ui"],
+  link: [],
   webserver: []
 }
 

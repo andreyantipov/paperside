@@ -1,16 +1,12 @@
 //! A reader made of a folder on this computer, for the tests and for `pnpm run grid`.
 
-pub mod encryption;
+pub mod socket;
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 
-use encryption::Encryption;
-use paperside_webserver::{
-    APPS, BookFiles, Catalog, Entry, Hold, Host, Installed, Network, NewValue, OwnNetwork, Session, Setting, Value,
-};
+use paperside_webserver::{APPS, BookFiles, Catalog, Entry, Hold, Host, Installed, Network, NewValue, Setting, Value};
 
 pub struct Folder {
     root: PathBuf,
@@ -18,11 +14,7 @@ pub struct Folder {
     /// The book that is open, and what stands in the way of a change.
     pub open: String,
     pub busy: bool,
-    pub questions: u32,
     held: bool,
-    pub secure_address: Option<String>,
-    encryption: Encryption,
-    pub own_network: Option<OwnNetwork>,
     pub settings: Vec<Setting>,
     pub networks: Vec<Network>,
     pub catalogs: Vec<Catalog>,
@@ -49,11 +41,7 @@ impl Folder {
             file: None,
             open: String::new(),
             busy: false,
-            questions: 0,
             held: false,
-            secure_address: None,
-            encryption: Encryption::new(),
-            own_network: None,
             settings: vec![
                 setting("nightMode", "Night mode", "Display", Value::Toggle(0)),
                 setting("fontSize", "Font size", "Reader", Value::Choice { value: 1, options: sizes }),
@@ -96,10 +84,6 @@ impl Host for Folder {
     fn tick(&mut self) -> bool {
         true
     }
-    fn question(&mut self, from: Ipv4Addr) {
-        assert!(from.is_loopback());
-        self.questions += 1;
-    }
     fn hold(&mut self, path: Option<&str>) -> Hold {
         assert!(!self.held, "the reader is held twice");
         self.held = !self.busy;
@@ -112,18 +96,6 @@ impl Host for Folder {
     fn release(&mut self) {
         assert!(self.held, "nothing is held");
         self.held = false;
-    }
-    fn secure_address(&mut self) -> Option<String> {
-        self.secure_address.clone()
-    }
-    fn certificate(&mut self) -> Option<Vec<u8>> {
-        Some(self.encryption.certificate.clone())
-    }
-    fn own_network(&mut self, _: Ipv4Addr) -> Option<OwnNetwork> {
-        self.own_network.clone()
-    }
-    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>> {
-        self.encryption.open(stream)
     }
     fn version(&mut self) -> String {
         // An update in the tests is this byte and its version.

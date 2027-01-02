@@ -1,4 +1,4 @@
-//! Real requests over real sockets.
+//! Real requests, over sockets in place of the channel that a phone has.
 
 mod support;
 
@@ -6,18 +6,17 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use std::{env, fs, process};
 
-use paperside_webserver::{OwnNetwork, Server, Value};
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use support::{Folder, encryption};
+use paperside_webserver::{Value, answer};
+use support::Folder;
+use support::socket::Listener;
 
 struct Reader {
     port: u16,
-    secure_port: u16,
     root: PathBuf,
     host: Arc<Mutex<Folder>>,
     running: Arc<AtomicBool>,
@@ -32,24 +31,21 @@ impl Reader {
         fs::create_dir_all(&root).unwrap();
         let host = Arc::new(Mutex::new(Folder::new(root.clone())));
         let running = Arc::new(AtomicBool::new(true));
-        let (tell, ports) = mpsc::channel();
+        let listener = Listener::bind("127.0.0.1:0").unwrap();
+        let port = listener.port();
         let thread = thread::spawn({
             let (host, running) = (host.clone(), running.clone());
             move || {
-                // Its connections stay in the thread that made them.
-                let mut server = Server::bind("127.0.0.1:0").unwrap();
-                server.bind_secure("127.0.0.1:0").unwrap();
-                tell.send((server.port().unwrap(), server.secure_port().unwrap())).unwrap();
                 while running.load(Ordering::Relaxed) {
-                    if !server.poll(&mut *host.lock().unwrap()) {
-                        thread::sleep(Duration::from_millis(1));
+                    match listener.accept() {
+                        // A phone that is gone ends only its own question.
+                        Some(mut socket) => drop(answer(&mut socket, &mut *host.lock().unwrap())),
+                        None => thread::sleep(Duration::from_millis(1)),
                     }
                 }
             }
         });
-        let (port, secure_port) = ports.recv().unwrap();
-        host.lock().unwrap().secure_address = Some(format!("https://localhost:{secure_port}"));
-        Self { port, secure_port, root, host, running, thread: Some(thread) }
+        Self { port, root, host, running, thread: Some(thread) }
     }
 
     fn connect(&self) -> TcpStream {
@@ -68,24 +64,6 @@ impl Reader {
         (reply.split(' ').nth(1).unwrap().parse().unwrap(), reply)
     }
 
-    /// As a phone that trusts what `/paperside.cer` gives it.
-    fn secure(&self) -> StreamOwned<ClientConnection, TcpStream> {
-        let mut stream = self.connect();
-        stream.write_all(b"GET /paperside.cer HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
-        let mut reply = Vec::new();
-        stream.read_to_end(&mut reply).unwrap();
-        let body = reply.windows(4).position(|part| part == b"\r\n\r\n").unwrap() + 4;
-        let mut trusted = RootCertStore::empty();
-        trusted.add(reply[body..].to_vec().into()).unwrap();
-        let config = ClientConfig::builder_with_provider(encryption::provider());
-        let config = config.with_safe_default_protocol_versions().unwrap();
-        let config = config.with_root_certificates(trusted).with_no_client_auth();
-        let client = ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap()).unwrap();
-        let socket = TcpStream::connect(("127.0.0.1", self.secure_port)).unwrap();
-        socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        StreamOwned::new(client, socket)
-    }
-
     /// How many files and folders are left on the card, besides what the reader keeps for itself.
     fn shown(&self) -> usize {
         let hidden = |name: &str| name.starts_with('.');
@@ -96,7 +74,7 @@ impl Reader {
     }
 
     fn ask(&self, method: &str, target: &str, body: &[u8]) -> (u16, String) {
-        let head = format!("{method} {target} HTTP/1.1\r\nHost: 192.168.4.1\r\nContent-Length: {}\r\n\r\n", body.len());
+        let head = format!("{method} {target} HTTP/1.1\r\nContent-Length: {}\r\n\r\n", body.len());
         self.raw(&[head.as_bytes(), body].concat())
     }
 }
@@ -107,23 +85,6 @@ impl Drop for Reader {
         let _ = self.thread.take().unwrap().join();
         let _ = fs::remove_dir_all(&self.root);
     }
-}
-
-#[test]
-fn serves_the_app_for_the_iphone_to_keep() {
-    let reader = Reader::start();
-    for path in ["/", "/app.css", "/app.js", "/manifest.webmanifest", "/icon.png"] {
-        assert_eq!(reader.ask("GET", path, b"").0, 200, "{path}");
-    }
-    let (_, reply) = reader.ask("GET", "/", b"");
-    let tag = reply.split("ETag: ").nth(1).unwrap().split("\r\n").next().unwrap();
-    let again = format!("GET / HTTP/1.1\r\nHost: crosspoint.local\r\nIf-None-Match: {tag}\r\n\r\n");
-    assert_eq!(reader.raw(again.as_bytes()).0, 304);
-    assert_eq!(reader.ask("GET", "/nothing", b"").0, 404);
-    // The page names its parts with a version, so that a new one is never mixed with an old one.
-    let (status, reply) = reader.ask("GET", "/app.js?v=1", b"");
-    assert_eq!(status, 200);
-    assert!(reply.contains("Cache-Control: max-age=31536000\r\n"), "{}", &reply[..300]);
 }
 
 #[test]
@@ -193,11 +154,7 @@ fn keeps_a_book_from_upload_to_deletion() {
     assert!(list.contains(r#"[{"name":"Été.epub","size":100000,"folder":false}]"#), "{list}");
 
     let mut stream = reader.connect();
-    stream
-        .write_all(
-            b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nHost: a.local\r\nConnection: close\r\n\r\n",
-        )
-        .unwrap();
+    stream.write_all(b"GET /api/file?path=/Books/%C3%89t%C3%A9.epub HTTP/1.1\r\nConnection: close\r\n\r\n").unwrap();
     let mut reply = Vec::new();
     stream.read_to_end(&mut reply).unwrap();
     assert!(reply.ends_with(&book));
@@ -390,41 +347,6 @@ fn guards_system_files_and_odd_paths() {
 }
 
 #[test]
-fn ignores_other_sites() {
-    let reader = Reader::start();
-    let night_mode = || reader.host.lock().unwrap().settings[0].value.clone();
-    let from = |host: &str, origin: &str| {
-        let body = r#"{"nightMode":1}"#;
-        let length = body.len();
-        let request = format!(
-            "POST /api/settings HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Length: {length}\r\n\r\n{body}"
-        );
-        reader.raw(request.as_bytes()).0
-    };
-    assert_eq!(from("192.168.4.1", "http://evil.example"), 403);
-    assert_eq!(from("evil.example", "http://evil.example"), 421);
-    assert_eq!(night_mode(), Value::Toggle(0));
-    assert_eq!(from("192.168.4.1", "http://192.168.4.1"), 200);
-    assert_eq!(night_mode(), Value::Toggle(1));
-}
-
-#[test]
-fn an_iphone_may_stay_in_the_network_of_picco() {
-    let reader = Reader::start();
-    let check = |path: &str| {
-        reader.raw(format!("GET {path} HTTP/1.1\r\nHost: captive.apple.com\r\nConnection: close\r\n\r\n").as_bytes())
-    };
-    let (status, reply) = check("/hotspot-detect.html");
-    assert_eq!(status, 200);
-    assert!(reply.contains("<TITLE>Success</TITLE>"));
-    assert_eq!(check("/").0, 421);
-    // The iPhone asks this by itself. Only the app shows that somebody is there.
-    assert_eq!(reader.host.lock().unwrap().questions, 0);
-    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
-    assert_eq!(reader.host.lock().unwrap().questions, 1);
-}
-
-#[test]
 fn nothing_happens_to_an_open_book_except_to_its_place() {
     let reader = Reader::start();
     fs::create_dir_all(reader.root.join("Books")).unwrap();
@@ -456,7 +378,7 @@ fn a_book_comes_in_pieces() {
     fs::write(reader.root.join("a.epub"), &book).unwrap();
     let piece = |query: &str| {
         let mut stream = reader.connect();
-        let head = format!("GET /api/file?path=/a.epub&{query} HTTP/1.1\r\nHost: a.local\r\nConnection: close\r\n\r\n");
+        let head = format!("GET /api/file?path=/a.epub&{query} HTTP/1.1\r\nConnection: close\r\n\r\n");
         stream.write_all(head.as_bytes()).unwrap();
         let mut reply = Vec::new();
         stream.read_to_end(&mut reply).unwrap();
@@ -528,8 +450,7 @@ fn tells_everything_on_the_card_at_once() {
     fs::write(reader.root.join("a.txt"), "text").unwrap();
     let library = || -> serde_json::Value {
         let reply = reader.ask("GET", "/api/library", b"").1;
-        let chunks: Vec<_> = reply.split("\r\n\r\n").nth(1).unwrap().split("\r\n").collect();
-        serde_json::from_str(&chunks.iter().skip(1).step_by(2).copied().collect::<String>()).unwrap()
+        serde_json::from_str(reply.split("\r\n\r\n").nth(1).unwrap()).unwrap()
     };
     let first = library();
     let mut entries = first["entries"].as_array().unwrap().clone();
@@ -574,133 +495,6 @@ fn firmware_is_installed_only_when_all_of_it_is_good() {
 }
 
 #[test]
-fn a_silent_connection_does_not_hold_up_others() {
-    let reader = Reader::start();
-    let _silent: Vec<_> = (0..8).map(|_| reader.connect()).collect();
-    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
-}
-
-#[test]
-fn answers_with_https_to_a_phone_that_trusts_its_certificate() {
-    let reader = Reader::start();
-    let book: Vec<u8> = (0..300_000_u32).map(|n| (n % 251) as u8).collect();
-    let address = format!("localhost:{}", reader.secure_port);
-    let ask = |method: &str, target: &str, origin: &str, body: &[u8]| {
-        let length = body.len();
-        let head = format!(
-            "{method} {target} HTTP/1.1\r\nHost: {address}\r\nOrigin: {origin}\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n"
-        );
-        let mut stream = reader.secure();
-        stream.write_all(&[head.as_bytes(), body].concat()).unwrap();
-        let mut reply = Vec::new();
-        // Without the last word of the server this is an error.
-        stream.read_to_end(&mut reply).unwrap();
-        reply
-    };
-    let own = format!("https://{address}");
-    assert!(ask("PUT", "/api/file?path=/a.epub", &own, &book).starts_with(b"HTTP/1.1 200"));
-    assert!(ask("GET", "/api/file?path=/a.epub", &own, b"").ends_with(&book));
-    let elsewhere = format!("http://{address}");
-    assert!(ask("DELETE", "/api/file?path=/a.epub", &elsewhere, b"").starts_with(b"HTTP/1.1 403"));
-
-    let (_, status) = reader.ask("GET", "/api/status", b"");
-    assert!(status.contains(&format!(r#""secure":"{own}""#)), "{status}");
-}
-
-#[test]
-fn only_a_phone_in_the_network_of_picco_gets_its_password() {
-    let reader = Reader::start();
-    let (status, reply) = reader.ask("GET", "/paperside.mobileconfig", b"");
-    assert_eq!(status, 200);
-    assert!(reply.contains("Content-Type: application/x-apple-aspen-config\r\n"), "{reply}");
-    assert!(reply.contains("com.apple.security.root") && !reply.contains("com.apple.wifi.managed"), "{reply}");
-    assert!(reader.ask("GET", "/api/status", b"").1.contains(r#""direct":false"#));
-
-    let network = OwnNetwork { name: "Picco & <I>".into(), password: "a&b<c>d".into() };
-    reader.host.lock().unwrap().own_network = Some(network);
-    let (_, with_network) = reader.ask("GET", "/paperside.mobileconfig", b"");
-    assert!(with_network.contains("<key>SSID_STR</key><string>Picco &amp; &lt;I&gt;</string>"), "{with_network}");
-    assert!(with_network.contains("<key>Password</key><string>a&amp;b&lt;c&gt;d</string>"), "{with_network}");
-    assert!(reader.ask("GET", "/api/status", b"").1.contains(r#""direct":true"#));
-    // It takes the place of the one before.
-    let id = |reply: &str| reply.rsplit("<key>PayloadUUID</key>").next().map(|rest| rest[..44].to_owned());
-    let first = |reply: &str| id(reply.split("<array>").next().unwrap());
-    assert_eq!(first(&reply), first(&with_network));
-}
-
-#[test]
-fn encrypted_connections_do_not_hold_up_others() {
-    let reader = Reader::start();
-    // Some never begin to agree, and some say nothing after that.
-    let _mute: Vec<_> = (0..3).map(|_| TcpStream::connect(("127.0.0.1", reader.secure_port)).unwrap()).collect();
-    let _silent: Vec<_> = (0..8)
-        .map(|_| {
-            let mut stream = reader.secure();
-            while stream.conn.is_handshaking() {
-                stream.conn.complete_io(&mut stream.sock).unwrap();
-            }
-            stream
-        })
-        .collect();
-    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
-    let mut stream = reader.secure();
-    stream.write_all(b"GET /api/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
-    let mut reply = Vec::new();
-    stream.read_to_end(&mut reply).unwrap();
-    assert!(reply.starts_with(b"HTTP/1.1 200"));
-}
-
-/// Reads one reply, and leaves the connection as it is.
-fn read_reply(stream: &mut impl Read) -> (String, Vec<u8>) {
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        let mut byte = [0];
-        stream.read_exact(&mut byte).unwrap();
-        head.push(byte[0]);
-    }
-    let head = String::from_utf8(head).unwrap();
-    let length = head.split("Content-Length: ").nth(1).map_or("0", |rest| rest.split("\r\n").next().unwrap());
-    let mut body = vec![0; length.parse().unwrap()];
-    stream.read_exact(&mut body).unwrap();
-    (head, body)
-}
-
-#[test]
-fn answers_one_request_after_another_on_a_connection() {
-    let reader = Reader::start();
-    let mut plain = reader.connect();
-    let mut secure = reader.secure();
-    // The others that wait are not in the way.
-    let _silent: Vec<_> = (0..3).map(|_| reader.connect()).collect();
-    let streams: [&mut dyn ReadWrite; 2] = [&mut plain, &mut secure];
-    for (n, mut stream) in streams.into_iter().enumerate() {
-        for (method, path, body, status) in [
-            ("GET", "/api/status".into(), "", 200),
-            ("PUT", format!("/api/file?path=/{n}.epub"), "book", 200),
-            ("GET", format!("/api/file?path=/{n}.epub"), "", 200),
-            ("GET", "/nothing".into(), "", 404),
-            // What it sends is not read, so nothing can follow.
-            ("PUT", format!("/api/file?path=/{n}.epub"), "again", 409),
-        ] {
-            let length = body.len();
-            let request =
-                format!("{method} {path} HTTP/1.1\r\nHost: a.local\r\nContent-Length: {length}\r\n\r\n{body}");
-            stream.write_all(request.as_bytes()).unwrap();
-            let (head, reply) = read_reply(&mut stream);
-            assert!(head.starts_with(&format!("HTTP/1.1 {status}")), "{method} {path}: {head}");
-            assert_eq!(head.contains("Connection: close"), status == 409, "{head}");
-            assert!(method != "GET" || !path.contains(".epub") || reply == b"book");
-        }
-        let mut rest = Vec::new();
-        stream.read_to_end(&mut rest).unwrap();
-        assert!(rest.is_empty());
-    }
-}
-
-trait ReadWrite: Read + Write {}
-impl<T: Read + Write> ReadWrite for T {}
-
-#[test]
 fn survives_requests_that_are_not_http() {
     let reader = Reader::start();
     for request in [
@@ -711,7 +505,7 @@ fn survives_requests_that_are_not_http() {
     ] {
         assert_eq!(reader.raw(request).0, 400);
     }
-    assert_eq!(reader.ask("GET", "/", b"").0, 200);
+    assert_eq!(reader.ask("GET", "/api/status", b"").0, 200);
 }
 
 #[test]

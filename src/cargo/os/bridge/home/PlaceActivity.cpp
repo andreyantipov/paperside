@@ -55,7 +55,7 @@ void PlaceActivity::onEnter() {
       RenderLock lock;
       WIFI_STORE.loadFromFile();
     }
-    radio::start("paperside");
+    radio::start();
   }
   page = ps_place_new(host(), static_cast<uint8_t>(place));
   open();

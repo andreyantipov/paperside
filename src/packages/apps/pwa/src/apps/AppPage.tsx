@@ -51,9 +51,7 @@ export function AppPage() {
       <DeleteAlert
         controller={removal}
         title={() => `Delete “${app()?.name}” from Picco?`}
-        text={() =>
-          app()?.texts ? "What you have written stays on this iPhone." : "You can add it again at any time."
-        }
+        text={() => (app()?.texts ? "What you have written stays on this phone." : "You can add it again at any time.")}
         onConfirm={async () => {
           await apps.remove(id())
           navigate("/apps")
