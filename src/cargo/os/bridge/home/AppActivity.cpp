@@ -91,6 +91,7 @@ void AppActivity::write() {
 void AppActivity::loop() {
   using Button = MappedInputManager::Button;
   if (asked) return write();
+  if (const auto line = signs::takeChosen()) return send(Press::Menu, *line);
   const auto meant = gesture();
   if (meant == Meaning::Next) return send(Press::Turn, 1);
   if (meant == Meaning::Previous) return send(Press::Turn, 0);

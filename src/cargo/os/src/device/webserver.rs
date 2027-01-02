@@ -202,8 +202,13 @@ impl Host for Device {
         if installed { Ok(()) } else { Err(problem) }
     }
     fn apps(&mut self) -> Vec<Installed> {
-        let installed =
-            |Manifest { id, name, version, icon, has_texts, .. }| Installed { id, name, version, icon, has_texts };
+        let installed = |Manifest { id, name, version, icon, has_texts, .. }| Installed {
+            id,
+            name,
+            version,
+            icon: icon.rows(),
+            has_texts,
+        };
         apps::manifests().into_iter().map(installed).collect()
     }
     fn install_app(&mut self, file: &str) -> Result<(), String> {

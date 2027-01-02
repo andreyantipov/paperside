@@ -4,7 +4,7 @@ import { createSignal, onSettled, Show } from "solid-js"
 import { askToConnect, Connection } from "@pwa/companion/Connection.tsx"
 import { near } from "@pwa/picco/presence.ts"
 import { getProfile, installInSafari, isSecure, nameOfAuthority, trustedAddress } from "@pwa/picco/secure.ts"
-import { isOnHomeScreen } from "./safari.ts"
+import { isOnHomeScreen, openSettings } from "./safari.ts"
 import { Step } from "@pwa/Step.tsx"
 
 /**
@@ -19,6 +19,13 @@ export const Install = () => (
 
 function Certificate() {
   const navigate = useNavigate()
+  // Who comes back from there has installed it, and what is next is known.
+  let leaves = false
+  onSettled(() => {
+    const goOn = () => void (leaves && !document.hidden && navigate("/install/trust"))
+    document.addEventListener("visibilitychange", goOn)
+    return () => document.removeEventListener("visibilitychange", goOn)
+  })
   return (
     <Page title="Install Paperside" back={isOnHomeScreen() ? "/settings/status" : undefined} action={<Connection />}>
       <Group
@@ -31,7 +38,15 @@ function Certificate() {
           note="Tap Allow when the iPhone asks."
           onPress={() => (near() ? getProfile() : askToConnect())}
         />
-        <Step number={2} title="Install the profile" note="Open Settings and tap Profile Downloaded at the top." />
+        <Step
+          number={2}
+          title="Open Settings"
+          note="Tap Profile Downloaded at the top, then Install."
+          onPress={() => {
+            leaves = true
+            openSettings()
+          }}
+        />
         <Step number={3} title="Come back here" />
       </Group>
       <Group>
@@ -78,14 +93,18 @@ export function Trust() {
           isOnHomeScreen() ? "Then tap Continue, and Safari opens." : "Then Paperside goes on with HTTPS by itself."
         }
       >
-        <Step number={1} title="Open Settings, General, About" />
-        <Step number={2} title="Tap Certificate Trust Settings" note="It is at the very bottom." />
         <Step
-          number={3}
+          number={1}
+          title="Open Settings"
+          note="Tap General, About, and Certificate Trust Settings at the very bottom."
+          onPress={openSettings}
+        />
+        <Step
+          number={2}
           title={`Turn on ${authority()}`}
           note="If it is not there, go back and install the profile. Remove one with another number."
         />
-        <Step number={4} title="Come back here" />
+        <Step number={3} title="Come back here" />
       </Group>
       <Group>
         <Row

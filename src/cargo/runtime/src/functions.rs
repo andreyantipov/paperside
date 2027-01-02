@@ -1,7 +1,7 @@
 //! What an app can ask of the system, as `src/cargo/sdk/src/device.rs` names it.
 
 use paperside_ui::canvas::{Canvas, Icon, Picture, Rect, Style};
-use paperside_ui::wire::SYSTEM;
+use paperside_ui::wire::{SYSTEM, menu_from_wire};
 use wasmi::errors::LinkerError;
 use wasmi::{Caller, Error, Linker, Memory};
 
@@ -134,6 +134,11 @@ pub fn define<C: Canvas + 'static>(linker: &mut Linker<Host<C>>) -> Result<(), L
         })?
         .func_wrap(SYSTEM, "slidable", |mut app: App<C>, x: i32, y: i32, width: i32, height: i32, value: u32| {
             canvas(&mut app)?.slidable(rect(x, y, width, height), value as usize);
+            Ok::<_, Error>(())
+        })?
+        .func_wrap(SYSTEM, "menu", |mut app: App<C>, at: u32, length: u32| {
+            let items = menu_from_wire(&string(&app, at, length)?);
+            canvas(&mut app)?.menu(&items);
             Ok::<_, Error>(())
         })?
         .func_wrap(SYSTEM, "files", |mut app: App<C>, to: u32, room: u32| {

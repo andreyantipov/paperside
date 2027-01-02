@@ -13,6 +13,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
+      "@apps/*": ["./src/cargo/apps/*"],
       "@pwa/*": ["./src/packages/apps/pwa/src/*"],
       "@ui/*": ["./src/packages/libs/ui/*"]
     }

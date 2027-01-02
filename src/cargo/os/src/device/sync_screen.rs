@@ -4,7 +4,7 @@ use paperside_ui::canvas::Rect;
 use paperside_ui::navigation::window::show;
 use sync_app::screen::{self, Link, Network, Screen};
 
-use super::{Device, Out, input, words};
+use super::{Device, Out, apps, input, words};
 
 unsafe extern "C" {
     /// 0 while it is off, 1 while it starts, 2 while its own network is there, 3 with a phone in it, 4 with the app.
@@ -68,5 +68,7 @@ pub unsafe extern "C" fn ps_sync_input(screen: *const Screen, host: *mut c_void,
 /// As for [`ps_sync_idle`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_sync_draw(screen: *const Screen, host: *mut c_void, area: *const Rect) {
-    unsafe { show(&*screen, &mut Device(host), *area) }
+    let mut device = Device(host);
+    device.name(apps::name_of(apps::SYNC));
+    unsafe { show(&*screen, &mut device, *area) }
 }

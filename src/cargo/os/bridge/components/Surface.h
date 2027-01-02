@@ -6,6 +6,7 @@
 
 #include "Signs.h"
 #include "components/UiAppHost.h"
+#include "components/UITheme.h"
 
 struct PsRect {
   int16_t x, y, width, height;
@@ -16,6 +17,9 @@ namespace paperside {
 // Lends CrossPoint's touch and FreeInkUI to what is drawn in Rust, by ../../src/device/canvas.rs.
 class Surface : protected UiAppHost {
  public:
+  // The status bar is this high. CrossPoint puts it there on every screen, and as much is left below the signs as above.
+  static constexpr int BAR = 2 * BaseTheme::HEADER_STATUS_TOP + BaseTheme::HEADER_STATUS_HEIGHT;
+
   // For the functions that Rust calls. `shown` is set only while it draws.
   UiScreen* shown = nullptr;
   // Whether a long touch means something on this screen. Elsewhere it is a touch like any other.
@@ -29,6 +33,9 @@ class Surface : protected UiAppHost {
  protected:
   explicit Surface(GfxRenderer& renderer) : UiAppHost(renderer), gfx(renderer) {}
   ~Surface();
+
+  // The same as on every other screen, so the clock and the battery never move.
+  void drawBar();
 
   // Draws below the clock.
   virtual void draw(const PsRect& area) = 0;

@@ -17,6 +17,7 @@ mod memory;
 mod networks;
 mod program;
 mod reader;
+mod settings;
 mod sync_screen;
 mod system;
 mod turn;

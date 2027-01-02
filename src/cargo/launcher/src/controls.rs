@@ -1,9 +1,10 @@
 //! What comes down from the top of every screen: the light, and what is turned on and off most often.
 
 use paperside_ui::canvas::{Canvas, Icon, Rect};
-use paperside_ui::input::{choice::Choice, slider::Slider, toggle::Toggle};
+use paperside_ui::input::cells::{Cell, Cells};
+use paperside_ui::input::slider::Slider;
 use paperside_ui::presentation::sheet::Sheet;
-use paperside_ui::tokens::{radii, spacing};
+use paperside_ui::tokens::spacing;
 
 use crate::turn::Turn;
 
@@ -47,11 +48,15 @@ const LEVELS: [(Level, &str); 2] = [(Level::Brightness, "Brightness"), (Level::W
 const CONTROLS: [(Control, &str, Icon); 4] = [
     (Control::Light, "Light", Icon::Light),
     (Control::Night, "Night", Icon::Night),
-    (Control::Refresh, "Refresh", Icon::Sync),
+    (Control::Refresh, "Refresh", Icon::Refresh),
     (Control::Bluetooth, "Remote", Icon::Bluetooth),
 ];
 
-const TURNS: [(Turn, &str); 3] = [(Turn::Auto, "Auto"), (Turn::Portrait, "Portrait"), (Turn::Landscape, "Landscape")];
+const TURNS: [(Turn, &str, Icon); 3] = [
+    (Turn::Auto, "Auto", Icon::Auto),
+    (Turn::Portrait, "Portrait", Icon::Portrait),
+    (Turn::Landscape, "Landscape", Icon::Landscape),
+];
 
 /// What a touch means. The levels follow, then how the text is turned, and the controls.
 const CLOSE: usize = 0;
@@ -71,7 +76,7 @@ pub fn touch(value: usize, along: Option<u16>, controls: &mut dyn Controls) -> b
             return controls.level(level) != before;
         }
         TURN..CONTROL => {
-            let (turn, _) = TURNS[value - TURN];
+            let (turn, ..) = TURNS[value - TURN];
             let is_new = controls.turn() != turn;
             controls.set_turn(turn);
             return is_new;
@@ -94,44 +99,41 @@ pub fn step(more: bool, controls: &mut dyn Controls) -> bool {
 }
 
 pub fn draw(canvas: &mut dyn Canvas, screen: Rect, controls: &mut dyn Controls) {
-    const HANDLE: Rect = Rect::new(0, 0, spacing::XXL, spacing::XXS);
     let mut levels = Vec::new();
     for (at, (level, title)) in LEVELS.into_iter().enumerate() {
         levels.extend(controls.level(level).map(|percent| Slider { title, percent, value: LEVEL + at }));
     }
-    let mut toggles = Vec::new();
-    for (at, (control, title, icon)) in CONTROLS.into_iter().enumerate() {
-        toggles.extend(controls.control(control).map(|on| Toggle { title, icon, on, value: CONTROL + at }));
+    let mut display = Vec::new();
+    for (at, (control, name, icon)) in CONTROLS.into_iter().enumerate() {
+        display.extend(controls.control(control).map(|on| Cell { name, icon, on, value: CONTROL + at }));
     }
+    let (feels, now) = (controls.feels(), controls.turn());
+    // Picco is as it was held last, until somebody says something else.
+    let now = if now == Turn::Auto && !feels { Turn::Portrait } else { now };
+    let rotation: Vec<Cell> = TURNS
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (turn, ..))| feels || *turn != Turn::Auto)
+        .map(|(at, (turn, name, icon))| Cell { name, icon, on: turn == now, value: TURN + at })
+        .collect();
+    let groups = [Cells { title: "Display", cells: &display }, Cells { title: "Rotation", cells: &rotation }];
+    let groups: Vec<&Cells> = groups.iter().filter(|group| !group.cells.is_empty()).collect();
+
     // A screen that is turned has no room for one below the other.
-    let (in_a_row, rows) =
-        if screen.width > screen.height { (levels.len(), levels.len().min(1)) } else { (1, levels.len()) };
-    let height = rows as i16 * (Slider::HEIGHT + spacing::S)
-        + spacing::S
-        + Toggle::HEIGHT
-        + spacing::M
-        + Choice::HEIGHT
-        + spacing::L;
-    let area = Sheet { close: CLOSE }.draw_from_top(canvas, screen, height + HANDLE.height);
-    let mut y = area.y;
-    for sliders in levels.chunks(in_a_row.max(1)) {
-        let row = Rect { y, height: Slider::HEIGHT, ..area };
-        for (place, slider) in row.columns(sliders.len() as i16, spacing::XL).zip(sliders) {
-            slider.draw(canvas, place);
+    let in_a_row = if screen.width > screen.height { 2 } else { 1 };
+    let rows = |count: usize, height: i16| count.div_ceil(in_a_row) as i16 * (height + spacing::M);
+    let height = rows(levels.len(), Slider::HEIGHT) + rows(groups.len(), Cells::HEIGHT) - spacing::M;
+    let mut area = Sheet { close: CLOSE }.draw_from_top(canvas, screen, height);
+    for sliders in levels.chunks(in_a_row) {
+        for (place, slider) in area.columns(in_a_row as i16, spacing::XL).zip(sliders) {
+            slider.draw(canvas, Rect { height: Slider::HEIGHT, ..place });
         }
-        y += Slider::HEIGHT + spacing::S;
+        area.y += Slider::HEIGHT + spacing::M;
     }
-    let row = Rect { y: y + spacing::S, height: Toggle::HEIGHT, ..area };
-    for (place, toggle) in row.columns(toggles.len().max(1) as i16, spacing::S).zip(toggles) {
-        toggle.draw(canvas, place);
+    for groups in groups.chunks(in_a_row) {
+        for (place, group) in area.columns(in_a_row as i16, spacing::XL).zip(groups) {
+            group.draw(canvas, Rect { height: Cells::HEIGHT, ..place });
+        }
+        area.y += Cells::HEIGHT + spacing::M;
     }
-    let turn = controls.turn();
-    let turns = if controls.feels() { &TURNS[..] } else { &TURNS[1..] };
-    let words: Vec<&str> = turns.iter().map(|(_, word)| *word).collect();
-    let chosen = turns.iter().position(|(other, _)| *other == turn).unwrap_or(0);
-    let row = Rect { y: row.bottom() + spacing::M, height: Choice::HEIGHT, ..area };
-    Choice { words: &words, chosen, value: CONTROL - turns.len() }.draw(canvas, row);
-    // It goes back to where it came from.
-    let x = area.x + (area.width - HANDLE.width) / 2;
-    canvas.fill(Rect { x, y: area.bottom() - HANDLE.height, ..HANDLE }, radii::TILE.min(1));
 }

@@ -3,6 +3,7 @@
 #include <GfxRenderer.h>
 
 #include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
 #include "paperside/util/Rest.h"
 
 using paperside::Surface;
@@ -34,13 +35,13 @@ namespace paperside {
 
 void SystemActivity::onEnter() {
   Activity::onEnter();
-  signs::press(true);
+  signs::press(signs::Open::Mark);
   open();
 }
 
 void SystemActivity::onExit() {
   closeRouting();
-  signs::press(false);
+  signs::press(signs::Open::Nothing);
   Activity::onExit();
 }
 
@@ -57,7 +58,7 @@ void SystemActivity::ask() {
   {
     RenderLock lock;
     asks = true;
-    signs::press(false);
+    signs::press(signs::Open::Nothing);
   }
   requestUpdate();
 }

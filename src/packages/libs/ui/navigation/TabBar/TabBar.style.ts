@@ -19,9 +19,7 @@ export const tabBarStyle = sva({
       transition: "press",
       "&[data-held]": { pose: "held" },
       // It stays in place while the pages slide.
-      viewTransitionName: "tabs",
-      // A book lies over it, as over the rest of the page.
-      "html:is([data-turn=open], [data-turn=close]) &": { viewTransitionName: "none" }
+      viewTransitionName: "tabs"
     },
     lens: {
       layerStyle: "lens",

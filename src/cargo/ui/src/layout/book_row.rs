@@ -32,8 +32,7 @@ impl BookRow<'_> {
             canvas.text(Rect::new(area.x, area.y + (area.height - height) / 2, width, height), self.title, style);
         } else {
             let cover = Rect { width: Cover::width(area.height), ..area };
-            // There is no room for a title in it, and it stands beside.
-            Cover { title: "", image, slot, focus }.draw(canvas, cover);
+            Cover { title: self.title, image, slot, focus }.draw(canvas, cover);
             let left = cover.right() + spacing::M;
             let width = area.right() - left - end;
             let title = canvas.text_height(self.title, body, width);

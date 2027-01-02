@@ -1,7 +1,6 @@
 /** The apps of Picco, and those that it can have. Each has its own page, with its settings or with what is in it. */
 import {
   AppsIcon,
-  BookIcon,
   Button,
   DotsIcon,
   CatalogIcon,
@@ -17,6 +16,8 @@ import {
 } from "@paperside/ui"
 import { useNavigate } from "@solidjs/router"
 import { For, Show } from "solid-js"
+import books from "@apps/books/app.json"
+import booksIcon from "@apps/books/icon.txt?raw"
 import { apps } from "@pwa/companion/apps.ts"
 import { Connection } from "@pwa/companion/Connection.tsx"
 
@@ -43,7 +44,7 @@ export function Apps() {
       }
     >
       <Group title="On Picco">
-        <Row href="/apps/books" title="Books" icon={<Tile color="orange" children={<BookIcon />} />} />
+        <Row href="/apps/books" title={books.name} icon={<AppTile icon={booksIcon.trimEnd().split("\n")} />} />
         <For each={apps.installed()} keyed={(app) => app.id}>
           {(app) => (
             <Row href={`/apps/${app().id}`} title={app().name} icon={<AppTile icon={app().icon} />}>

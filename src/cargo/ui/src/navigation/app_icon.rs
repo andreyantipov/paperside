@@ -1,7 +1,7 @@
-use super::badge;
+use super::{badge, dock::Dock, page::page};
 use crate::FOCUS;
 use crate::app::App;
-use crate::canvas::{Canvas, Font, Icon, Rect, Style};
+use crate::canvas::{Canvas, Font, Icon, Image, Rect, Style};
 use crate::tokens::{radii, sizes, spacing};
 
 /// An app on the desktop: what it looks like and what it is called.
@@ -14,15 +14,40 @@ pub struct AppIcon<'a> {
 
 impl AppIcon<'_> {
     pub const HEIGHT: i16 = Self::TILE + spacing::S + Self::NAME;
+    /// Between two of them, around those in the dock, and around the dock. It is the margin of every screen as well.
+    pub const GAP: i16 = spacing::L;
+    pub const STEP: i16 = Self::TILE + Self::GAP;
     pub const TILE: i16 = sizes::ROW;
     /// How many stand next to each other.
     pub const COLUMNS: usize = 4;
-    const NAME: i16 = sizes::ICON;
+    const NAME: i16 = sizes::ICON_M;
+    const ROW: i16 = Self::HEIGHT + Self::GAP;
 
-    /// From one to the next. The first and the last one of a row stand at the margins, as everything on every other
-    /// screen.
-    pub const fn step(width: i16) -> i16 {
-        (width - Self::TILE) / (Self::COLUMNS as i16 - 1)
+    /// Where the first one of so many beside each other stands.
+    pub const fn left(count: usize, screen: Rect) -> i16 {
+        screen.x + (screen.width - (Self::STEP * count as i16 - Self::GAP)) / 2
+    }
+
+    /// How many rows of them there are between the status bar and the dock.
+    pub const fn rows(screen: Rect) -> usize {
+        let high = page(screen).height - Dock::HEIGHT;
+        (high / Self::ROW) as usize
+    }
+
+    /// Where the one in this cell of the desktop stands. They are counted row by row.
+    pub const fn place(cell: usize, screen: Rect) -> Rect {
+        let x = Self::left(Self::COLUMNS, screen) + (cell % Self::COLUMNS) as i16 * Self::STEP;
+        Rect::new(x, page(screen).y + (cell / Self::COLUMNS) as i16 * Self::ROW, Self::TILE, Self::HEIGHT)
+    }
+
+    /// The cell that is the closest to this point.
+    pub fn nearest((x, y): (i16, i16), screen: Rect) -> usize {
+        let first = Self::place(0, screen);
+        // Half of what is between two of them belongs to each.
+        let at = |from: i16, step: i16, most: usize| usize::try_from(from / step).unwrap_or(0).min(most - 1);
+        let column = at(x - first.x + Self::GAP / 2, Self::STEP, Self::COLUMNS);
+        let row = at(y - first.y + Self::GAP / 2, Self::ROW, Self::rows(screen));
+        row * Self::COLUMNS + column
     }
 
     /// In the middle of the width of `area`.
@@ -68,7 +93,7 @@ pub(super) fn draw_face(app: &App, canvas: &mut dyn Canvas, tile: Rect) {
         let (height, rest) = (canvas.text_height(&number, large, tile.width), tile.height - high - EDGE);
         canvas.text(Rect { y: tile.y + high + (rest - height) / 2, height, ..tile }, &number, large);
     } else {
-        let inset = (tile.width - Icon::SIZE) / 2;
+        let inset = if let Image::Face(_) = app.icon { 0 } else { (tile.width - Icon::SIZE) / 2 };
         canvas.image(&app.icon, tile.x + inset, tile.y + inset);
     }
     badge::draw(app.badge, canvas, tile);

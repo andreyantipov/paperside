@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -24,6 +24,7 @@ paperside-sdk = { path = "src/cargo/sdk" }
 paperside-ui = { path = "src/cargo/ui" }
 paperside-webserver = { path = "src/cargo/webserver" }
 serde_json = "1"
+settings-app = { path = "src/cargo/apps/settings" }
 sync-app = { path = "src/cargo/apps/sync" }
 
 [profile.release]

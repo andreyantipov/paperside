@@ -1,8 +1,8 @@
 //! What an app says of itself. It is in the file of the app, in a section of its own, so that one file is all there is
 //! to an app, and nothing of it has to run to show it on the desktop.
 
-use paperside_ui::app::{App, Badge};
-use paperside_ui::canvas::{Image, Picture};
+use paperside_ui::app::{App, Badge, Package};
+use paperside_ui::canvas::Image;
 use serde_json::Value;
 
 const SECTION: &str = "paperside";
@@ -14,7 +14,7 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub icon: Picture,
+    pub icon: Image,
     /// What it offers in its menu, at most three.
     pub actions: Vec<String>,
     /// Its files are texts, and a phone keeps them as well.
@@ -26,7 +26,15 @@ pub struct Manifest {
 impl Manifest {
     /// Of an app, or nothing if this is none.
     pub fn of(wasm: &[u8]) -> Option<Self> {
-        Self::parse(section(wasm)?)
+        Self::read(&serde_json::from_slice(section(wasm)?).ok()?)
+    }
+
+    /// Of an app that came with this version of Picco.
+    pub fn of_package(package: &Package, version: &str) -> Option<Self> {
+        let mut about: Value = serde_json::from_str(package.about).ok()?;
+        about["version"] = version.into();
+        about["icon"] = package.icon.lines().collect();
+        Self::read(&about)
     }
 
     /// How it stands on the desktop.
@@ -34,15 +42,14 @@ impl Manifest {
         App {
             id: self.id.clone().into(),
             name: self.name.clone().into(),
-            icon: Image::Picture(self.icon),
+            icon: self.icon,
             actions: self.actions.clone(),
             badge: Badge::None,
             today: None,
         }
     }
 
-    fn parse(json: &[u8]) -> Option<Self> {
-        let json: Value = serde_json::from_slice(json).ok()?;
+    fn read(json: &Value) -> Option<Self> {
         let word = |value: &Value, most: usize| {
             let text = value.as_str()?.trim();
             (!text.is_empty() && text.chars().count() <= most && !text.contains(char::is_control)).then(|| text.into())
@@ -74,15 +81,9 @@ pub fn is_id(id: &str) -> bool {
     (1..=32).contains(&id.len()) && id.bytes().all(fits)
 }
 
-/// Rows of text, in which `#` is black.
-fn picture(rows: &Value) -> Option<Picture> {
-    let rows = rows.as_array().filter(|rows| rows.len() == 32)?;
-    let mut picture = [0; 32];
-    for (bits, row) in picture.iter_mut().zip(rows) {
-        let row = row.as_str().filter(|row| row.len() == 32)?;
-        *bits = row.bytes().fold(0, |bits, letter| bits << 1 | u32::from(letter == b'#'));
-    }
-    Some(picture)
+fn picture(rows: &Value) -> Option<Image> {
+    let rows = rows.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+    Image::from_rows(rows.into_iter())
 }
 
 /// The bytes of our section. Each one is its kind, its length and its content; ours begins with its name.

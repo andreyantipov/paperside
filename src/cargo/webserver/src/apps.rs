@@ -29,8 +29,8 @@ pub struct Installed {
     pub id: String,
     pub name: String,
     pub version: String,
-    /// 32 rows of 32, black where a bit is set.
-    pub icon: [u32; 32],
+    /// Rows of letters, in which `#` is black.
+    pub icon: Vec<String>,
     /// Its files are texts that are written on a phone as well.
     pub has_texts: bool,
 }
@@ -56,9 +56,8 @@ pub fn answer(request: &Request, connection: &mut Connection, host: &mut dyn Hos
 }
 
 fn list(host: &mut dyn Host) -> Value {
-    let icon = |icon: [u32; 32]| icon.map(|row| format!("{row:032b}").replace('0', ".").replace('1', "#")).to_vec();
-    let apps = host.apps().into_iter().map(|Installed { id, name, version, icon: rows, has_texts }| {
-        json!({ "id": id, "name": name, "version": version, "icon": icon(rows), "texts": has_texts })
+    let apps = host.apps().into_iter().map(|Installed { id, name, version, icon, has_texts }| {
+        json!({ "id": id, "name": name, "version": version, "icon": icon, "texts": has_texts })
     });
     apps.collect()
 }

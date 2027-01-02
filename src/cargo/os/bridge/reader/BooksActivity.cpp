@@ -106,6 +106,24 @@ size_t ps_count_books() {
   return library ? library->index.bookCount() : 0;
 }
 
+int32_t ps_row_of_book(const uint8_t* path, const size_t length) {
+  const auto library = openLibrary();
+  if (!library) return -1;
+  auto& [index, record] = *library;
+  const std::string name = text(path, length);
+  const uint64_t wanted = library::clixPathHash(name.data(), name.size());
+  HalFile file;
+  const uint32_t size = Storage.openFileForRead("BOOKS", name.c_str(), file) ? file.fileSize() : 0;
+  file.close();
+  for (uint16_t row = 0; row < index.bookCount(); ++row) {
+    uint64_t hash = 0;
+    if (!index.readRecord(index.ordinalForRow(library::SortOrder::TitleAsc, row), record)) return -1;
+    if (size != 0 && record.fileSize != size) continue;
+    if (index.readPathHash(record, hash) && hash == wanted) return row;
+  }
+  return -1;
+}
+
 void ps_library_books(const size_t first, const PsEachBook each, void* context) {
   const auto library = openLibrary();
   if (!library) return;
@@ -183,6 +201,7 @@ void BooksActivity::send(const Press press, const size_t value) {
 }
 
 void BooksActivity::loop() {
+  if (const auto line = signs::takeChosen()) return send(Press::Menu, *line);
   const auto meant = gesture();
   if (meant == Meaning::Next) return send(Press::Turn, 1);
   if (meant == Meaning::Previous) return send(Press::Turn, 0);

@@ -8,10 +8,11 @@
  
  namespace fui = freeink::ui;
  
-@@ -63,6 +64,8 @@
+@@ -63,6 +64,9 @@
    header.sidePadding = theme.headerSidePadding;
    header.minTouchSize = theme.minTouchSize;
 +  const char* const time = std::exchange(header.status.clockText, nullptr);
++  header.status.showBattery = false;
    fui::header(screen.frame(), band, header);
 +  paperside::signs::draw(renderer, band, header.status, time);
    screen.setContentMarginFromScreen(UiAppHost::fullWidthContentMargin());
@@ -27,10 +28,11 @@
  
  void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
    item.value = nullptr;
-@@ -468,6 +469,8 @@
+@@ -468,6 +469,9 @@
      props.styles.normal.borderWidth = tokens.headerUnderline;
    }
 +  const char* const time = std::exchange(props.status.clockText, nullptr);
++  props.status.showBattery = false;
    fui::header(ui.frame, band, props);
 +  paperside::signs::draw(renderer, band, props.status, time);
  }

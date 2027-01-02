@@ -14,6 +14,8 @@ export const easings = {
 export const keyframes = {
   appear: { from: { opacity: "0" } },
   vanish: { to: { opacity: "0" } },
+  /** The parts of a book that opens. The app says from where, since that depends on the screen. */
+  settle: { to: { transform: "none" } },
   turn: { to: { rotate: "360deg" } },
   fromRight: { from: { transform: "translateX(100%)" } },
   fromLeft: { from: { transform: "translateX(-30%)" } },
@@ -40,6 +42,7 @@ export const transition = named("transition", {
   turn: "rotate 0.3s {easings.system}",
   unfold: "height 0.35s {easings.system}",
   tab: "color 0.2s",
+  pixel: "translate 0.45s {easings.system}",
   lens: "scale 0.55s {easings.spring}",
   none: "none",
   progress: "width 0.2s"

@@ -1,6 +1,7 @@
 use crate::app::Input;
 use crate::canvas::{Canvas, Rect};
-use crate::presentation::{alert::Alert, menu::Menu};
+use crate::presentation::alert::Alert;
+use crate::presentation::menu::{Item, Menu};
 
 /// Something that can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,8 +62,10 @@ impl Options {
         if let Some(Deed { name, asks: Some((title, text)) }) = self.asks.and_then(|at| deeds.get(at)) {
             return Alert { title, text, action: (name, ITEM), cancel: CLOSE }.draw(canvas, screen);
         }
-        let items: Vec<&str> = deeds.iter().map(|deed| deed.name).collect();
         let apart = deeds.iter().position(|deed| deed.asks.is_some());
-        Menu { items: &items, apart, value: ITEM, close: CLOSE }.draw(canvas, screen, place);
+        let item =
+            |(at, deed): (usize, &Deed<'_>)| Item { apart: apart == Some(at), ..Item::new(deed.name.to_owned()) };
+        let items: Vec<Item> = deeds.iter().enumerate().map(item).collect();
+        Menu { items: &items, value: ITEM, close: CLOSE }.draw(canvas, screen, place);
     }
 }

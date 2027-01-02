@@ -1,5 +1,7 @@
 //! What a screen can draw. FreeInkUI does the work on the device.
 
+use crate::presentation::menu::Item;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct Rect {
@@ -60,6 +62,16 @@ pub enum Icon {
     Back = 9,
     Plus = 10,
     More = 11,
+    Refresh = 12,
+    Auto = 13,
+    Portrait = 14,
+    Landscape = 15,
+    Forward = 16,
+    Keys = 17,
+    Wifi = 18,
+    Clock = 19,
+    Update = 20,
+    About = 21,
 }
 
 impl Icon {
@@ -69,11 +81,46 @@ impl Icon {
 /// As large as an icon: 32 rows of 32 from the top left, and black where a bit is set.
 pub type Picture = [u32; Icon::SIZE as usize];
 
-/// An icon of Picco, or one that an app brings along.
+/// What fills the whole plate of an app, as the page of a calendar does: 39 rows of 39 from the top left. Each of them is
+/// two pixels, as on the first Macs, and the edge of the plate is a part of it.
+pub type Face = [u64; FACE];
+pub const FACE: usize = 39;
+
+/// An icon of Picco, or one that an app brings along. Only a face fills its plate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Image {
     Icon(Icon),
     Picture(Picture),
+    Face(Face),
+}
+
+impl Image {
+    /// Rows of letters, in which `#` is black. Their number says what it is.
+    pub fn from_rows<'a>(rows: impl ExactSizeIterator<Item = &'a str>) -> Option<Self> {
+        fn read<'a, const ROWS: usize>(rows: impl Iterator<Item = &'a str>) -> Option<[u64; ROWS]> {
+            let mut all = [0; ROWS];
+            for (bits, row) in all.iter_mut().zip(rows) {
+                let row = Some(row).filter(|row| row.len() == ROWS)?;
+                *bits = row.bytes().fold(0, |bits, letter| bits << 1 | u64::from(letter == b'#'));
+            }
+            Some(all)
+        }
+        match rows.len() {
+            FACE => read(rows).map(Self::Face),
+            32 => read::<32>(rows).map(|rows| Self::Picture(rows.map(|row| row as u32))),
+            _ => None,
+        }
+    }
+
+    /// The other way round. There are none of an icon that is not brought along.
+    pub fn rows(&self) -> Vec<String> {
+        let letters = |bits: u64, width: usize| format!("{bits:0width$b}").replace('0', ".").replace('1', "#");
+        match self {
+            Self::Icon(_) => Vec::new(),
+            Self::Picture(rows) => rows.iter().map(|row| letters(u64::from(*row), rows.len())).collect(),
+            Self::Face(rows) => rows.iter().map(|row| letters(*row, rows.len())).collect(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +193,22 @@ pub trait Canvas {
         match image {
             Image::Icon(icon) => self.icon(*icon, x, y, false),
             Image::Picture(picture) => self.picture(picture, x, y, false),
+            Image::Face(face) => self.face(face, x, y),
+        }
+    }
+    fn face(&mut self, face: &Face, x: i16, y: i16) {
+        const DOT: i16 = 2;
+        for (row, bits) in face.iter().enumerate() {
+            let is_black = |at: usize| bits >> (FACE - 1 - at) & 1 != 0;
+            let mut at = 0;
+            while at < FACE {
+                let length = (at..FACE).take_while(|at| is_black(*at)).count();
+                if length > 0 {
+                    let (left, top) = (x + at as i16 * DOT, y + row as i16 * DOT);
+                    self.fill(Rect::new(left, top, length as i16 * DOT, DOT), 0);
+                }
+                at += length + 1;
+            }
         }
     }
     /// Draws a cover image. `slot` names its place in the cache. `false` if it cannot be read.
@@ -158,6 +221,9 @@ pub trait Canvas {
     fn holdable(&mut self, area: Rect, value: usize);
     /// As `touchable`, and a finger that moves in it tells all the time how far to the right it is.
     fn slidable(&mut self, area: Rect, value: usize);
+
+    /// What hangs from the name of the app in the status bar, as long as this page is on the screen.
+    fn menu(&mut self, items: &[Item]);
 
     /// Draws a text at the top of a column and returns where the next one starts.
     fn paragraph(&mut self, x: i16, y: i16, width: i16, text: &str, style: Style) -> i16 {

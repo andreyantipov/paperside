@@ -15,7 +15,6 @@
 
 using paperside::ControlsActivity;
 using paperside::Surface;
-using Settings = CrossPointSettings;
 
 // The other half of ../../src/device/controls.rs.
 extern "C" {
@@ -65,7 +64,7 @@ void ps_set_level(const uint8_t level, const uint8_t percent) {
 int32_t ps_control(const uint8_t control) {
   switch (control) {
     case NIGHT:
-      return slideSwitchOwns(Settings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
+      return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
     case LIGHT:
       return Frontlight.present() ? Frontlight.isOn() : NONE;
     case BLUETOOTH:

@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use crate::canvas::{Icon, Image};
+use crate::canvas::Image;
 use crate::date::Date;
 
 /// How an app shows itself on the desktop and in the dock.
@@ -33,18 +33,14 @@ pub enum Badge {
     Off,
 }
 
-impl App {
-    /// One that comes with Picco.
-    pub const fn built_in(id: &'static str, name: &'static str, icon: Icon) -> Self {
-        Self {
-            id: Cow::Borrowed(id),
-            name: Cow::Borrowed(name),
-            icon: Image::Icon(icon),
-            actions: Vec::new(),
-            badge: Badge::None,
-            today: None,
-        }
-    }
+/// What an app that comes with Picco says of itself, in the same two files as any other one. Those of others are packed
+/// into the file of the app.
+#[derive(Clone, Copy, Debug)]
+pub struct Package {
+    /// `app.json`: the id, the name and what it does.
+    pub about: &'static str,
+    /// `icon.txt`: 39 rows of 39 letters, in which `#` is black. It fills its plate.
+    pub icon: &'static str,
 }
 
 /// Of a touch on the step back. It comes as `Input::Back`, so no app has to know of it. The screen counts in 16 bits.
@@ -66,6 +62,8 @@ pub enum Input {
     Back,
     /// It was opened with one of its actions.
     Action(usize),
+    /// The line with this number of the menu that hangs from its name.
+    Menu(usize),
     /// A phone has changed its files.
     Changed,
     /// What it has asked for was written, and the system has it.

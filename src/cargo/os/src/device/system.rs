@@ -3,11 +3,15 @@ use std::ffi::c_void;
 use launcher::asleep::{self, Rest};
 use launcher::system::{self, System};
 use paperside_ui::canvas::Rect;
+use paperside_ui::presentation::menu::Hanging;
+use paperside_ui::wire::menu_from_wire;
 
-use super::Device;
+use super::{Device, string};
 
 unsafe extern "C" {
     fn ps_open_app(app: usize);
+    fn ps_go_home();
+    fn ps_name(name: *const u8, length: usize);
     fn ps_ask_to_rest(host: *mut c_void);
     fn ps_rest(host: *mut c_void, is_off: bool);
     fn ps_close_system(host: *mut c_void);
@@ -15,6 +19,9 @@ unsafe extern "C" {
 
 // SAFETY of every call below: the host lives longer than what is drawn for it.
 impl System for Device {
+    fn go_home(&mut self) {
+        unsafe { ps_go_home() }
+    }
     fn open_settings(&mut self) {
         const SETTINGS: usize = 2;
         unsafe { ps_open_app(SETTINGS) }
@@ -31,6 +38,37 @@ impl System for Device {
     fn close(&mut self) {
         unsafe { ps_close_system(self.0) }
     }
+}
+
+impl Device {
+    /// What stands in the status bar: the name of the app whose page is drawn. Its menu comes after that.
+    pub fn name(&mut self, name: &str) {
+        unsafe { ps_name(name.as_ptr(), name.len()) }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ps_mark_left() -> i16 {
+    Hanging::MARK
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ps_name_left() -> i16 {
+    Hanging::NAME
+}
+
+/// Which line of the menu of an app was touched, or a negative number.
+#[unsafe(no_mangle)]
+pub extern "C" fn ps_menu_line(value: usize) -> i32 {
+    system::touched(value).map_or(-1, |line| line as i32)
+}
+
+/// # Safety
+/// `area` is a valid rectangle, and the menu is valid for reads of that many bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_menu_draw(host: *mut c_void, area: *const Rect, menu: *const u8, length: usize) {
+    let items = menu_from_wire(&unsafe { string(menu, length) });
+    system::draw_app(&mut Device(host), unsafe { *area }, &items);
 }
 
 #[unsafe(no_mangle)]

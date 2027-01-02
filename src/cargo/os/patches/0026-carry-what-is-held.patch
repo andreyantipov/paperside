@@ -1,0 +1,59 @@
+--- a/freeink-sdk/libs/hardware/InputManager/include/InputManager.h
++++ b/freeink-sdk/libs/hardware/InputManager/include/InputManager.h
+@@ -171,6 +171,18 @@
+   // no tap-slop gate — the position follows the moving finger, for drag
+   // interactions (sliders). Callers own any threshold/hysteresis they need.
+   bool isTouchHeldAt(float& nx, float& ny) const;
++  // The same, also after #suppressTouchContact(): a long press can go on as a drag.
++  bool isTouchCarriedAt(float& nx, float& ny) const {
++#if FREEINK_CAP_TOUCH
++    if (!touchPressed || touchMultiContactSequence) return false;
++    normalizeTouchPoint(touchUpPoint.x, touchUpPoint.y, nx, ny);
++    return true;
++#else
++    (void)nx;
++    (void)ny;
++    return false;
++#endif
++  }
+   // Duration (ms) of the last touch contact, latched on release.
+   unsigned long lastTouchHeldMs() const;
+   // Swipe gesture on release. Returns start/end positions normalized in the
+--- a/lib/hal/HalGPIO.h
++++ b/lib/hal/HalGPIO.h
+@@ -135,6 +135,7 @@
+   bool wasTouchReleased() const;
+   bool isTouchTapCandidate(float& nx, float& ny, unsigned long& heldMs) const;
+   bool isTouchHeldAt(float& nx, float& ny) const;
++  bool isTouchCarriedAt(float& nx, float& ny) const { return inputMgr.isTouchCarriedAt(nx, ny); }
+   // One-shot long-press, fired by the SDK classifier while the finger is still
+   // down (stationary contact held past its threshold). Position = touch-down
+   // point. Callers that act on it should suppressTouchContact() so the lift
+--- a/src/MappedInputManager.cpp
++++ b/src/MappedInputManager.cpp
+@@ -357,6 +357,14 @@
+   if (touchView != TouchView::Live) return false;
+ #endif
+   if (!gpio.isTouchHeldAt(nx, ny)) return false;
++  renderer.tapToLogical(nx, ny, x, y);
++  return true;
++}
++
++bool MappedInputManager::isScreenTouchCarried(int& x, int& y) const {
++  float nx = 0.0f;
++  float ny = 0.0f;
++  if (!gpio.isTouchCarriedAt(nx, ny)) return false;
+   renderer.tapToLogical(nx, ny, x, y);
+   return true;
+ }
+--- a/src/MappedInputManager.h
++++ b/src/MappedInputManager.h
+@@ -113,6 +113,8 @@
+   // Two-finger pinch on release (multi-touch boards): scale < 1 in, > 1 out.
+   bool wasPinch(float& scale) const { return gpio.wasPinch(scale); }
+   bool isScreenTouchHeld(int& x, int& y) const;
++  // The same after a long press, which ends every other meaning of the touch.
++  bool isScreenTouchCarried(int& x, int& y) const;
+   // Raw release edge, also true when the contact ended in a swipe or drag-off
+   // (which wasScreenTapped never reports). InputSnapshot builders forward it
+   // off-target so FreeInkUI routing clears its pressed-element state.

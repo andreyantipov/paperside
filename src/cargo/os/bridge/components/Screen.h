@@ -9,7 +9,7 @@
 namespace paperside {
 
 // What a screen in Rust gets, as `input` in ../../src/device/mod.rs reads it.
-enum class Press : uint8_t { Tap, Next, Previous, Confirm, Back, Turn, Hold, Changed = 8 };
+enum class Press : uint8_t { Tap, Next, Previous, Confirm, Back, Turn, Hold, Changed = 8, Menu = 10 };
 
 // A screen of its own that is drawn in Rust.
 class Screen : public Activity, public Surface {

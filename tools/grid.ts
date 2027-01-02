@@ -9,6 +9,7 @@ import type { Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
 import { GITHUB, registryOf } from "./apps.ts"
 import { browser, buildServer, epub, runServer } from "./browser.ts"
+import { iconsOff } from "./ink.ts"
 import { cache, root, run } from "./project.ts"
 
 class BadGrid extends Schema.TaggedError<BadGrid>()("BadGrid", { problems: Schema.Array(Schema.String) }) {
@@ -333,6 +334,7 @@ export const testGrid = Effect.gen(function* () {
     ["Menu", page, "View Options"],
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
+    ["Prompt", page, "Prompt"],
     ["Alert", page, "Alert"],
     ["Installation", `${app}/#/install`],
     ["Trust in the certificate", `${app}/#/install/trust`],
@@ -383,8 +385,11 @@ export const testGrid = Effect.gen(function* () {
   const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
     Effect.gen(function* () {
       const view = yield* openPage(width)
+      const look = yield* openPage(width)
       for (const [name, url, button] of screens) {
-        for (const problem of yield* examine(view, url, button, text)) {
+        const found = yield* examine(view, url, button, text)
+        const off = text === 17 ? yield* Effect.tryPromise(() => iconsOff(view, look)) : []
+        for (const problem of [...found, ...off]) {
           const phones = problems.getOrInsert(`  ${name}: ${problem}`, [])
           phones.push(text === 17 ? `${width}` : `${width} with large text`)
         }

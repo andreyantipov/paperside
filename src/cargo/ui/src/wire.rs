@@ -3,6 +3,7 @@
 
 use crate::app::{BACK, Input};
 use crate::canvas::{Align, Font, Icon, Style};
+use crate::presentation::menu::Item;
 
 /// What an app imports the functions of the system from.
 pub const SYSTEM: &str = "paperside1";
@@ -31,7 +32,7 @@ impl Style {
 }
 
 impl Icon {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 22] = [
         Self::Settings,
         Self::Night,
         Self::Sync,
@@ -44,10 +45,44 @@ impl Icon {
         Self::Back,
         Self::Plus,
         Self::More,
+        Self::Refresh,
+        Self::Auto,
+        Self::Portrait,
+        Self::Landscape,
+        Self::Forward,
+        Self::Keys,
+        Self::Wifi,
+        Self::Clock,
+        Self::Update,
+        Self::About,
     ];
     pub fn from_wire(wire: i32) -> Option<Self> {
         Self::ALL.into_iter().find(|icon| *icon as i32 == wire)
     }
+}
+
+/// A menu is a text with a line for each of its own. What begins a line says how it is.
+const CHOSEN: u8 = 1;
+const APART: u8 = 2;
+
+pub fn menu_to_wire(items: &[Item]) -> String {
+    let line = |Item { name, chosen, apart }: &Item| {
+        let look = if *chosen { CHOSEN } else { 0 } | if *apart { APART } else { 0 };
+        format!("{look}{}", name.replace('\n', " "))
+    };
+    items.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// What is wrong is left out, and so is what the screen has no room for.
+pub fn menu_from_wire(text: &str) -> Vec<Item> {
+    const MOST: usize = 8;
+    let item = |line: &str| {
+        let look = line.bytes().next().filter(|look| (b'0'..=b'3').contains(look))? - b'0';
+        let name = line[1..].trim();
+        let item = Item { name: name.to_owned().into(), chosen: look & CHOSEN != 0, apart: look & APART != 0 };
+        (!name.is_empty()).then_some(item)
+    };
+    text.lines().filter_map(item).take(MOST).collect()
 }
 
 impl Input {
@@ -63,6 +98,7 @@ impl Input {
             Self::Action(action) => (7, action as i32),
             Self::Changed => (8, 0),
             Self::Typed => (9, 0),
+            Self::Menu(line) => (10, line as i32),
         }
     }
     pub const fn from_wire(kind: i32, value: i32) -> Option<Self> {
@@ -79,6 +115,7 @@ impl Input {
             7 if value >= 0 => Self::Action(value as usize),
             8 => Self::Changed,
             9 => Self::Typed,
+            10 if value >= 0 => Self::Menu(value as usize),
             _ => return None,
         })
     }

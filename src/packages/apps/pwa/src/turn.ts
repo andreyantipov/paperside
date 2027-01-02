@@ -16,27 +16,37 @@ const below = (path: string, other: string) => inTab(path).startsWith(`${inTab(o
 
 /**
  * A book grows out of its cover, and shrinks back into it. The browser would change its width and height, which it has
- * to lay out anew for every frame. So it has its full size all the time, and is only drawn smaller: that is left to
- * the graphics chip, which keeps pace with the screen while the app does something else.
+ * to lay out anew for every frame. So it has its full size all the time, and is only drawn smaller. It keeps its
+ * proportions, as an app that opens out of its icon does, and what a cover is shorter than the screen is cut off: the
+ * window around both of them goes up as far as they go down in it. All of this is left to the graphics chip, which keeps
+ * pace with the screen while the app does something else.
  */
-const grow = () => {
-  const moves = document
-    .getAnimations()
-    .map(({ effect }) => effect)
-    .find(
-      (effect): effect is KeyframeEffect =>
-        effect instanceof KeyframeEffect && effect.pseudoElement === "::view-transition-group(book)"
-    )
+const grow = (opens: boolean) => {
+  const effects = document.getAnimations().flatMap(({ effect }) => (effect instanceof KeyframeEffect ? [effect] : []))
+  const of = (part: string) =>
+    effects.filter(({ pseudoElement }) => pseudoElement === `::view-transition-${part}(book)`)
+  const moves = of("group")[0]
   // Without a cover on the screen there is nothing to grow from.
   const steps = moves?.getKeyframes() ?? []
   if (steps.length < 2) return
   // They are read before the style below gives the book its full size, since the last of them tells how it looks now.
   document.documentElement.dataset["grows"] = ""
-  moves?.setKeyframes(
-    steps.map(({ transform, width, height }) => ({
-      transform: `${transform} scale(${parseFloat(`${width}`) / innerWidth}, ${parseFloat(`${height}`) / innerHeight})`
-    }))
-  )
+  const places = steps.map(({ transform, width, height, easing }) => {
+    const scale = parseFloat(`${width}`) / innerWidth
+    return { transform, easing, scale, seen: Math.min(parseFloat(`${height}`) / scale, innerHeight) }
+  })
+  const own = Math.min(...places.map(({ seen }) => seen))
+  type Look = (place: (typeof places)[number]) => string
+  const move = (effect: KeyframeEffect | undefined, look: Look) =>
+    effect?.setKeyframes(places.map((place) => ({ transform: look(place), easing: place.easing })))
+  const cut = ({ seen }: { seen: number }) => innerHeight - seen
+  move(moves, ({ transform, scale }) => `${transform} scale(${scale})`)
+  move(of("image-pair")[0], (place) => `translateY(${-cut(place)}px)`)
+  // The other animation of the cover is its fading.
+  const [page, cover] = opens ? ["new", "old"] : ["old", "new"]
+  move(of(page!)[0], (place) => `translateY(${cut(place)}px)`)
+  // It fills what is seen of the page all the way, so its sides go beyond it.
+  move(of(cover!).at(-1), (place) => `translateY(${cut(place)}px) scale(${place.seen / own})`)
 }
 
 export function useTurns() {
@@ -78,7 +88,7 @@ export function useTurns() {
     // A page that is late simply appears without the slide.
     transition.updateCallbackDone.catch(() => {})
     transition.ready.then(
-      () => void (isBook && grow()),
+      () => void (isBook && grow(opens)),
       () => {}
     )
     running = transition.finished.then(end, end)

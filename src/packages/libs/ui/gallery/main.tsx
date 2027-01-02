@@ -25,6 +25,7 @@ import {
   Page,
   Picker,
   Progress,
+  PromptSheet,
   RemovableRow,
   RenameIcon,
   Row,
@@ -45,6 +46,7 @@ import {
 function Gallery() {
   const actions = createSheet()
   const form = createSheet()
+  const prompt = createSheet()
   const alert = createAlert()
   const [on, setOn] = createSignal(true)
   const [text, setText] = createSignal("")
@@ -126,6 +128,7 @@ function Gallery() {
         <Picker title="Picker" options={["Serif", "Sans", "Mono"]} value={font()} onChange={setFont} />
         <Group title="Presentation">
           <Row title="Action sheet" color="blue" onPress={() => void actions.open()} />
+          <Row title="Prompt" color="blue" onPress={() => void prompt.open()} />
           <Row title="Form sheet" color="blue" onPress={() => void form.open()} />
           <Row title="Alert" color="red" onPress={() => void alert.open()} />
         </Group>
@@ -160,6 +163,14 @@ function Gallery() {
         title={() => "Dune.epub"}
         actions={() => [{ title: "Rename", icon: RenameIcon, onPress: nothing }]}
         destructive={() => ({ title: "Delete", icon: DeleteIcon, onPress: nothing })}
+      />
+      <PromptSheet
+        controller={prompt}
+        state="working"
+        title="Connect to Picco"
+        text="Open Sync on Picco and keep it near. Your iPhone joins it by itself."
+        action={{ title: "Try Now", onPress: nothing }}
+        other={{ title: "Scan the Code", onPress: nothing }}
       />
       <FormSheet
         controller={form}

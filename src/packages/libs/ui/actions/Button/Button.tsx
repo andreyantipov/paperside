@@ -4,7 +4,7 @@ import * as Primitive from "./Button.primitive.ts"
 import { buttonStyle } from "./Button.style.ts"
 
 export type ButtonProps = {
-  readonly kind?: "round" | "confirm" | "large" | "small"
+  readonly kind?: "round" | "confirm" | "large" | "small" | "prominent" | "plain"
   readonly color?: "label" | "red"
   /** The name of a button that shows only an icon. */
   readonly label?: string

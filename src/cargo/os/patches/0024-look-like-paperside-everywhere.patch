@@ -1,0 +1,90 @@
+--- a/src/CrossPointSettings.h
++++ b/src/CrossPointSettings.h
+@@ -268,7 +268,7 @@
+   // CLOCK_DST_MODE: follow the zone's DST rule, or force it on/off.
+   uint8_t clockDst = CLOCK_DST_AUTO;
+   // Show the clock opposite the battery in every header band that draws one.
+-  uint8_t clockShowInHeader = 0;
++  uint8_t clockShowInHeader = 1;
+   // Set once an NTP sync succeeds. Used to skip re-syncing on every WiFi connect.
+   // Resetting to 0 (e.g. via the web UI) forces a re-sync on next WiFi connect.
+   uint8_t clockHasBeenSynced = 0;
+--- a/src/components/CatalogScreens.cpp
++++ b/src/components/CatalogScreens.cpp
+@@ -32,7 +32,7 @@
+                                                          frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
+                                                header);
+   if (gpio.hasTouch()) {
+-    header.leadingIcon = fui::bitmapFromIcon(icon_header_back_32);
++    header.leadingIcon = fui::bitmapFromIcon(paperside::signs::backSign());
+     header.leadingAction = backAction;
+     // Without its own action, the rect goes to HeaderBackTapTarget, which
+     // MappedInputManager folds into Button::Back, so each page's own Back
+--- a/src/components/UIThemeTokens.h
++++ b/src/components/UIThemeTokens.h
+@@ -17,6 +17,12 @@
+   // Button-device lists retain the theme's preferred density. The SDK still
+   // grows individual rows for wrapping, subtitles and icons.
+   if (!BoardConfig::hasTouch()) tokens.listMinRowHeight = static_cast<int16_t>(metrics.listRowHeight);
++  // Rows and lines as in the apps of Paperside.
++  if (BoardConfig::hasTouch()) {
++    tokens.listMinRowHeight = 78;
++    tokens.listTouchRowGap = 0;
++  }
++  tokens.listSeparator = fui::Paint::solid(fui::Color::Black);
+   tokens.listRowGap = static_cast<int16_t>(metrics.listRowGap);
+   tokens.listRowRadius = static_cast<uint8_t>(metrics.listRowRadius);
+   tokens.listInset = static_cast<int16_t>(metrics.listInset);
+--- a/src/components/themes/BaseTheme.cpp
++++ b/src/components/themes/BaseTheme.cpp
+@@ -325,7 +325,7 @@
+   // the title font's capitals to align with the glyphs the user sees.
+   // Buttons keep a standard square (a band-8 button dwarfs its 24px icon);
+   // the boxes are invisible and minTouchSize pads the tap target.
+-  constexpr int16_t headerButtonSize = 48;
++  constexpr int16_t headerButtonSize = 66;
+   const int16_t bandHeight = static_cast<int16_t>(metrics.headerHeight);
+   const int16_t strip = HEADER_STATUS_HEIGHT;
+   const int titleFontId = uiScaleSpec().titleFontId;
+@@ -429,7 +429,7 @@
+   // the recorded rect matches the drawn button.
+   const int16_t backBtnSize = props.leadingSize;
+   if (backButton && title != nullptr && gpio.hasTouch()) {
+-    props.leadingIcon = fui::bitmapFromIcon(icon_header_back_32);
++    props.leadingIcon = fui::bitmapFromIcon(paperside::signs::backSign());
+     props.leadingAction = 1;  // any non-NO_ACTION id: paints the button, routing is via HeaderBackTapTarget
+     HeaderBackTapTarget::set(band.x + 4, band.y + 4 + props.actionOffsetY, backBtnSize, backBtnSize);
+   } else {
+--- a/src/components/themes/lyra/LyraTheme.h
++++ b/src/components/themes/lyra/LyraTheme.h
+@@ -11,23 +11,23 @@
+                                  // Shared anchor for every header band, including the cover-grid
+                                  // home's status band; roomy enough that the strip clears the edge.
+                                  .topPadding = 10,
+-                                 .batteryBarHeight = 20,
+-                                 .headerHeight = 84,
++                                 .batteryBarHeight = 38,
++                                 .headerHeight = 104,
+                                  .verticalSpacing = 16,
+                                  .previewPadding = 12,
+                                  .previewHeightPercent = 30,
+-                                 .contentSidePadding = 20,
++                                 .contentSidePadding = 24,
+                                  .listRowHeight = 40,
+                                  .listRowGap = 0,
+-                                 .listRowRadius = 6,
+-                                 .listInset = 20,
+-                                 .listSidePadding = 8,
++                                 .listRowRadius = 0,
++                                 .listInset = 0,
++                                 .listSidePadding = 24,
+                                  .listSelectionStyle = 1,  // light pill
+                                  .listScrollWidth = 4,
+                                  .listScrollSide = 0,
+                                  .listTitleBold = false,
+                                  .headerSidePadding = 18,
+-                                 .headerUnderlineSize = 3,
++                                 .headerUnderlineSize = 0,
+                                  .headerTitleAlign = 0,  // left
+                                  .menuRowHeight = 64,
+                                  .menuSpacing = 8,

@@ -6,6 +6,7 @@ import { buildApp, fix, lint, runApp, testOurs } from "./app.ts"
 import { testCompanion } from "./companion.ts"
 import { runEmulator } from "./emulator.ts"
 import { testGrid } from "./grid.ts"
+import { testOptics } from "./optics.ts"
 import project from "#package" with { type: "json" }
 import { bootFirmware, buildFirmware, buildRelease, testCrossPoint } from "./firmware.ts"
 
@@ -26,12 +27,18 @@ Command.make("paperside").pipe(
     command("emulator", "Run the built firmware in the emulator", runEmulator),
     command("companion", "Take Picco away from the app and bring it back", Effect.andThen(buildApp, testCompanion)),
     command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildApp, testGrid)),
+    command("optics", "Look at the ink on the screens of Picco", testOptics),
     command("lint", "Find what breaks the rules of the project", lint),
     command("fix", "Format the code and correct what the linter can", fix),
     command(
       "check",
       "Test, build and boot the firmware",
-      lint.pipe(Effect.andThen(testOurs), Effect.andThen(buildFirmware), Effect.andThen(bootFirmware))
+      lint.pipe(
+        Effect.andThen(testOurs),
+        Effect.andThen(buildFirmware),
+        Effect.andThen(bootFirmware),
+        Effect.andThen(testOptics)
+      )
     ),
     command("release", "Build and boot the files of a release", buildRelease),
     test

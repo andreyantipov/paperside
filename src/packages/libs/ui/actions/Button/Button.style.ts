@@ -48,6 +48,27 @@ export const buttonStyle = sva({
           "&:active": { opacity: "pressed" }
         }
       },
+      /** What a sheet is for. It takes the whole width. */
+      prominent: {
+        root: {
+          minHeight: "row",
+          paddingInline: "xl",
+          textStyle: "headline",
+          color: "label.onTint",
+          background: "tint.blue",
+          "&:active": { opacity: "pressed" }
+        }
+      },
+      /** Only words, below a prominent one. */
+      plain: {
+        root: {
+          minHeight: "touch",
+          paddingInline: "xl",
+          textStyle: "body",
+          color: "tint.blue",
+          "&:active": { opacity: "pressed" }
+        }
+      },
       small: {
         root: {
           minHeight: "field",

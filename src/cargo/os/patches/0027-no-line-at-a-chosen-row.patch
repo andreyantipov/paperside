@@ -1,0 +1,24 @@
+--- a/freeink-sdk/libs/ui/FreeInkUI/include/components/lists/list.h
++++ b/freeink-sdk/libs/ui/FreeInkUI/include/components/lists/list.h
+@@ -707,6 +707,7 @@
+   uint16_t consumedIndexes = 0; // item AND header indexes laid out from top
+   bool selectedDrawn = false;
+   bool previousWasRow = false;
++  bool previousWasFilled = false;
+   for (uint16_t i = top; i < props.count; ++i) {
+     // Stop before reading the next window entry. The size/layout work below
+     // dereferences `item`, so checking after it would require callers that
+@@ -791,7 +792,12 @@
+         selectedDrawn = true;
+     }
+     Rect row{rowArea.x, cursorY, rowArea.width, itemH};
+-    if (previousWasRow && !hasSectionHeading && props.separatorPaint.kind != PaintKind::None &&
++    // A filled row ends where its neighbours begin, so no line belongs to its edges.
++    const bool isFilled = props.selectionMarker == SelectionMarker::None && item.enabled &&
++                          props.selectedIndex == static_cast<int16_t>(i);
++    const bool touchesFilled = isFilled || previousWasFilled;
++    previousWasFilled = isFilled;
++    if (previousWasRow && !touchesFilled && !hasSectionHeading && props.separatorPaint.kind != PaintKind::None &&
+         rowArea.width > sidePad * 2) {
+       frame.target().fill(
+           Rect{static_cast<int16_t>(rowArea.x + sidePad), static_cast<int16_t>(row.y - (rowGap > 1 ? rowGap / 2 : 1)),

@@ -279,8 +279,8 @@ fn kept(kind: &str, path: &str) -> Option<String> {
 
 fn installed(text: &str) -> Option<Installed> {
     let [id, name, version] = text.split(' ').collect::<Vec<_>>().try_into().ok()?;
-    let mut icon = [0; 32];
-    icon[0] = 1;
+    let mut icon = vec![".".repeat(32); 32];
+    icon[0] = format!("{}#", ".".repeat(31));
     Some(Installed { id: id.into(), name: name.into(), version: version.into(), icon, has_texts: id == "notes" })
 }
 
