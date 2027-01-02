@@ -1,6 +1,6 @@
 // Keeps the app on the iPhone. The build puts the names of all its files here, and with them a new version.
-const FILES = ["./","assets/index-PljIqtPS.js","assets/index-mXh-lS_M.css","icon.png","manifest.webmanifest"]
-const VERSION = "3ef863dbdda06a29"
+const FILES = ["./","assets/index-BSrAUA30.js","assets/index-CIcoQxew.css","icon.png","manifest.webmanifest"]
+const VERSION = "c671a92df88b2645"
 
 self.addEventListener("install", (event) =>
   event.waitUntil(

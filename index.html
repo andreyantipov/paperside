@@ -10,13 +10,16 @@
     <title>Paperside</title>
     <meta
       name="description"
-      content="Open source firmware for the BOOX Picco e-reader, with a web app for your phone."
+      content="Open source firmware for the BOOX Picco e-reader, with a companion app for your phone."
     />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <!-- What is added to the Home Screen from here is the app. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <link rel="stylesheet" crossorigin href="/assets/index-BvjrEi0K.css">
+    <script type="module" crossorigin src="/assets/index-DaNU5LhQ.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-0bszhAwm.css">
   </head>
   <body>
     <header>
@@ -30,11 +33,11 @@
         <div class="words">
           <h1>Firmware for BOOX Picco</h1>
           <p>
-            Open source, with a web app for your phone. Add books in the app and read them on Picco or on the phone. The
-            two connect directly over Wi-Fi, without an account.
+            Open source, with a companion app for your phone. Add books in the app and read them on Picco or on the
+            phone. The two connect directly over Wi-Fi, without an account.
           </p>
           <nav>
-            <a class="button" href="#get">Install</a>
+            <a class="button" id="install" href="/app/">Install Companion App</a>
           </nav>
         </div>
         <div class="together">
@@ -81,9 +84,10 @@
             </p>
           </li>
           <li>
-            <h3>Phone</h3>
+            <h3>Companion app</h3>
             <p>
-              Open Sync on Picco and scan the code. The page that opens shows how to add the app to the Home Screen.
+              Add it to the Home Screen of your phone with the button above. Then open Sync on Picco and scan the code
+              in the app.
             </p>
           </li>
         </ol>
