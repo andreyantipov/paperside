@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Who comes from the code on a Picco goes on to the app. What is after "#" says which Picco it is.
+      if (/^#[\w-]{55}$/.test(location.hash)) location.replace(`/app/${location.hash}`)
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Paperside</title>
     <meta
@@ -26,8 +30,8 @@
         <div class="words">
           <h1>The same books on Picco and iPhone</h1>
           <p>
-            Paperside is open firmware for the BOOX Picco e-reader, with an iPhone app. Add a book on your phone and read it
-            on paper. Both remember where you stopped.
+            Paperside is open firmware for the BOOX Picco e-reader, with an iPhone app. Add a book on your phone and
+            read it on paper. Both remember where you stopped.
           </p>
           <nav>
             <a class="button" href="#get">Get Paperside</a>
@@ -52,23 +56,37 @@
       </section>
 
       <section class="pair">
-        <img class="picco" src="/assets/picco-desktop-BaXygybh.png" width="480" height="800" loading="lazy" alt="The desktop of Picco with its apps" />
+        <img
+          class="picco"
+          src="/assets/picco-desktop-BaXygybh.png"
+          width="480"
+          height="800"
+          loading="lazy"
+          alt="The desktop of Picco with its apps"
+        />
         <div>
           <h2>A small computer made of paper</h2>
           <p>
-            Picco gets a desktop, a dock and apps, drawn in black and white for e-ink. Swipe up and you are home. Calendar
-            and Notes are there already, and anyone can write another app.
+            Picco gets a desktop, a dock and apps, drawn in black and white for e-ink. Swipe up and you are home.
+            Calendar and Notes are there already, and anyone can write another app.
           </p>
         </div>
       </section>
 
       <section class="pair turned">
-        <img class="picco" src="/assets/picco-cover-CJRvp_TI.png" width="480" height="800" loading="lazy" alt="The cover of Frankenstein on Picco" />
+        <img
+          class="picco"
+          src="/assets/picco-cover-CJRvp_TI.png"
+          width="480"
+          height="800"
+          loading="lazy"
+          alt="The cover of Frankenstein on Picco"
+        />
         <div>
           <h2>Only the two of them</h2>
           <p>
-            Your phone and Picco talk to each other directly. There is no account, no cloud and no server with your books.
-            It works on a plane, in a forest, and anywhere else without internet.
+            Your phone and Picco talk to each other directly. There is no account, no cloud and no server with your
+            books. It works on a plane, in a forest, and anywhere else without internet.
           </p>
         </div>
       </section>
@@ -86,8 +104,8 @@
           <li>
             <h3>On the iPhone</h3>
             <p>
-              Open Sync on Picco and scan its code. The app goes on your Home Screen without the App Store, and opens with
-              all your books when Picco is not there.
+              Open Sync on Picco and scan its code. The app goes on your Home Screen without the App Store, and opens
+              with all your books when Picco is not there.
             </p>
           </li>
         </ol>
