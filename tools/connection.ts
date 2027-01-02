@@ -38,7 +38,7 @@ export const testConnection = Effect.gen(function* () {
   yield* runServer(card, port).pipe(Scope.provide(first))
   yield* Effect.promise(async () => {
     await page.goto(app)
-    await shows(page, "Install Paperside")
+    await shows(page, "Step 1 of 3")
     await syncs(page, "Connected")
     await shows(page, "Download the profile")
     assert.ok(!(await textOf(page)).includes("Open the Share menu"), "The icon would keep the address without HTTPS")

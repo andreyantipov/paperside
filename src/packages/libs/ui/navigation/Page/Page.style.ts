@@ -69,6 +69,10 @@ export const pageStyle = sva({
           gridArea: "1 / 1 / 2 / 3",
           paddingInline: "0",
           paddingBlock: "0",
+          // It never goes below the buttons beside it.
+          minWidth: "0",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
           whiteSpace: "nowrap",
           transformOrigin: "left",
           transition: "shrink"

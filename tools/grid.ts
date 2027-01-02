@@ -116,6 +116,27 @@ function audit(unit: number, finger: number) {
     }
   })
 
+  // Words below a button can be read neither there nor beside it.
+  for (const element of all) {
+    for (const node of element.childNodes) {
+      if (!(node instanceof Text) || node.data.trim() === "" || aside(element)) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      // Nobody sees what comes after the "…".
+      const box = element.getBoundingClientRect()
+      const cut = getComputedStyle(element).overflowX !== "visible"
+      for (const { left, top, right, bottom } of range.getClientRects()) {
+        if (cut && top > box.bottom - 1) continue
+        const words = new DOMRect(left, top, Math.min(right, cut ? box.right : Infinity) - left, bottom - top)
+        for (const target of targets) {
+          if (layer(element) !== layer(target) || target.contains(element) || element.contains(target)) continue
+          if (overlap(words, target.getBoundingClientRect()) > 1)
+            problems.add(`${name(element)} goes below ${name(target)}`)
+        }
+      }
+    }
+  }
+
   // Only the window in front has a focus, so its styles are given to an attribute.
   const focused = document.createElement("style")
   focused.textContent = [...document.styleSheets]
@@ -273,8 +294,11 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
   <div style="position:absolute;left:16px;top:600px;width:300px;display:flex">
     <div style="width:40px;overflow-wrap:anywhere">Installed</div></div>
+  <b style="position:absolute;left:16px;top:700px">Long title</b>
+  <button style="position:absolute;left:32px;top:690px;width:44px;height:44px" aria-label="Over it"></button>
   <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
 const faults = [
+  "goes below",
   "off the grid",
   "too small",
   "overlap",

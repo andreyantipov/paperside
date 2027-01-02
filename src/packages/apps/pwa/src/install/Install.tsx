@@ -27,7 +27,7 @@ function Certificate() {
     return () => document.removeEventListener("visibilitychange", goOn)
   })
   return (
-    <Page title="Install Paperside" back={isOnHomeScreen() ? "/settings/status" : undefined} action={<Connection />}>
+    <Page title="Install" back={isOnHomeScreen() ? "/settings/status" : undefined} action={<Connection />}>
       <Group
         title="Step 1 of 3: Profile"
         note="With it, your iPhone joins Picco by itself, and nobody else can read what you send to it. Your Picco has made it, and it is good for this reader only."
@@ -86,7 +86,7 @@ export function Trust() {
     return () => document.removeEventListener("visibilitychange", lookAgain)
   })
   return (
-    <Page title="Install Paperside" back="/install" action={<Connection />}>
+    <Page title="Install" back="/install" action={<Connection />}>
       <Group
         title="Step 2 of 3: Trust"
         note={
@@ -120,7 +120,7 @@ export function Trust() {
 
 /** On the Home Screen the app keeps its files and opens without Picco. */
 const AddToHomeScreen = () => (
-  <Page title="Install Paperside" action={<Connection />}>
+  <Page title="Install" action={<Connection />}>
     <Group
       title="Step 3 of 3: Home Screen"
       note="From there, Paperside also opens without Picco, with all your books. Remove an older icon."
