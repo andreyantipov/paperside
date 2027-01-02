@@ -40,13 +40,29 @@
         "c=IN IP4 0.0.0.0", "a=mid:0", `a=ice-ufrag:${name}`, `a=ice-pwd:${name}`, `a=fingerprint:sha-256 ${print.toUpperCase().match(/../g).join(":")}`,
         "a=setup:passive", "a=sctp-port:5000", "a=max-message-size:65536", `a=candidate:1 1 udp 2130706431 ${host} ${port} typ host`, "a=end-of-candidates", ""].join("\r\n")
     })
-    const WHOLE = 8 * 1024 * 1024
+    const MB = 1024 * 1024
     let got = 0, start = 0
+    const speed = (bytes) => `${(bytes / 1024 / ((performance.now() - start) / 1000)).toFixed(0)} KB/s`
+    // First two megabytes from the reader, then half a one to it, which it answers with what it has.
+    const upload = async () => {
+      start = performance.now()
+      for (let left = MB / 2; left > 0; left -= 8192) {
+        while (channel.bufferedAmount > 65536) await new Promise((next) => setTimeout(next, 5))
+        channel.send(new Uint8Array(8192))
+      }
+      channel.send("received")
+    }
+    let sending = false
     channel.onopen = () => (say(`Connected in ${time()}`), channel.send("Hello from the phone"))
     channel.onmessage = ({ data }) => {
-      if (typeof data === "string") return say(`Reader: ${data}`), (start = performance.now()), channel.send(`send ${WHOLE}`)
+      if (typeof data === "string") {
+        say(`Reader: ${data}`)
+        if (sending) return say(`To the reader: ${speed(MB / 2)}. It works.`)
+        start = performance.now()
+        return channel.send(`send ${2 * MB}`)
+      }
       got += data.byteLength
-      if (got >= WHOLE) say(`8 MB in ${((performance.now() - start) / 1000).toFixed(1)} s. It works.`)
+      if (got >= 2 * MB && !sending) (sending = true), say(`From the reader: ${speed(got)}`), upload()
     }
     setTimeout(() => channel.readyState !== "open" && say("No answer after 15 s"), 15000)
   }
