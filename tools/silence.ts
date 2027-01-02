@@ -60,6 +60,11 @@ export const testSilence = Effect.gen(function* () {
     // Somebody closes the app. The next time the book goes on where it was.
     await page.waitForTimeout(500)
     await page.goto(closed)
+    await goWrong(page, [isAway])
+    await page.goto(app)
+    // Without Picco the iPhone still knows how the book looks.
+    await shows(page, "How it is called")
+    await page.goto(closed)
     await goWrong(page, [])
     await page.goto(app)
     await until("the large book is here", async () => (await booksOn(page)) === 3, 20)
