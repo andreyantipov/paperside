@@ -244,12 +244,15 @@ const examine = Effect.fn("examine")(function* (page: Page, url: string, button?
     await page.goto("about:blank")
     await page.goto(url)
     if (text !== 17) await page.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
-    // The app asks the server for what it shows.
-    const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""${
-      button === undefined ? "" : ` && ${press(button)} !== undefined`
-    }`
     // `waitForFunction` breaks the policy of the app, which forbids to run text.
-    for (let i = 0; i < 100 && !(await page.evaluate(ready)); i++) await page.waitForTimeout(20)
+    const wait = async (ready: string, seconds: number) => {
+      const until = Date.now() + 1000 * seconds
+      while (Date.now() < until && !(await page.evaluate(ready))) await page.waitForTimeout(20)
+    }
+    // A book is unpacked before it can be read, which takes its time on the computers of GitHub.
+    if (button !== undefined) await wait(`${press(button)} !== undefined`, 30)
+    // The app asks the server for what it shows. Some screens say for ever that they wait for it.
+    await wait(`!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`, 2)
     if (button !== undefined) {
       await page.evaluate(`void ${press(button)}.click()`)
       await page.waitForTimeout(100)
