@@ -2,6 +2,8 @@ use std::ffi::c_void;
 
 use super::Device;
 use paperside_ui::canvas::{Canvas, Icon, Picture, Rect, Style};
+use paperside_ui::presentation::menu::Item;
+use paperside_ui::wire::menu_to_wire;
 
 unsafe extern "C" {
     fn ps_draw_text(host: *mut c_void, area: *const Rect, text: *const u8, length: usize, style: *const Style);
@@ -17,6 +19,7 @@ unsafe extern "C" {
     fn ps_draw_code(host: *mut c_void, area: *const Rect, text: *const u8, length: usize);
     fn ps_touchable(host: *mut c_void, area: *const Rect, value: usize);
     fn ps_holdable(host: *mut c_void, area: *const Rect, value: usize);
+    fn ps_menu(text: *const u8, length: usize);
     fn ps_slidable(host: *mut c_void, area: *const Rect, value: usize);
 }
 
@@ -61,6 +64,10 @@ impl Canvas for Device {
     }
     fn holdable(&mut self, area: Rect, value: usize) {
         unsafe { ps_holdable(self.0, &area, value) }
+    }
+    fn menu(&mut self, items: &[Item]) {
+        let text = menu_to_wire(items);
+        unsafe { ps_menu(text.as_ptr(), text.len()) }
     }
     fn slidable(&mut self, area: Rect, value: usize) {
         unsafe { ps_slidable(self.0, &area, value) }

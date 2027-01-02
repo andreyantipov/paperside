@@ -1,7 +1,7 @@
-use paperside_ui::app::App;
-use paperside_ui::canvas::{Canvas, Font, Icon, Rect, Style};
-use paperside_ui::navigation::dock::Dock;
-use paperside_ui::testing::{MOST, Page};
+use paperside_ui::app::{App, Badge};
+use paperside_ui::canvas::{Canvas, Font, Icon, Image, Rect, Style};
+use paperside_ui::navigation::{app_icon::AppIcon, dock::Dock};
+use paperside_ui::testing::{MOST, Page, SCREEN};
 
 #[test]
 fn a_bad_grid_is_found() {
@@ -46,14 +46,26 @@ fn a_bad_grid_is_found() {
 }
 
 #[test]
-fn a_dock_has_room_for_one_to_five_apps() {
+fn a_dock_is_in_line_with_the_desktop() {
     for count in 1..=Dock::MOST {
         let mut page = Page::default();
         let icons = [Icon::Books, Icon::Sync, Icon::Settings, Icon::List, Icon::Night];
-        let apps = icons.map(|icon| App::built_in("app", "App", icon));
-        let area = Rect::new(24, 698, 432, Dock::HEIGHT);
-        Dock { apps: &apps[..count], value: Some(0), focus: Some(0) }.draw(&mut page, area);
+        let apps = icons.map(|icon| App {
+            id: "app".into(),
+            name: "App".into(),
+            icon: Image::Icon(icon),
+            actions: Vec::new(),
+            badge: Badge::None,
+            today: None,
+        });
+        Dock { apps: &apps[..count], value: Some(0), focus: Some(0) }.draw(&mut page, SCREEN);
         assert_eq!(page.touch.len(), count);
         assert_eq!(page.problems(), [""; 0]);
     }
+    for column in 0..AppIcon::COLUMNS {
+        assert_eq!(Dock::tile(column, Dock::MOST, SCREEN).x, AppIcon::place(column, SCREEN).x);
+    }
+    let plate = Dock::plate(Dock::MOST, SCREEN);
+    let around = [plate.x, SCREEN.right() - plate.right(), SCREEN.bottom() - plate.bottom()];
+    assert_eq!(around, [AppIcon::GAP; 3], "there is as much around it as in it");
 }

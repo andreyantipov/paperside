@@ -5,6 +5,7 @@
 #include "MappedInputManager.h"
 #include "paperside/components/Signs.h"
 #include "paperside/home/ControlsActivity.h"
+#include "paperside/home/MenuActivity.h"
 #include "paperside/home/SystemActivity.h"
 
 // The other half of ../../src/device/gesture.rs.
@@ -15,7 +16,8 @@ namespace paperside {
 
 Place placeOf(const std::string_view screen) {
   if (screen == "Home") return Place::Desktop;
-  const bool hangs = screen == ControlsActivity::NAME || screen == SystemActivity::NAME;
+  const bool hangs = screen == ControlsActivity::NAME || screen == SystemActivity::NAME ||
+                     screen == MenuActivity::NAME;
   return hangs ? Place::Controls : Place::App;
 }
 

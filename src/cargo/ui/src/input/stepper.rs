@@ -12,7 +12,7 @@ pub struct Stepper<'a> {
 }
 
 impl Stepper<'_> {
-    const TEXT: i16 = 2 * sizes::ICON_L;
+    const TEXT: i16 = sizes::TOUCH;
 
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
         let style = Style::new(Font::Body);

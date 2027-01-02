@@ -12,12 +12,11 @@ pub mod wire;
 
 pub mod input {
     pub mod button;
+    pub mod cells;
     pub mod check;
-    pub mod choice;
     pub mod slider;
     pub mod stepper;
     pub mod switch;
-    pub mod toggle;
 }
 pub mod collection {
     pub mod options;
@@ -28,9 +27,11 @@ pub mod layout {
     pub mod cover;
     pub mod entry;
     pub mod flow;
+    pub mod heading;
     pub mod line;
     pub mod list;
     pub mod notice;
+    pub mod tick;
 }
 pub mod navigation {
     pub mod app_icon;
@@ -45,7 +46,6 @@ pub mod presentation {
     pub mod sheet;
 }
 pub mod status {
-    pub mod message;
     pub mod progress;
 }
 

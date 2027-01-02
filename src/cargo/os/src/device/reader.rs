@@ -1,8 +1,8 @@
 use std::ffi::c_void;
 
-use super::{Device, Out, collect, string, text};
+use super::{Device, Out, apps, collect, string, text};
 use books_app::reader::{Book, Cover, Entry, Layout, Place, Reader, Scene, Setting, Start, State};
-use paperside_ui::canvas::Rect;
+use paperside_ui::canvas::{Canvas, Rect};
 
 /// Stands for no number on the C side.
 const NONE: i64 = -1;
@@ -35,7 +35,7 @@ pub struct RawState {
 }
 
 unsafe extern "C" {
-    fn ps_go_home();
+    fn ps_leave_book(host: *mut c_void);
     fn ps_book_title(host: *mut c_void, out: Out, context: *mut c_void) -> bool;
     fn ps_book_chapters(host: *mut c_void) -> usize;
     fn ps_book_first_chapter(host: *mut c_void) -> usize;
@@ -75,8 +75,8 @@ fn number(value: i64) -> Option<usize> {
 // SAFETY of every call below: pointers come from live values and are used only during the call,
 // and the host lives longer than its reader.
 impl Book for Device {
-    fn go_home(&mut self) {
-        unsafe { ps_go_home() }
+    fn leave(&mut self) {
+        unsafe { ps_leave_book(self.0) }
     }
     fn title(&mut self) -> String {
         text(|out, context| unsafe { ps_book_title(self.0, out, context) }).1
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn ps_reader_input(reader: *mut Reader, host: *mut c_void,
         1 => return reader.skip(value != 0, book),
         2 => return reader.return_from_end(),
         3 => return reader.idle(book),
-        4 => reader.open_panel(),
+        4 => return reader.choose(value, book),
         5 => reader.close_panel(),
         6 => return reader.turn_panel(value != 0, book),
         7 => return reader.press(value, book),
@@ -253,4 +253,15 @@ pub unsafe extern "C" fn ps_reader_keep(reader: *mut Reader, host: *mut c_void) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_reader_draw(reader: *mut Reader, host: *mut c_void, area: *const Rect) {
     unsafe { (*reader).draw(&mut Device(host), *area, &mut Device(host)) }
+}
+
+/// What the status bar says while the book is open.
+///
+/// # Safety
+/// As for [`ps_reader_state`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_reader_name(reader: *const Reader, host: *mut c_void) {
+    let (reader, mut device) = (unsafe { &*reader }, Device(host));
+    device.name(apps::name_of(apps::BOOKS));
+    device.menu(&reader.menu());
 }

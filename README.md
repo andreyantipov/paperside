@@ -10,6 +10,7 @@ pnpm install
 pnpm run app        # an emulated Picco and the iPhone app, updated as you edit it
 pnpm run ui         # every component of the app on one page
 pnpm run grid       # find what is wrong with the layout of the app
+pnpm run optics     # measure what is drawn on the screens of Picco, after pnpm run build
 pnpm run companion  # use the app without Picco, share everything with it and update it, while connections break
 pnpm run build      # the firmware
 pnpm run emulator   # only the emulated Picco, with the built firmware
@@ -32,6 +33,7 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 | `src/cargo/launcher`       | What Picco starts with: the desktop, the dock and the controls                        |
 | `src/cargo/apps/books`     | The library and the reader                                                            |
 | `src/cargo/apps/sync`      | How Picco and a phone find each other                                                 |
+| `src/cargo/apps/settings`  | What can be set on Picco itself                                                       |
 | `src/cargo/sdk`            | What an app that is released apart is written with                                    |
 | `src/cargo/runtime`        | Runs such an app in WebAssembly, with limits                                          |
 | `src/cargo/ui`             | What their screens are made of: components and a canvas, without the firmware         |
@@ -46,18 +48,21 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 
 ## On Picco
 
-Picco starts with its desktop: Books, Sync and the apps that were added, up to four of them large in the dock. Books has
+Picco starts with its desktop: Books, Sync, Settings and the apps that were added. An app stands in any free place, or in
+the dock, which has room for four. Books has
 the book that is being read, and below it the library, with covers or as a dense list.
 
-- The mark at the top left opens the menu of the system: Settings, Sleep and Power Off.
+- The mark at the top left opens the menu of the system: Home, Settings, Sleep and Power Off. The name of the app beside it
+  opens the menu of that app.
 - A swipe up from the bottom leads to the desktop, a swipe from the left edge leads back.
 - A swipe from the top, or from the middle of the desktop, brings the controls: the light, night, the remote, and how the
   page is turned: Auto, Portrait or Landscape.
 - A long touch on an app, a book or a line opens its menu. On the desktop it also moves an app, or pins it to the dock.
-- In a book a swipe turns the page, and a touch in the middle opens the contents and the size, lines and margins of the
-  text. After a link it also leads back.
+- In a book a swipe turns the page, and so does a touch at its left or right. A touch in the middle opens the menu: the
+  contents, the size, lines and margins of the text, and after a link the way back.
 
-All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and has the settings.
+All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and draws
+the keyboard.
 
 ## On the iPhone
 

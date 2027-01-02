@@ -25,6 +25,10 @@ export const sizes = {
   fit: { value: "fit-content" },
   icon: { value: `${tokens.sizes.icon / 17}rem` },
   symbol: { value: "56px" },
+  /** The round plate of a sign, and the 5 by 5 pixels on it with a gap of 2 points. */
+  sign: { value: "96px" },
+  pixel: { value: "8px" },
+  pixels: { value: "48px" },
   page: { value: "44rem" },
   bar: { value: "calc(env(safe-area-inset-top) + 52px)" },
   fade: { value: "{spacing.s}" },
@@ -51,7 +55,12 @@ export const sizes = {
 /** As most books are printed. */
 export const aspectRatios = { cover: { value: "2 / 3" } }
 
-export const radii = { ...px(tokens.radii), cover: { value: "{spacing.xs}" }, full: { value: "999px" } }
+export const radii = {
+  ...px(tokens.radii),
+  pixel: { value: "2px" },
+  cover: { value: "{spacing.xs}" },
+  full: { value: "999px" }
+}
 
 export const gridTemplateColumns = named("gridTemplateColumns", {
   /** Buttons, a title in the middle and buttons. */

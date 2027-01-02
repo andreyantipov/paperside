@@ -38,8 +38,8 @@ pub struct Turning {
     angle: Option<f32>,
 }
 
-/// Below this Picco lies on a table, and everything stays as it is.
-const HELD: f32 = 0.5;
+/// Below this Picco lies on a table, and everything stays as it is. Many lean it back a lot to read.
+const HELD: f32 = 0.35;
 /// How far from a side it counts as that side, in degrees. Between two of them nothing changes.
 const NEAR: f32 = 30.0;
 
@@ -62,10 +62,8 @@ impl Turning {
         }
         let angle = y.atan2(x).to_degrees();
         let Some(known) = self.known else {
-            let is_steady = self.angle.replace(angle).is_some_and(|last| wrap(angle - last).abs() < NEAR / 2.0);
-            // Exactly upright, the sensor does not tell which way it looks.
-            if is_steady && z.abs() > 0.1 {
-                self.known = Some(Known { angle, side: shown, mirrored: z < 0.0 });
+            if self.angle.replace(angle).is_some_and(|last| wrap(angle - last).abs() < NEAR / 2.0) {
+                self.known = Known::learn([x, y, z], shown);
             }
             return None;
         };
@@ -82,6 +80,16 @@ impl Turning {
 }
 
 impl Known {
+    /// From how Picco is held by somebody who reads the text on this side. A sensor is built in along the edges, so a
+    /// hand that is not straight does no harm.
+    pub fn learn([x, y, z]: Pull, side: Side) -> Option<Self> {
+        let angle = y.atan2(x).to_degrees();
+        let straight = (angle / 90.0).round() * 90.0;
+        // Exactly upright, the sensor does not tell which way it looks.
+        let is_clear = x.hypot(y) >= HELD && z.abs() > 0.1 && (angle - straight).abs() <= NEAR;
+        is_clear.then(|| Self { angle: wrap(straight), side, mirrored: z < 0.0 })
+    }
+
     /// As it is kept on the card.
     pub fn to_text(self) -> String {
         format!("{} {} {}", self.angle.round(), self.side, u8::from(self.mirrored))

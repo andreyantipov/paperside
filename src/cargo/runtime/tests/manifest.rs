@@ -1,4 +1,5 @@
 use paperside_runtime::manifest::Manifest;
+use paperside_ui::canvas::Image;
 use serde_json::{Value, json};
 
 /// A program with a long section before ours, whose length takes two bytes.
@@ -25,7 +26,17 @@ fn is_read_from_the_file_of_the_app() {
     assert_eq!((&*manifest.id, &*manifest.name, &*manifest.version), ("notes", "Notes", "0.1.0"));
     assert!(manifest.has_texts && !manifest.shows_today);
     assert_eq!(manifest.actions, ["Latest"]);
-    assert_eq!(manifest.icon[..3], [0, 0x8000_0001, 0]);
+    assert!(matches!(manifest.icon, Image::Picture(rows) if rows[..3] == [0, 0x8000_0001, 0]));
+    assert_eq!(json!(manifest.icon.rows()), notes()["icon"]);
+}
+
+#[test]
+fn an_icon_can_fill_its_plate() {
+    let mut manifest = notes();
+    manifest["icon"] = json!(vec!["#".repeat(39); 39]);
+    let icon = Manifest::of(&app(&manifest)).unwrap().icon;
+    assert!(matches!(icon, Image::Face(rows) if rows[38] == (1 << 39) - 1));
+    assert_eq!(json!(icon.rows()), manifest["icon"]);
 }
 
 #[test]
@@ -42,6 +53,7 @@ fn is_refused_if_anything_is_wrong_with_it() {
         ("texts", json!("yes")),
         ("today", json!(1)),
         ("icon", json!(["#"])),
+        ("icon", json!(vec!["#".repeat(32); 39])),
         ("icon", Value::Null),
     ] {
         let mut manifest = notes();

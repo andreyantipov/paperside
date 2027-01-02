@@ -1,24 +1,30 @@
 --- a/src/activities/ActivityManager.cpp
 +++ b/src/activities/ActivityManager.cpp
-@@ -29,6 +29,7 @@
+@@ -29,6 +29,8 @@
  #include "network/UsbDriveActivity.h"
  #include "paperside/home/ControlsActivity.h"
  #include "paperside/home/HomeActivity.h"
++#include "paperside/home/MenuActivity.h"
 +#include "paperside/home/SystemActivity.h"
  #include "paperside/network/Link.h"
  #include "paperside/network/SyncActivity.h"
  #include "paperside/reader/BooksActivity.h"
-@@ -191,6 +192,18 @@
+@@ -191,6 +193,23 @@
        return;
      }
  
-+    // The mark is there on every screen that has a status bar, and always has the same menu.
++    // The mark and the name of the app are there on every screen that has a status bar. Each has a menu: that of the mark
++    // is always the same, and that of the name is what the app says.
 +    const bool hangs = paperside::placeOf(currentActivity->name) == paperside::Place::Controls;
 +    int markX = 0;
 +    int markY = 0;
-+    const bool markTap = mappedInput.hasTouch() && !hangs && mappedInput.wasScreenTapped(markX, markY) &&
-+                         paperside::signs::isMark(markX, markY);
-+    if (markTap || meant == paperside::Meaning::System) {
++    const bool barTap = mappedInput.hasTouch() && !hangs && mappedInput.wasScreenTapped(markX, markY);
++    if (barTap && paperside::signs::isName(markX, markY)) {
++      haptic_feedback::touchAction();
++      pushActivity(std::make_unique<paperside::MenuActivity>(renderer, mappedInput, paperside::signs::menu()));
++      return;
++    }
++    if ((barTap && paperside::signs::isMark(markX, markY)) || meant == paperside::Meaning::System) {
 +      haptic_feedback::touchAction();
 +      pushActivity(std::make_unique<paperside::SystemActivity>(renderer, mappedInput));
 +      return;

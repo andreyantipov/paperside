@@ -1,12 +1,12 @@
 use books_app::library::{Book, Library, Reader, View};
-use paperside_ui::app::{BACK, Input};
+use paperside_ui::app::Input;
 use paperside_ui::navigation::window::{NEXT, show};
+use paperside_ui::presentation::menu::Item;
 use paperside_ui::testing::{Page, SCREEN};
 
 /// The values of a touch.
 const CONNECT: usize = 0;
-const VIEW: usize = 1;
-const BOOK: usize = 2;
+const BOOK: usize = 1;
 
 fn book(name: &str) -> Book {
     Book { path: format!("/{name}.epub"), title: name.into(), author: "Author".into() }
@@ -35,6 +35,9 @@ impl Reader for Fake {
     }
     fn count_books(&mut self) -> usize {
         self.library.len()
+    }
+    fn row_of(&mut self, path: &str) -> Option<usize> {
+        self.library.iter().position(|book| book.path == path)
     }
     fn library_books(&mut self, row: usize, each: &mut dyn FnMut(Book) -> bool) {
         for book in self.library.iter().skip(row) {
@@ -88,6 +91,10 @@ fn draw(library: &Library) -> Page {
     page
 }
 
+/// The lines of the menu.
+const COVERS: usize = 0;
+const LIST: usize = 1;
+
 const FORWARD: Input = Input::Turn { forward: true };
 const BACKWARD: Input = Input::Turn { forward: false };
 
@@ -105,13 +112,13 @@ fn the_book_that_is_read_is_above_the_library() {
     let mut reader = Fake { latest: Some(book("b")), library, ..Fake::default() };
     let library = Library::new(&mut reader);
     let page = draw(&library);
-    assert_eq!(page.texts.iter().filter(|text| *text == "42%").count(), 4);
-    // All four, and the view and the step back.
-    assert_eq!(page.touch.len(), 6);
-    for value in 0..4 {
+    // Each of them is there once.
+    assert_eq!(page.texts.iter().filter(|text| *text == "42%").count(), 3);
+    assert_eq!(page.touch.len(), 3);
+    for value in 0..3 {
         library.input(Input::Tap(BOOK + value), &mut reader);
     }
-    assert_eq!(reader.opened, ["/b.epub", "/a.epub", "/b.epub", "/c.epub"]);
+    assert_eq!(reader.opened, ["/b.epub", "/a.epub", "/c.epub"]);
 }
 
 #[test]
@@ -123,8 +130,9 @@ fn every_book_is_on_one_page() {
         {
             let above: Vec<_> = latest.iter().map(|book| book.path.clone()).collect();
             let mut reader = Fake { view, latest, library: books(0..count), ..Fake::default() };
-            let expected: Vec<_> =
-                above.into_iter().chain(reader.library.iter().map(|book| book.path.clone())).collect();
+            let others: Vec<_> = reader.library.iter().map(|book| book.path.clone()).collect();
+            let others = others.into_iter().filter(|path| !above.contains(path));
+            let expected: Vec<_> = above.iter().cloned().chain(others).collect();
             let library = Library::new(&mut reader);
             loop {
                 draw(&library);
@@ -144,10 +152,10 @@ fn every_book_is_on_one_page() {
 fn only_the_books_of_the_page_are_read() {
     let mut reader = Fake { library: books(0..3000), ..Fake::default() };
     let library = Library::new(&mut reader);
-    assert_eq!(reader.read, 8);
+    assert_eq!(reader.read, 7);
     library.input(FORWARD, &mut reader);
-    assert_eq!(reader.read, 16);
-    assert!(draw(&library).texts.contains(&"2 of 375".into()));
+    assert_eq!(reader.read, 14);
+    assert!(draw(&library).texts.contains(&"2 of 429".into()));
 }
 
 #[test]
@@ -197,7 +205,8 @@ fn a_page_that_is_gone_becomes_the_last_one() {
 fn without_a_book_that_was_opened_there_is_only_the_library() {
     let mut reader = Fake { library: vec![book("a")], ..Fake::default() };
     let library = Library::new(&mut reader);
-    assert_eq!(draw(&library).texts, ["a", "Author", "42%", "Books"]);
+    // The letter on the cover comes before the title.
+    assert_eq!(draw(&library).texts, ["All Books", "a", "a", "Author", "42%"]);
 }
 
 /// Touches these words, as a finger does.
@@ -234,10 +243,10 @@ fn a_long_touch_shows_what_can_be_done_with_a_book() {
 
         // A touch beside the menu only puts it away.
         library.input(Input::Hold(BOOK + 2), &mut reader);
-        let close = draw(&library).touch.last().unwrap().1;
+        let close = draw(&library).touch[0].1;
         assert!(library.input(Input::Tap(close), &mut reader));
         assert_eq!(reader.opened.len(), 1);
-        assert!(!library.input(Input::Hold(VIEW), &mut reader));
+        assert!(!library.input(Input::Hold(CONNECT), &mut reader));
     }
 }
 
@@ -246,7 +255,7 @@ fn an_empty_card_leads_to_a_phone() {
     let mut reader = Fake::default();
     let library = Library::new(&mut reader);
     let touch: Vec<_> = draw(&library).touch.into_iter().map(|(_, value)| value).collect();
-    assert_eq!(touch, [CONNECT, BACK]);
+    assert_eq!(touch, [CONNECT]);
     for input in [Input::Tap(CONNECT), Input::Next, Input::Confirm, Input::Tap(BOOK)] {
         library.input(input, &mut reader);
     }
@@ -314,10 +323,11 @@ fn a_list_without_covers_has_more_books_on_a_page() {
     let mut reader = Fake { library: books(0..20), ..Fake::default() };
     let library = Library::new(&mut reader);
     assert!(draw(&library).texts.contains(&"1 of 3".into()));
-    assert!(library.input(Input::Tap(VIEW), &mut reader));
+    assert_eq!(draw(&library).menu, [Item::new("Covers").chosen(true), Item::new("List")]);
+    assert!(library.input(Input::Menu(LIST), &mut reader));
     while library.idle(&mut reader) {}
     assert_eq!((reader.view, reader.covers.len()), (View::List, 0));
     assert!(draw(&library).texts.contains(&"1 of 2".into()));
-    library.input(Input::Tap(VIEW), &mut reader);
+    library.input(Input::Menu(COVERS), &mut reader);
     assert_eq!(reader.view, View::Covers);
 }

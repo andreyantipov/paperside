@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use super::{Out, string, text};
+use super::{Out, add, text};
 use sync_app::networks::{Moment, Networks, Radio};
 
 unsafe extern "C" {
@@ -21,12 +21,6 @@ unsafe extern "C" {
 }
 
 struct Device;
-
-extern "C" fn add(context: *mut c_void, name: *const u8, length: usize) -> bool {
-    // SAFETY: the context is the list passed with this function, and the name lives for this call.
-    unsafe { (*context.cast::<Vec<String>>()).push(string(name, length)) }
-    true
-}
 
 // SAFETY of every call below: pointers come from live values and are used only during the call.
 impl Radio for Device {

@@ -1,6 +1,7 @@
 /** What holds for the whole page, and how one page follows another. */
 import { defineGlobalStyles } from "@pandacss/dev"
 
+const settle = "settle 0.45s token(easings.system) both"
 const slide = (name: string) => `${name} 0.42s token(easings.system) both`
 
 export const globalCss = defineGlobalStyles({
@@ -52,10 +53,22 @@ export const globalCss = defineGlobalStyles({
     height: "100%",
     objectFit: "fill",
     mixBlendMode: "normal",
-    animation: "none"
+    animation: settle
   },
-  "html[data-turn=open]::view-transition-old(book)": { animation: "vanish 0.3s linear both", zIndex: "1" },
-  "html[data-turn=close]::view-transition-new(book)": { animation: "appear 0.2s linear both", zIndex: "1" },
+  "::view-transition-image-pair(book)": { overflow: "hidden", borderRadius: "token(radii.tile)", animation: settle },
+  // The cover keeps its shape.
+  "html[data-turn=open]::view-transition-old(book)": {
+    height: "auto",
+    transformOrigin: "50% 0",
+    animation: `vanish 0.2s 0.06s linear both, ${settle}`,
+    zIndex: "1"
+  },
+  "html[data-turn=close]::view-transition-new(book)": {
+    height: "auto",
+    transformOrigin: "50% 0",
+    animation: `appear 0.12s linear both, ${settle}`,
+    zIndex: "1"
+  },
   // Without a cover on the screen it comes from below and goes back there.
   "html[data-turn=open]::view-transition-new(book):only-child": { animation: slide("fromBelow") },
   "html[data-turn=close]::view-transition-old(book):only-child": { animation: slide("toBelow") },

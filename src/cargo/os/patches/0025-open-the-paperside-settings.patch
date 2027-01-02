@@ -1,0 +1,21 @@
+--- a/src/activities/ActivityManager.cpp
++++ b/src/activities/ActivityManager.cpp
+@@ -30,6 +30,7 @@
+ #include "paperside/home/ControlsActivity.h"
+ #include "paperside/home/HomeActivity.h"
+ #include "paperside/home/MenuActivity.h"
++#include "paperside/home/SettingsActivity.h"
+ #include "paperside/home/SystemActivity.h"
+ #include "paperside/network/Link.h"
+ #include "paperside/network/SyncActivity.h"
+@@ -398,8 +399,8 @@
+ #endif
+ }
+ 
+-void ActivityManager::goToSettings(const SettingsSection openSection) {
+-  replaceActivity(std::make_unique<SettingsListActivity>(renderer, mappedInput, openSection));
++void ActivityManager::goToSettings(SettingsSection) {
++  replaceActivity(std::make_unique<paperside::SettingsActivity>(renderer, mappedInput));
+ }
+ 
+ void ActivityManager::goToFileBrowser(std::string path) {

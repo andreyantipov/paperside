@@ -38,7 +38,7 @@ export const testConnection = Effect.gen(function* () {
   yield* runServer(card, port).pipe(Scope.provide(first))
   yield* Effect.promise(async () => {
     await page.goto(app)
-    await shows(page, "Install Paperside")
+    await shows(page, "Step 1 of 3")
     await syncs(page, "Connected")
     await shows(page, "Download the profile")
     assert.ok(!(await textOf(page)).includes("Open the Share menu"), "The icon would keep the address without HTTPS")
@@ -110,12 +110,16 @@ export const testConnection = Effect.gen(function* () {
     await press(page, "Try Now")
     await until("it gives up", async () => (await textOf(page)).includes("Try Now"))
     assert.ok(await isOpen(page), "What to do is gone although nothing has changed")
+    await press(page, "Scan the Code")
+    await shows(page, "Point the Camera at it")
+    await press(page, "Back")
   })
 
   // Sync is on again. Nobody touches the iPhone.
   const second = yield* visit
   yield* runServer(card, port).pipe(Scope.provide(second))
   yield* Effect.promise(async () => {
+    await until("it says that they are connected", async () => (await textOf(page)).includes("go back and forth"), 20)
     await until("the sheet closes by itself", async () => !(await isOpen(page)), 20)
     await syncs(page, "Connected")
     await page.goto(`${app}#/books`)

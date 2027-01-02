@@ -28,5 +28,25 @@ pub unsafe extern "C" fn ps_desktop_input(desktop: *const Desktop, host: *mut c_
 /// As for [`ps_desktop_input`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_desktop_draw(desktop: *const Desktop, host: *mut c_void, area: *const Rect) {
-    unsafe { (*desktop).draw(&mut Device(host), *area) }
+    let mut device = Device(host);
+    device.name("");
+    unsafe { (*desktop).draw(&mut device, *area) }
+}
+
+/// The finger that holds something is here.
+///
+/// # Safety
+/// As for [`ps_desktop_input`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_desktop_drag(desktop: *const Desktop, x: i16, y: i16) -> bool {
+    unsafe { &*desktop }.drag((x, y))
+}
+
+/// It has left the screen.
+///
+/// # Safety
+/// As for [`ps_desktop_input`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_desktop_let_go(desktop: *const Desktop, host: *mut c_void) -> bool {
+    unsafe { &*desktop }.let_go(&mut Device(host))
 }

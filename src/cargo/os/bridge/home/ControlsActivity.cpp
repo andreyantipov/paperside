@@ -15,7 +15,6 @@
 
 using paperside::ControlsActivity;
 using paperside::Surface;
-using Settings = CrossPointSettings;
 
 // The other half of ../../src/device/controls.rs.
 extern "C" {
@@ -65,7 +64,7 @@ void ps_set_level(const uint8_t level, const uint8_t percent) {
 int32_t ps_control(const uint8_t control) {
   switch (control) {
     case NIGHT:
-      return slideSwitchOwns(Settings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
+      return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE) ? NONE : SETTINGS.screenInverted != 0;
     case LIGHT:
       return Frontlight.present() ? Frontlight.isOn() : NONE;
     case BLUETOOTH:
@@ -83,6 +82,8 @@ void ps_set_side(const uint8_t side) { SETTINGS.orientation = side; }
 
 bool ps_can_feel() { return halTiltSensor.isAvailable(); }
 
+bool ps_feel(float* pull) { return halTiltSensor.readGravity(pull[0], pull[1], pull[2]); }
+
 // The book turns once it is in front again. Elsewhere nothing is seen of it.
 void ps_controls_turned(void* host) {
   if (activityManager.isReaderActivity()) controlsOf(host).close();
@@ -96,11 +97,15 @@ namespace paperside {
 
 void ControlsActivity::onEnter() {
   Activity::onEnter();
+  // It takes a while to wake, and is asked as soon as somebody chooses that the text turns by itself.
+  halTiltSensor.watchGravity(true);
   open();
 }
 
 void ControlsActivity::onExit() {
   closeRouting();
+  // A book that turns by itself asks for it again.
+  halTiltSensor.watchGravity(false);
   // The light is changed many times while a finger moves.
   SETTINGS.saveToFile();
   Activity::onExit();

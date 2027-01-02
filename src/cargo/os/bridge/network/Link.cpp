@@ -192,7 +192,7 @@ bool Link::isNeededBy(const std::string_view screen) {
   constexpr std::string_view SCREENS[] = {
       "BleSettings",      "Boot",         "CalibreConnect", "ClockSync",    "Crash",
       "CrossPointWebServer", "DessenApp", "FontDownload",   "KOReaderAuth", "KOReaderSync",
-      "NetworkModeSelection", "OpdsBookBrowser", "OtaUpdate", "PluginCatalog", "PluginHubInstall",
+      "NetworkModeSelection", "OpdsBookBrowser", "OtaUpdate", "PapersidePlace", "PluginCatalog", "PluginHubInstall",
       "SdFirmwareUpdate", "Sleep",        "UsbDrive",       "WifiSelection",
   };
   return std::find(std::begin(SCREENS), std::end(SCREENS), screen) != std::end(SCREENS);

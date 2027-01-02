@@ -1,10 +1,12 @@
-//! What hangs from the mark of Paperside in the corner of every screen: what is done with Picco itself. It is the same
-//! everywhere, as the first menu of a Mac is.
+//! The two menus of the status bar, which is the same on every screen. From the mark hangs what is done with Picco itself,
+//! as the first menu of a Mac does, and from the name of the app beside it what the app says.
 
 use paperside_ui::canvas::{Canvas, Rect};
-use paperside_ui::presentation::{alert::Alert, menu::Menu};
+use paperside_ui::presentation::alert::Alert;
+use paperside_ui::presentation::menu::{Hanging, Item, Menu};
 
 pub trait System {
+    fn go_home(&mut self);
     fn open_settings(&mut self);
     fn sleep(&mut self);
     /// Draws it again with the question whether to turn it off.
@@ -13,18 +15,17 @@ pub trait System {
     fn close(&mut self);
 }
 
-const ITEMS: [&str; 3] = ["Settings", "Sleep", "Power Off"];
-
 /// What a touch means. The lines follow.
 const CLOSE: usize = 0;
 const ITEM: usize = 1;
-const POWER_OFF: usize = ITEM + ITEMS.len();
+const POWER_OFF: usize = ITEM + 4;
 
 pub fn touch(value: usize, system: &mut dyn System) {
     match value.checked_sub(ITEM) {
-        Some(0) => system.open_settings(),
-        Some(1) => system.sleep(),
-        Some(2) => system.ask(),
+        Some(0) => system.go_home(),
+        Some(1) => system.open_settings(),
+        Some(2) => system.sleep(),
+        Some(3) => system.ask(),
         _ if value == POWER_OFF => system.power_off(),
         _ => system.close(),
     }
@@ -37,6 +38,15 @@ pub fn draw(canvas: &mut dyn Canvas, screen: Rect, asks: bool) {
         canvas.pattern(screen);
         return Alert { title, text, action: ("Power Off", POWER_OFF), cancel: CLOSE }.draw(canvas, screen);
     }
-    // Without these two Picco is ready at once, so they stand apart.
-    Menu { items: &ITEMS, apart: Some(1), value: ITEM, close: CLOSE }.hang(canvas, screen);
+    let items = [Item::new("Home"), Item::new("Settings"), Item::new("Sleep").apart(), Item::new("Power Off").apart()];
+    Menu { items: &items, value: ITEM, close: CLOSE }.hang(canvas, screen, Hanging::MARK);
+}
+
+/// Which line of the menu of the app was touched. Nothing puts it away.
+pub const fn touched(value: usize) -> Option<usize> {
+    value.checked_sub(ITEM)
+}
+
+pub fn draw_app(canvas: &mut dyn Canvas, screen: Rect, items: &[Item]) {
+    Menu { items, value: ITEM, close: CLOSE }.hang(canvas, screen, Hanging::NAME);
 }

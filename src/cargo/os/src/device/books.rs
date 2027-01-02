@@ -4,7 +4,7 @@ use books_app::library::{Book, Library, Reader, View};
 use paperside_ui::canvas::Rect;
 use paperside_ui::navigation::window::show;
 
-use super::{Device, Out, input, string, text, webserver};
+use super::{Device, Out, apps, input, string, text, webserver};
 
 type EachBook = extern "C" fn(
     context: *mut c_void,
@@ -19,6 +19,8 @@ type EachBook = extern "C" fn(
 unsafe extern "C" {
     fn ps_latest_book(each: EachBook, context: *mut c_void);
     fn ps_count_books() -> usize;
+    /// Negative if it is not there.
+    fn ps_row_of_book(path: *const u8, length: usize) -> i32;
     fn ps_library_books(row: usize, each: EachBook, context: *mut c_void);
     fn ps_check_library() -> bool;
     fn ps_progress(path: *const u8, length: usize) -> i32;
@@ -61,6 +63,9 @@ impl Reader for Device {
     }
     fn count_books(&mut self) -> usize {
         unsafe { ps_count_books() }
+    }
+    fn row_of(&mut self, path: &str) -> Option<usize> {
+        usize::try_from(unsafe { ps_row_of_book(path.as_ptr(), path.len()) }).ok()
     }
     fn library_books(&mut self, row: usize, mut visit: &mut dyn FnMut(Book) -> bool) {
         unsafe { ps_library_books(row, each, (&raw mut visit).cast()) }
@@ -135,5 +140,7 @@ pub unsafe extern "C" fn ps_books_idle(books: *const Library, host: *mut c_void)
 /// As for [`ps_books_input`]; `area` is a valid rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ps_books_draw(books: *const Library, host: *mut c_void, area: *const Rect) {
-    unsafe { show(&*books, &mut Device(host), *area) }
+    let mut device = Device(host);
+    device.name(apps::name_of(apps::BOOKS));
+    unsafe { show(&*books, &mut device, *area) }
 }

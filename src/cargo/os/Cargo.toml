@@ -17,4 +17,5 @@ paperside-runtime.workspace = true
 paperside-sdk.workspace = true
 paperside-ui.workspace = true
 paperside-webserver.workspace = true
+settings-app.workspace = true
 sync-app.workspace = true

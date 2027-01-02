@@ -32,10 +32,10 @@ fn codes(screen: &Screen) -> Vec<String> {
     draw(screen).codes
 }
 
-/// Touches the switch, which is all there is to touch beside the step back.
+/// Touches the switch, which is all there is to touch.
 fn turn(screen: &Screen, device: &mut Fake) -> bool {
     let touch = draw(screen).touch;
-    assert_eq!(touch.len(), 2);
+    assert_eq!(touch.len(), 1);
     screen.input(Input::Tap(touch[0].1), device)
 }
 

@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use launcher::turn::{Known, TO_THE_LEFT, Turn, Turning, UPRIGHT};
+use launcher::turn::{Known, Pull, TO_THE_LEFT, Turn, Turning, UPRIGHT};
 
 use super::files;
 
@@ -15,6 +15,8 @@ unsafe extern "C" {
     fn ps_side() -> u8;
     fn ps_set_side(side: u8);
     fn ps_can_feel() -> bool;
+    /// Writes three numbers. Returns `false` if the sensor sleeps.
+    fn ps_feel(pull: *mut f32) -> bool;
 }
 
 static TURNING: Mutex<Option<Turning>> = Mutex::new(None);
@@ -34,11 +36,22 @@ pub fn now() -> Turn {
     if unsafe { ps_side() } % 2 == 0 { Turn::Portrait } else { Turn::Landscape }
 }
 
+fn feel() -> Option<Pull> {
+    let mut pull = Pull::default();
+    unsafe { ps_feel(pull.as_mut_ptr()) }.then_some(pull)
+}
+
+fn kept() -> Option<Known> {
+    Known::from_text(&String::from_utf8_lossy(&files::read(AUTO)?))
+}
+
 pub fn set(turn: Turn) {
     if turn == Turn::Auto {
-        // It learns anew, so whoever finds the text turned in a wrong way only chooses it again.
-        files::write(AUTO, NOTHING_YET.as_bytes());
-        return keep(Some(Turning::default()));
+        // Whoever touches it reads what is written there, so this very moment tells which way up is. A moment later
+        // Picco may be turned already, to see whether it works. On a table, what was learned before still holds.
+        let known = feel().and_then(|pull| Known::learn(pull, unsafe { ps_side() })).or_else(kept);
+        files::write(AUTO, known.map_or_else(|| NOTHING_YET.into(), Known::to_text).as_bytes());
+        return keep(Some(Turning::new(known)));
     }
     files::remove(AUTO);
     keep(None);
@@ -50,13 +63,16 @@ pub fn set(turn: Turn) {
     }
 }
 
-/// A book was opened. Returns whether the sensor is needed for it.
+/// A book was opened.
 #[unsafe(no_mangle)]
-pub extern "C" fn ps_turn_begin() -> bool {
-    let kept = files::read(AUTO).filter(|_| can_feel());
-    let is_auto = kept.is_some();
-    keep(kept.map(|text| Turning::new(Known::from_text(&String::from_utf8_lossy(&text)))));
-    is_auto
+pub extern "C" fn ps_turn_begin() {
+    keep((now() == Turn::Auto).then(|| Turning::new(kept())));
+}
+
+/// Whether the sensor is needed. It can be chosen while a book is open.
+#[unsafe(no_mangle)]
+pub extern "C" fn ps_turns_itself() -> bool {
+    TURNING.lock().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
 /// What the sensor feels. Turns the text if Picco is held in another way by now.

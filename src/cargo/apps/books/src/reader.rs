@@ -7,6 +7,7 @@ mod panel;
 
 use panel::Panel;
 use paperside_ui::canvas::{Canvas, Rect};
+use paperside_ui::presentation::menu::Item;
 
 /// How many pages are laid out at once while somebody waits for one of them, and while nobody does.
 const WAITING: usize = 8;
@@ -133,8 +134,8 @@ pub trait Book {
     fn setting(&mut self, setting: Setting) -> u16;
     /// The next value of a setting, or the one before. Returns whether there is one.
     fn change(&mut self, setting: Setting, more: bool) -> bool;
-    /// Back to the desktop.
-    fn go_home(&mut self);
+    /// To all books. This one is not open any more.
+    fn leave(&mut self);
 }
 
 enum Goal {
@@ -361,8 +362,14 @@ impl Reader {
         false
     }
 
-    pub fn open_panel(&mut self) {
-        self.panel = Panel::Controls;
+    /// What hangs from the name of the app while the book is open.
+    pub fn menu(&self) -> Vec<Item> {
+        panel::menu(self).into_iter().map(|(item, _)| item).collect()
+    }
+
+    /// A line of that was touched. Returns whether the page must be drawn again.
+    pub fn choose(&mut self, line: usize, book: &mut dyn Book) -> bool {
+        panel::choose(self, line, book)
     }
 
     /// A touch of something that lies over the page. Returns whether it must be drawn again.

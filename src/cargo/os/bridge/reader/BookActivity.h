@@ -37,6 +37,8 @@ class BookActivity final : public ReaderActivity, public Surface {
   bool build(int pages);
   bool load(int at);
   bool change(uint8_t setting, bool more);
+  // To all books.
+  void leave();
 
  private:
   // Somebody went back to the library. Every other way out leaves the book open.
@@ -79,7 +81,6 @@ class BookActivity final : public ReaderActivity, public Surface {
   ReaderRenderSpec spec() const;
   void sayWaiting();
   void drawText();
-  void drawStatus();
   void drawPage();
   void showPage();
   void showGrays(bool pictures, uint8_t* low, uint8_t* high);
@@ -100,7 +101,6 @@ class BookActivity final : public ReaderActivity, public Surface {
   int queued = 0;
   uint8_t orientation = 0;
   // Picco finds out by itself how it is held.
-  bool turnsItself = false;
   uint32_t feltAt = 0;
 
   // Somebody waits for a page.
@@ -109,8 +109,6 @@ class BookActivity final : public ReaderActivity, public Surface {
   uint32_t waitingSince = 0;
   bool radioStopped = false;
 
-  int titleChapter = -1;
-  std::string chapterTitle;
   HalMemory::PsramBuffer planes;
 };
 

@@ -36,9 +36,6 @@ namespace {
 
 constexpr fui::ActionId TOUCH = 1;
 
-// CrossPoint puts the clock and the battery here on every screen. As much is left below them as above.
-constexpr int BAR = 2 * BaseTheme::HEADER_STATUS_TOP + BaseTheme::HEADER_STATUS_HEIGHT;
-
 constexpr int NOT_SHOWN = -1;
 std::atomic<int> shownBattery{NOT_SHOWN};
 
@@ -108,7 +105,7 @@ void ps_clear(void* host, const PsRect* area, const uint8_t radius) {
 }
 
 void ps_draw_icon(void* host, const uint8_t icon, const int32_t x, const int32_t y, const bool white) {
-  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon, &homeIcon, &lightIcon, &backIcon, &plusIcon, &moreIcon};
+  static constexpr const freeink::Icon* ICONS[] = {&settingsIcon, &nightIcon, &syncIcon, &bluetoothIcon, &booksIcon, &listIcon, &coversIcon, &homeIcon, &lightIcon, &backIcon, &plusIcon, &moreIcon, &refreshIcon, &autoIcon, &portraitIcon, &landscapeIcon, &forwardIcon, &keysIcon, &wifiIcon, &clockIcon, &downloadIcon, &aboutIcon};
   if (icon >= std::size(ICONS)) return;
   const auto& image = *ICONS[icon];
   const fui::Rect area{static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(image.w),
@@ -146,6 +143,10 @@ void ps_holdable(void* host, const PsRect* area, const size_t value) {
   surface.shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value), fui::InputTouch | fui::InputLongPress,
                              fui::StateNormal);
 }
+
+void ps_name(const uint8_t* name, const size_t length) { paperside::signs::setName(text(name, length)); }
+
+void ps_menu(const uint8_t* menu, const size_t length) { paperside::signs::setMenu(text(menu, length)); }
 
 void ps_slidable(void* host, const PsRect* area, const size_t value) {
   surfaceOf(host).shown->frame().hit(rect(*area), TOUCH, static_cast<int16_t>(value),
@@ -195,7 +196,10 @@ void Surface::paint(const bool over) {
     gfx.clearScreen();
   }
   renderUi();
-  // The same band as on every other screen, so the clock and the battery never move.
+  drawBar();
+}
+
+void Surface::drawBar() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect header{0, metrics.topPadding, gfx.getScreenWidth(), metrics.batteryBarHeight};
   GUI.drawHeader(gfx, header, nullptr);

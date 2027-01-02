@@ -1,4 +1,4 @@
-/** An icon as Picco draws it: 32 rows of 32 letters, and `#` is black. */
+/** An icon as Picco draws it: as many rows as it has letters in each of them, and `#` is black. */
 export const PixelIcon = (props: { rows: ReadonlyArray<string> }) => {
   const path = () =>
     props.rows
@@ -7,7 +7,7 @@ export const PixelIcon = (props: { rows: ReadonlyArray<string> }) => {
       )
       .join("")
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
+    <svg viewBox={`0 0 ${props.rows.length} ${props.rows.length}`} aria-hidden="true">
       <path d={path()} fill="currentColor" />
     </svg>
   )

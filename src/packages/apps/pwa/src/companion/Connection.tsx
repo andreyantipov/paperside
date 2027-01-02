@@ -1,7 +1,7 @@
 /** Whether the app and Picco are connected, and what to do if they are not. */
-import { Button, CameraIcon, createSheet, Group, Row, Sheet, SyncIcon, Tile, WifiIcon } from "@paperside/ui"
-import type { JSX } from "@solidjs/web"
-import { createEffect } from "solid-js"
+import { Button, createSheet, PromptSheet, SyncIcon } from "@paperside/ui"
+import { createEffect, createSignal } from "solid-js"
+import { openSettings } from "@pwa/install/safari.ts"
 import { away, near } from "@pwa/picco/presence.ts"
 import { apps } from "./apps.ts"
 import { sync } from "./companion.ts"
@@ -51,42 +51,52 @@ export const Connection = () => (
   </Button>
 )
 
-const Way = (props: { icon: JSX.Element; title: string; note: string }) => (
-  <Row title={props.title} note={props.note} icon={<Tile color="blue">{props.icon}</Tile>} />
-)
+/** Long enough to see that it has worked. */
+const SEEN = 1600
 
-/** It closes by itself as soon as they are connected. */
+/** It looks for Picco all the time, and closes by itself as soon as they are connected. */
 export function ConnectSheet() {
-  createEffect(near, (isNear) => void (isNear && sheet.close()))
-  const network = () => reader.status()?.network
+  const [byCode, setByCode] = createSignal(false)
+  createEffect(near, (isNear) => {
+    if (!isNear) return
+    const closing = setTimeout(() => {
+      sheet.close()
+      setByCode(false)
+    }, SEEN)
+    return () => clearTimeout(closing)
+  })
+  const network = () => reader.status()?.network ?? "its network"
+  const look = () => {
+    if (near())
+      return {
+        title: "Connected",
+        text: "Your books go back and forth by themselves.",
+        action: { title: "Done", onPress: () => sheet.close() }
+      }
+    if (byCode())
+      return {
+        title: "Scan the code on Picco",
+        text: `Point the Camera at it and tap Join. Or choose ${network()} in Settings, Wi-Fi.`,
+        action: { title: "Open Settings", onPress: openSettings },
+        other: { title: "Back", onPress: () => void setByCode(false) }
+      }
+    return {
+      title: "Connect to Picco",
+      text: "Open Sync on Picco and keep it near. Your iPhone joins it by itself.",
+      action: sync.asked()
+        ? { title: "Connecting…", disabled: true }
+        : { title: "Try Now", onPress: () => void sync.start() },
+      other: { title: "Scan the Code", onPress: () => void setByCode(true) }
+    }
+  }
   return (
-    <Sheet controller={sheet} title={() => "Connect to Picco"}>
-      {() => (
-        <>
-          <Group note="This closes as soon as Picco answers.">
-            <Way
-              icon={<SyncIcon />}
-              title="Open Sync on Picco"
-              note="If your iPhone knows its network, it joins by itself."
-            />
-          </Group>
-          <Group title="The first time">
-            <Way
-              icon={<CameraIcon />}
-              title="Scan the code on Picco"
-              note="With the Camera app of your iPhone. Tap Join when it asks."
-            />
-            <Way
-              icon={<WifiIcon />}
-              title={`Or join ${network() ?? "its network"}`}
-              note="In Settings, Wi-Fi. The password is on Picco, below the code."
-            />
-          </Group>
-          <Group>
-            <Row title={sync.asked() ? "Connecting…" : "Try Now"} color="blue" onPress={() => void sync.start()} />
-          </Group>
-        </>
-      )}
-    </Sheet>
+    <PromptSheet
+      controller={sheet}
+      state={near() ? "done" : "working"}
+      title={look().title}
+      text={look().text}
+      action={look().action}
+      other={look().other}
+    />
   )
 }

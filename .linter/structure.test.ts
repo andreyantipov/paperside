@@ -61,15 +61,53 @@ test("code is where it is built: crates in src/cargo, apps and libraries in src/
   )
 })
 
-test("an app of the reader knows no other app, and what opens them knows none", () => {
-  // Only what puts them together does. The tests of the launcher show one in it.
-  const closed = files.filter((file) => /^src\/cargo\/(ui|launcher|apps\/[^/]+)\/Cargo\.toml$/.test(file))
-  const needs = (file: string) => text(file).split("\n[dependencies]\n")[1]?.split(/^\[/m)[0] ?? ""
-  assert.ok(closed.length >= 4)
-  assert.deepEqual(
-    closed.filter((file) => /^(launcher|paperside-os|[a-z]+-app)\b/m.test(needs(file))),
-    []
+/** What each layer stands on. CrossPoint is below `os`, which is the only one that knows it and is known by none. */
+const LAYERS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  ui: [],
+  sdk: ["paperside-ui"],
+  launcher: ["paperside-ui"],
+  runtime: ["paperside-sdk", "paperside-ui"],
+  webserver: []
+}
+
+test("a layer of the reader knows only those below it: CrossPoint, the system, the SDK, the apps", () => {
+  const own = /^(launcher|paperside-[a-z]+|[a-z]+-app)\b/
+  // What their tests need is another matter.
+  const needs = (file: string) =>
+    (text(file).split("\n[dependencies]\n")[1]?.split(/^\[/m)[0] ?? "")
+      .split("\n")
+      .flatMap((line) => own.exec(line)?.[0] ?? [])
+  const crates = files.filter((file) => /^src\/cargo\/.+\/Cargo\.toml$/.test(file) && !file.startsWith("src/cargo/os/"))
+  assert.ok(crates.length >= 8)
+  for (const file of crates) {
+    const crate = dirname(file).slice("src/cargo/".length)
+    const allowed = crate.startsWith("apps/") ? ["paperside-ui"] : LAYERS[crate]
+    assert.ok(allowed, `${crate} is in no layer`)
+    assert.deepEqual(
+      needs(file).filter((name) => !allowed.includes(name)),
+      [],
+      `${crate} knows too much`
+    )
+  }
+})
+
+test("an app that comes with the reader says what it is, as any other app does", () => {
+  const apps = new Set(under("src/cargo/apps").map((file) => file.split("/").slice(0, 4).join("/")))
+  for (const app of apps) {
+    assert.ok(files.includes(`${app}/icon.txt`), `${app} has no icon`)
+    const about = JSON.parse(text(`${app}/app.json`))
+    assert.deepEqual(Object.keys(about), ["id", "name", "summary"])
+    assert.equal(about.id, basename(app))
+  }
+})
+
+test("no more screens of CrossPoint are opened than those that are left", () => {
+  // Each one that gets its own screen is taken off this list. None is added.
+  const left = ["KeyboardEntry"]
+  const opened = under("src/cargo/os/bridge").flatMap((file) =>
+    [...text(file).matchAll(/"activities\/(?:network|settings|util|home)\/(\w+)Activity\.h"/g)].map(([, name]) => name!)
   )
+  assert.deepEqual(new Set(opened), new Set(left))
 })
 
 test("the bridge has the folders and names of CrossPoint", () => {

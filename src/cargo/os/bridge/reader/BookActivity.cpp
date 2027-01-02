@@ -28,6 +28,7 @@
 #include "activities/reader/EpubReaderUtils.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "paperside/home/MenuActivity.h"
 #include "paperside/util/Gesture.h"
 #include "paperside/util/RustText.h"
 
@@ -50,7 +51,8 @@ struct PsState {
 // Of ../../src/device/apps.rs.
 void ps_keep_open(const uint8_t* path, size_t length);
 // Of ../../src/device/turn.rs.
-bool ps_turn_begin();
+void ps_turn_begin();
+bool ps_turns_itself();
 void ps_turn_feel(float x, float y, float z);
 void* ps_reader_new(void* host);
 void ps_reader_free(void* reader);
@@ -60,11 +62,12 @@ bool ps_reader_follow(void* reader, void* host, const uint8_t* link, size_t leng
 void ps_reader_prepare(void* reader, void* host, void* scene);
 void ps_reader_keep(void* reader, void* host);
 void ps_reader_draw(void* reader, void* host, const PsRect* area);
+void ps_reader_name(const void* reader, void* host);
 }
 
 namespace {
 
-enum Input : uint8_t { TURN, SKIP, RETURN_FROM_END, IDLE, OPEN_PANEL, CLOSE_PANEL, TURN_PANEL, PRESS, LAY_OUT_AGAIN };
+enum Input : uint8_t { TURN, SKIP, RETURN_FROM_END, IDLE, CHOOSE, CLOSE_PANEL, TURN_PANEL, PRESS, LAY_OUT_AGAIN };
 enum Cover : uint8_t { NOTHING, PART, EVERYTHING };
 enum Kind : uint8_t { PAGE, END, FAILED };
 enum Setting : uint8_t { SIZE, SPACING, MARGINS };
@@ -204,6 +207,8 @@ uint16_t ps_book_setting(void* host, const uint8_t setting) {
   return lroundf(LINE_SPACING_MULTIPLIERS[at] * 100);
 }
 
+void ps_leave_book(void* host) { bookOf(host).leave(); }
+
 bool ps_book_change(void* host, const uint8_t setting, const bool more) { return bookOf(host).change(setting, more); }
 
 }  // extern "C"
@@ -222,6 +227,7 @@ BookActivity::~BookActivity() {
 
 void BookActivity::onExit() {
   ReaderActivity::onExit();
+  signs::press(signs::Open::Nothing);
   const bool isOpen = reader && !isClosed && !ended;
   ps_keep_open(reinterpret_cast<const uint8_t*>(bookPath.data()), isOpen ? bookPath.size() : 0);
 }
@@ -251,6 +257,7 @@ bool BookActivity::loadBook() {
     return static_cast<Epub*>(book)->extractItemToFile(from, to);
   });
   orientation = SETTINGS.orientation;
+  ps_turn_begin();
   RenderLock lock;
   openSurface();
   reader = ps_reader_new(host());
@@ -344,10 +351,10 @@ bool BookActivity::send(const uint8_t kind, const size_t value) {
 
 void BookActivity::feelTurn() {
   const uint32_t now = millis();
-  // The controls were over the book, or it was just opened.
-  if (now - feltAt > 4 * TURN_PAUSE) halTiltSensor.watchGravity(turnsItself = ps_turn_begin());
   if (now - feltAt < TURN_PAUSE) return;
   feltAt = now;
+  const bool turnsItself = ps_turns_itself();
+  halTiltSensor.watchGravity(turnsItself);
   float x = 0;
   float y = 0;
   float z = 0;
@@ -379,6 +386,13 @@ void BookActivity::loop() {
     send(LAY_OUT_AGAIN);
     return;
   }
+  if (const auto line = signs::takeChosen()) {
+    RenderLock lock;
+    queued = 0;
+    closeRouting();
+    send(CHOOSE, *line);
+    return;
+  }
   if (covered != NOTHING) return loopPanel();
   if (followLink()) return;
 
@@ -390,11 +404,7 @@ void BookActivity::loop() {
     remoteShortcut(true);
     return;
   }
-  if (meaningOf(mappedInput, renderer, Place::App) == Meaning::Back) {
-    isClosed = true;
-    activityManager.goToLibrary();
-    return;
-  }
+  if (meaningOf(mappedInput, renderer, Place::App) == Meaning::Back) return leave();
   if (handleBackNavigation() || handleTapZone(rtl)) return;
 
   const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, rtl);
@@ -476,10 +486,16 @@ void BookActivity::turnQueued() {
 
 bool BookActivity::remoteShortcut(const bool menu) {
   if (!menu || !reader || ended) return false;
-  RenderLock lock;
+  auto lines = signs::menu();
+  if (lines.empty()) return false;
   queued = 0;
-  closeRouting();
-  return send(OPEN_PANEL);
+  activityManager.pushActivity(std::make_unique<MenuActivity>(renderer, mappedInput, std::move(lines)));
+  return true;
+}
+
+void BookActivity::leave() {
+  isClosed = true;
+  activityManager.goToLibrary();
 }
 
 bool BookActivity::isPressed() const {
@@ -552,9 +568,7 @@ BookActivity::Margins BookActivity::margins() const {
   Margins space{};
   renderer.getOrientedViewableTRBL(&space.top, &space.right, &space.bottom, &space.left);
   for (int* side : {&space.top, &space.right, &space.bottom, &space.left}) *side += SETTINGS.screenMargin;
-  const int status = UITheme::getReaderStatusBarHeight();
-  const bool hasText = SETTINGS.statusBarSpec().textLaneVisible(true);
-  space.bottom += hasText ? std::max(0, status - UITheme::getStatusBarOffsetY(renderer)) : status;
+  space.top += BAR;
   return space;
 }
 
@@ -588,11 +602,12 @@ void BookActivity::renderBook() {
   // The base class shows the end.
   if (scene.kind == END) return requestUpdate();
 
+  ps_reader_name(reader, host());
+  // What lies over a part of the page hangs from the name.
+  signs::press(covered == PART ? signs::Open::Name : signs::Open::Nothing);
   if (covered == NOTHING && scene.kind == PAGE) {
-    signs::clear();
     showPage();
   } else {
-    signs::clear();
     if (covered == PART && scene.kind == PAGE) {
       renderer.setDitherImagesInBw(true);
       drawPage();
@@ -614,27 +629,10 @@ void BookActivity::drawText() {
   EpubReaderUtils::renderPage(renderer, *page, SETTINGS.getReaderFontId(), space.left, space.top);
 }
 
-void BookActivity::drawStatus() {
-  const auto bar = SETTINGS.statusBarSpec();
-  std::string title;
-  if (bar.titleMode == CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE) {
-    title = epub->getTitle();
-  } else if (bar.titleMode == CrossPointSettings::STATUS_BAR_TITLE::CHAPTER_TITLE) {
-    // It is on the card, and a page is drawn several times.
-    if (std::exchange(titleChapter, chapter) != chapter) {
-      const int at = epub->getTocIndexForSpineIndex(chapter);
-      chapterTitle = at < 0 ? epub->getTitle() : epub->getTocItem(at).title;
-    }
-    title = chapterTitle;
-  }
-  GUI.drawStatusBar(renderer, scene.percent, scene.page + 1, scene.total, title, 0, 0, true, false,
-                    section && section->isBuilding());
-}
-
 void BookActivity::drawPage() {
   renderer.clearScreen();
   drawText();
-  drawStatus();
+  drawBar();
 }
 
 // As CrossPoint does it for the screen of Picco: one wave for the black and the grays of a text, and another way for a
@@ -645,7 +643,7 @@ void BookActivity::showPage() {
   auto glyphs = renderer.getFontCacheManager()->createPrewarmScope();
   const auto space = margins();
   page->render(renderer, SETTINGS.getReaderFontId(), space.left, space.top);
-  drawStatus();
+  drawBar();
   glyphs.endScanAndPrewarm();
 
   const size_t size = static_cast<size_t>(renderer.getDisplayWidthBytes()) * renderer.getDisplayHeight();
@@ -667,7 +665,7 @@ void BookActivity::showPage() {
     // The text can be read while the pictures are decoded.
     renderer.clearScreen();
     page->renderWithImagePlaceholders(renderer, SETTINGS.getReaderFontId(), space.left, space.top);
-    drawStatus();
+    drawBar();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
   drawPage();
@@ -691,7 +689,7 @@ void BookActivity::showGrays(const bool pictures, uint8_t* low, uint8_t* high) {
   const auto drawPlane = [&] {
     renderer.clearScreen(pictures ? 0xFF : 0x00);
     drawText();
-    if (pictures) drawStatus();
+    if (pictures) drawBar();
     renderer.endStripTarget();
   };
   renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <optional>
+#include <utility>
+
 #include "paperside/components/Screen.h"
 #include "util/ButtonNavigator.h"
 
@@ -19,9 +22,14 @@ class HomeActivity final : public Screen {
  private:
   void draw(const PsRect& area) override;
   void send(Press press, size_t value = 0);
+  bool carry();
 
   void* desktop = nullptr;
   bool isPainted = false;
+  // Since a long touch, as long as the finger is there.
+  bool isCarrying = false;
+  bool hasMoved = false;
+  std::optional<std::pair<int, int>> from;
   uint32_t today = 0;
   ButtonNavigator buttons;
 };

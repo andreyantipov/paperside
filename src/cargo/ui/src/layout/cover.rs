@@ -12,13 +12,25 @@ pub struct Cover<'a> {
 }
 
 impl Cover<'_> {
+    /// A lower one has no room for a title.
+    const LEAST: i16 = 16 * spacing::XS;
+
     pub const fn width(height: i16) -> i16 {
         height * 2 / 3
     }
 
     pub fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
         let has_image = self.image.is_some_and(|path| canvas.cover(self.slot, path, area));
-        if !has_image && !self.title.is_empty() {
+        if !has_image && area.height < Self::LEAST {
+            // Its back, and the first letter of its name.
+            let back = Rect { width: spacing::XS, ..area };
+            canvas.fill(back, 0);
+            let letter: String = self.title.chars().take(1).collect();
+            let style = Style::new(Font::Title).bold().centered();
+            let place = Rect { x: back.right(), width: area.width - back.width, ..area };
+            let height = canvas.text_height(&letter, style, place.width);
+            canvas.text(Rect { y: place.y + (place.height - height) / 2, height, ..place }, &letter, style);
+        } else if !has_image {
             let style = Style::new(Font::Footnote).centered().lines(5);
             let inside = area.inset(spacing::S);
             let height = canvas.text_height(self.title, style, inside.width).min(inside.height);

@@ -5,12 +5,14 @@ use paperside_ui::canvas::Rect;
 use paperside_ui::testing::{Page, SCREEN};
 
 const LETTERS: u32 = 1000;
-const CONTENTS: usize = 1;
-const TEXT: usize = 2;
-const BACK: usize = 3;
-const HOME: usize = 5;
-const LARGER: usize = 7;
-const FIRST_ENTRY: usize = 12;
+/// The lines of the menu. To go back is only there after a link was followed.
+const CONTENTS: usize = 0;
+const TEXT: usize = 1;
+const BACK: usize = 2;
+const ALL_BOOKS: usize = 2;
+/// The values of a touch.
+const LARGER: usize = 2;
+const FIRST_ENTRY: usize = 7;
 
 /// A book whose chapters have so many letters. A page has 100 of them, and fewer if they are larger.
 struct Fake {
@@ -61,7 +63,7 @@ impl Fake {
 }
 
 impl Book for Fake {
-    fn go_home(&mut self) {
+    fn leave(&mut self) {
         self.left = true;
     }
     fn title(&mut self) -> String {
@@ -323,8 +325,7 @@ fn larger_letters_leave_the_reader_at_the_same_words() {
     let mut book = Fake::at(&[5, 50], 1, 20, Some(2000));
     let mut reader = Reader::new(&mut book);
     show(&mut reader, &mut book);
-    reader.open_panel();
-    reader.press(TEXT, &mut book);
+    reader.choose(TEXT, &mut book);
     reader.press(LARGER, &mut book);
     assert_eq!(reader.cover(), Cover::Part);
     assert_eq!(show(&mut reader, &mut book), (1, 40));
@@ -349,9 +350,8 @@ fn a_link_leads_there_and_back() {
     assert!(reader.follow("0#nowhere", &mut book));
     assert_eq!(show(&mut reader, &mut book), (0, 0));
     for place in [(1, 2), (1, 30), (0, 1)] {
-        reader.open_panel();
-        show(&mut reader, &mut book);
-        reader.press(BACK, &mut book);
+        assert_eq!(reader.menu()[BACK].name, "Go Back");
+        reader.choose(BACK, &mut book);
         assert_eq!(show(&mut reader, &mut book), place);
     }
 }
@@ -361,9 +361,7 @@ fn the_contents_lead_to_a_chapter() {
     let mut book = Fake::new(&[2; 30]);
     let mut reader = Reader::new(&mut book);
     show(&mut reader, &mut book);
-    reader.open_panel();
-    show(&mut reader, &mut book);
-    reader.press(CONTENTS, &mut book);
+    reader.choose(CONTENTS, &mut book);
     assert_eq!(reader.cover(), Cover::Everything);
     for _ in 0..4 {
         show(&mut reader, &mut book);
@@ -374,7 +372,7 @@ fn the_contents_lead_to_a_chapter() {
     assert_eq!(show(&mut reader, &mut book), (12, 0));
 
     // It opens where the reader is.
-    reader.press(CONTENTS, &mut book);
+    reader.choose(CONTENTS, &mut book);
     let mut page = Page::default();
     reader.draw(&mut page, SCREEN, &mut book);
     assert!(page.texts.iter().any(|text| text.starts_with("Chapter 12 ")));
@@ -390,9 +388,8 @@ fn everything_fits_on_a_screen_that_is_turned() {
     assert!(reader.follow("20#0", &mut book));
     reader.prepare(&mut book);
     for panel in [None, Some(TEXT), Some(CONTENTS)] {
-        reader.open_panel();
         if let Some(panel) = panel {
-            reader.press(panel, &mut book);
+            reader.choose(panel, &mut book);
         }
         let mut page = Page::on(wide);
         reader.draw(&mut page, wide, &mut book);
@@ -408,9 +405,7 @@ fn a_book_without_contents_says_so() {
     let mut book = Fake { entries: 0, ..Fake::new(&[2]) };
     let mut reader = Reader::new(&mut book);
     for panel in [CONTENTS, TEXT] {
-        reader.open_panel();
-        show(&mut reader, &mut book);
-        reader.press(panel, &mut book);
+        reader.choose(panel, &mut book);
         show(&mut reader, &mut book);
     }
 }
@@ -506,12 +501,12 @@ fn a_book_without_chapters_is_over_at_once() {
 }
 
 #[test]
-fn the_menu_leads_home() {
+fn the_menu_leads_to_all_books() {
     let mut book = Fake::new(&[3]);
     let mut reader = Reader::new(&mut book);
     show(&mut reader, &mut book);
-    reader.open_panel();
-    show(&mut reader, &mut book);
-    assert!(!reader.press(HOME, &mut book));
+    let names: Vec<_> = reader.menu().into_iter().map(|item| item.name.to_string()).collect();
+    assert_eq!(names, ["Contents", "Text", "All Books"]);
+    assert!(!reader.choose(ALL_BOOKS, &mut book));
     assert!(book.left);
 }

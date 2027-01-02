@@ -115,7 +115,7 @@ impl Screen {
 
 impl Content for Screen {
     fn window(&self) -> Window {
-        Window::new("Sync")
+        Window::default()
     }
 
     fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {

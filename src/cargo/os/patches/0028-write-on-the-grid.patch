@@ -1,0 +1,71 @@
+--- a/freeink-sdk/libs/ui/FreeInkUI/include/components/controls/header.h
++++ b/freeink-sdk/libs/ui/FreeInkUI/include/components/controls/header.h
+@@ -183,7 +183,7 @@
+     // screens with and without a back button.
+     if (!centeredTitle) {
+       const int16_t iconEnd = static_cast<int16_t>(4 + (btn + leading.width) / 2);
+-      const int16_t inset = static_cast<int16_t>(iconEnd + 6 - sidePad);
++      const int16_t inset = static_cast<int16_t>(iconEnd - sidePad);  // The icon has its own room around it.
+       if (inset > 0) {
+         content.x = static_cast<int16_t>(content.x + inset);
+         content.width = static_cast<int16_t>(content.width - inset);
+--- a/src/activities/util/KeyboardEntryActivity.cpp
++++ b/src/activities/util/KeyboardEntryActivity.cpp
+@@ -475,7 +475,10 @@
+   if (gpio.deviceIsX3()) {
+     availableWidth -= 2 * metrics.sideButtonHintsWidth;
+   }
+-  const int effectiveMargin = (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
++  // With a finger the field has the margins of every other page.
++  const int effectiveMargin =
++      mappedInput.hasTouch() ? metrics.contentSidePadding - content.x
++                             : (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
+   const int textLeft = content.x + effectiveMargin;
+   const int toggleGap = inputType == InputType::Password ? 4 : 0;
+   const int toggleReserve = inputType == InputType::Password ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
+@@ -549,8 +552,13 @@
+   const int height = keyboardKeysHeight(metrics, rows, hasTouch);
+   const int hintGap = hasTouch ? metrics.verticalSpacing - metrics.keyboardVerticalOffset : BUTTON_KEYBOARD_HINT_GAP;
+   const int y = pageHeight - metrics.buttonHintsHeight - height - hintGap;
++  // What is behind the keys reaches from edge to edge.
++  if (hasTouch) {
++    return fui::Rect{0, static_cast<int16_t>(y), static_cast<int16_t>(renderer.getScreenWidth()),
++                     static_cast<int16_t>(pageHeight - y)};
++  }
+   return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(y), static_cast<int16_t>(content.width),
+-                   static_cast<int16_t>(hasTouch ? pageHeight - y : height)};
++                   static_cast<int16_t>(height)};
+ }
+ 
+ void KeyboardEntryActivity::loop() {
+@@ -795,7 +803,10 @@
+   if (gpio.deviceIsX3()) {
+     availableWidth -= 2 * metrics.sideButtonHintsWidth;
+   }
+-  const int effectiveMargin = (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
++  // With a finger the field has the margins of every other page.
++  const int effectiveMargin =
++      mappedInput.hasTouch() ? metrics.contentSidePadding - content.x
++                             : (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
+   const int textLeft = content.x + effectiveMargin;
+   const int toggleGap = isPassword ? 4 : 0;
+   const int toggleReserve = isPassword ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
+@@ -895,7 +906,7 @@
+   const int fieldWidth = (inputHeight > 0) ? maxLineWidth : textWidth;
+   const int lineMargin = effectiveMargin;
+   GUI.drawTextField(renderer, Rect{content.x, inputStartY, content.width, inputHeight}, fieldWidth, cursorMode,
+-                    lineMargin, content.width - 2 * lineMargin);
++                    lineMargin, content.width - 2 * lineMargin - 1);
+ 
+   if (cursorMode && !togglePos && cursorPos <= displayText.length()) {
+     static constexpr int blockPadding = 1;
+@@ -905,7 +916,8 @@
+     }
+   } else if (cursorPos <= displayText.length()) {
+     static constexpr int serifW = 3;
+-    const int cX = cursorPixelX;
++    // Before the first letter it stands on the margin, and not across it.
++    const int cX = std::max(cursorPixelX, textLeft + serifW);
+     const int cY = cursorLineY;
+     const int cBottom = cursorLineY + lineHeight - 1;
+     renderer.fillRect(cX, cY, 2, lineHeight, true);

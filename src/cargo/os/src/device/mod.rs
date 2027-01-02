@@ -15,8 +15,10 @@ mod files;
 mod gesture;
 mod memory;
 mod networks;
+mod places;
 mod program;
 mod reader;
+mod settings;
 mod sync_screen;
 mod system;
 mod turn;
@@ -85,6 +87,13 @@ fn collect(call: impl FnOnce(Out, *mut c_void) -> bool) -> (bool, Vec<u8>) {
     };
     let ok = call(out, (&raw mut collect).cast());
     (ok, bytes)
+}
+
+/// Receives one text of a list after the other.
+extern "C" fn add(context: *mut c_void, name: *const u8, length: usize) -> bool {
+    // SAFETY: the context is the list passed with this function, and the name lives for this call.
+    unsafe { (*context.cast::<Vec<String>>()).push(string(name, length)) }
+    true
 }
 
 /// Of a function that always has some.

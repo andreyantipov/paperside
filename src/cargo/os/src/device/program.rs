@@ -16,13 +16,13 @@ use super::{Device, apps, clock, files, input, string};
 unsafe extern "C" {
     fn ps_create_folder(path: *const u8, length: usize) -> bool;
     fn ps_go_home();
-    fn ps_ask_text(title: *const u8, length: usize, text: *const u8, count: usize);
+    pub(super) fn ps_ask_text(title: *const u8, length: usize, text: *const u8, count: usize);
 }
 
 /// What was written on the keyboard. Only one app is there at a time.
 static TYPED: Mutex<Option<String>> = Mutex::new(None);
 
-fn written() -> MutexGuard<'static, Option<String>> {
+pub(super) fn written() -> MutexGuard<'static, Option<String>> {
     TYPED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -79,7 +79,10 @@ impl System for Folder {
 }
 
 /// Input and drawing come from different tasks. Without a running app there is a screen that says so.
-pub struct Program(Mutex<Option<Running<Device>>>);
+pub struct Program {
+    name: String,
+    running: Mutex<Option<Running<Device>>>,
+}
 
 impl Program {
     fn open(id: &str, action: Option<usize>) -> Self {
@@ -93,12 +96,14 @@ impl Program {
             }
             Ok(app)
         };
-        Self(Mutex::new(kept(start())))
+        let known = apps::manifests().into_iter().find(|manifest| manifest.id == id);
+        let name = known.map_or_else(|| id.into(), |manifest| manifest.name);
+        Self { name, running: Mutex::new(kept(start())) }
     }
 
     /// Returns whether the screen must be drawn again.
     fn input(&self, input: Input) -> bool {
-        let mut app = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut app = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         let used = match app.as_mut().map(|app| app.input(input)) {
             Some(Err(stopped)) => {
                 *app = kept(Err(stopped));
@@ -115,7 +120,8 @@ impl Program {
     }
 
     fn draw(&self, mut device: Device, screen: Rect) {
-        let mut app = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        device.name(&self.name);
+        let mut app = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(running) = app.as_mut() {
             match running.draw(Device(device.0), screen) {
                 Ok(_) => return,

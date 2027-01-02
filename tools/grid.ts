@@ -9,6 +9,7 @@ import type { Page } from "playwright-core"
 import tokens from "@paperside/tokens" with { type: "json" }
 import { GITHUB, registryOf } from "./apps.ts"
 import { browser, buildServer, epub, runServer } from "./browser.ts"
+import { iconsOff } from "./ink.ts"
 import { cache, root, run } from "./project.ts"
 
 class BadGrid extends Schema.TaggedError<BadGrid>()("BadGrid", { problems: Schema.Array(Schema.String) }) {
@@ -114,6 +115,27 @@ function audit(unit: number, finger: number) {
       if (overlap(box, other.getBoundingClientRect()) > 1) problems.add(`${name(one)} and ${name(other)} overlap`)
     }
   })
+
+  // Words below a button can be read neither there nor beside it.
+  for (const element of all) {
+    for (const node of element.childNodes) {
+      if (!(node instanceof Text) || node.data.trim() === "" || aside(element)) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      // Nobody sees what comes after the "…".
+      const box = element.getBoundingClientRect()
+      const cut = getComputedStyle(element).overflowX !== "visible"
+      for (const { left, top, right, bottom } of range.getClientRects()) {
+        if (cut && top > box.bottom - 1) continue
+        const words = new DOMRect(left, top, Math.min(right, cut ? box.right : Infinity) - left, bottom - top)
+        for (const target of targets) {
+          if (layer(element) !== layer(target) || target.contains(element) || element.contains(target)) continue
+          if (overlap(words, target.getBoundingClientRect()) > 1)
+            problems.add(`${name(element)} goes below ${name(target)}`)
+        }
+      }
+    }
+  }
 
   // Only the window in front has a focus, so its styles are given to an attribute.
   const focused = document.createElement("style")
@@ -243,12 +265,15 @@ const examine = Effect.fn("examine")(function* (page: Page, url: string, button?
     await page.goto("about:blank")
     await page.goto(url)
     if (text !== 17) await page.evaluate(`void (document.documentElement.style.font = "${text}px -apple-system")`)
-    // The app asks the server for what it shows.
-    const ready = `!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""${
-      button === undefined ? "" : ` && ${press(button)} !== undefined`
-    }`
     // `waitForFunction` breaks the policy of the app, which forbids to run text.
-    for (let i = 0; i < 100 && !(await page.evaluate(ready)); i++) await page.waitForTimeout(20)
+    const wait = async (ready: string, seconds: number) => {
+      const until = Date.now() + 1000 * seconds
+      while (Date.now() < until && !(await page.evaluate(ready))) await page.waitForTimeout(20)
+    }
+    // A book is unpacked before it can be read, which takes its time on the computers of GitHub.
+    if (button !== undefined) await wait(`${press(button)} !== undefined`, 30)
+    // The app asks the server for what it shows. Some screens say for ever that they wait for it.
+    await wait(`!document.querySelector("[role=status]") && document.body.innerText.trim() !== ""`, 2)
     if (button !== undefined) {
       await page.evaluate(`void ${press(button)}.click()`)
       await page.waitForTimeout(100)
@@ -269,8 +294,11 @@ const badPage = `data:text/html,<style>:focus-visible{outline:3px solid}</style>
   <div style="position:absolute;left:16px;top:400px;overflow:hidden"><button style="width:100px;height:44px">Ring</button></div>
   <div style="position:absolute;left:16px;top:600px;width:300px;display:flex">
     <div style="width:40px;overflow-wrap:anywhere">Installed</div></div>
+  <b style="position:absolute;left:16px;top:700px">Long title</b>
+  <button style="position:absolute;left:32px;top:690px;width:44px;height:44px" aria-label="Over it"></button>
   <a href="%23" style="position:absolute;left:16px;top:500px;height:44px"><img data-in-row width="44" height="44"></a>`
 const faults = [
+  "goes below",
   "off the grid",
   "too small",
   "overlap",
@@ -333,6 +361,7 @@ export const testGrid = Effect.gen(function* () {
     ["Menu", page, "View Options"],
     ["Action sheet", page, "Action sheet"],
     ["Form sheet", page, "Form sheet"],
+    ["Prompt", page, "Prompt"],
     ["Alert", page, "Alert"],
     ["Installation", `${app}/#/install`],
     ["Trust in the certificate", `${app}/#/install/trust`],
@@ -383,8 +412,11 @@ export const testGrid = Effect.gen(function* () {
   const onPhone = ({ width, text }: (typeof PHONES)[number]) =>
     Effect.gen(function* () {
       const view = yield* openPage(width)
+      const look = yield* openPage(width)
       for (const [name, url, button] of screens) {
-        for (const problem of yield* examine(view, url, button, text)) {
+        const found = yield* examine(view, url, button, text)
+        const off = text === 17 ? yield* Effect.tryPromise(() => iconsOff(view, look)) : []
+        for (const problem of [...found, ...off]) {
           const phones = problems.getOrInsert(`  ${name}: ${problem}`, [])
           phones.push(text === 17 ? `${width}` : `${width} with large text`)
         }

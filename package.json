@@ -1,6 +1,6 @@
 {
   "name": "paperside",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -16,6 +16,7 @@
     "lint": "node tools/main.ts lint",
     "fix": "node tools/main.ts fix",
     "grid": "node tools/main.ts grid",
+    "optics": "node tools/main.ts optics",
     "companion": "node tools/main.ts companion",
     "test": "node tools/main.ts test",
     "test:all": "node tools/main.ts test --all"
