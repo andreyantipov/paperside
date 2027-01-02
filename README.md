@@ -61,8 +61,8 @@ the book that is being read, and below it the library, with covers or as a dense
 - In a book a swipe turns the page, and so does a touch at its left or right. A touch in the middle opens the menu: the
   contents, the size, lines and margins of the text, and after a link the way back.
 
-All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and still draws
-five screens: the fonts, the networks, the remote, the clock and the update.
+All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and draws
+the keyboard.
 
 ## On the iPhone
 
