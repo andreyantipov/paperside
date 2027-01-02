@@ -19,8 +19,9 @@ const askForIt = (page: Page) =>
     .first()
     .evaluate((at: HTMLElement) => at.click())
 
+type Codes = ReadonlyArray<ReadonlyArray<ReadonlyArray<boolean>>>
 /** In the page: a camera that looks at the first of these codes, and at another one once `shown` says so. */
-const seesCodes = (codes: ReadonlyArray<ReadonlyArray<ReadonlyArray<boolean>>>) => {
+const seesCodes = ({ codes, hasVideo }: { readonly codes: Codes; readonly hasVideo: boolean }) => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 640 })
   const paint = canvas.getContext("2d")!
   setInterval(() => {
@@ -32,8 +33,20 @@ const seesCodes = (codes: ReadonlyArray<ReadonlyArray<ReadonlyArray<boolean>>>) 
     for (const [y, row] of rows.entries())
       for (const [x, isDark] of row.entries()) if (isDark) paint.fillRect(40 + x * side, 40 + y * side, side, side)
   }, 50)
-  const getUserMedia = async () => canvas.captureStream(20)
+  const getUserMedia = async () => (hasVideo ? canvas.captureStream(20) : new MediaStream())
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } })
+  if (hasVideo) return
+  // Then the page takes its pictures from the canvas, as if they had come through the video.
+  Object.assign(globalThis, { VideoFrame: undefined })
+  const video = { readyState: 4, videoWidth: 640, videoHeight: 640, requestVideoFrameCallback: undefined }
+  for (const [name, value] of Object.entries(video)) Object.defineProperty(HTMLVideoElement.prototype, name, { value })
+  for (const { prototype } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+    const draw = prototype.drawImage as (...given: ReadonlyArray<unknown>) => void
+    const drawImage = function (this: unknown, from: unknown, ...rest: ReadonlyArray<unknown>) {
+      draw.call(this, from instanceof HTMLVideoElement ? canvas : from, ...rest)
+    }
+    Object.assign(prototype, { drawImage })
+  }
 }
 
 export const testConnection = Effect.gen(function* () {
@@ -95,7 +108,9 @@ export const testConnection = Effect.gen(function* () {
     const fresh = yield* runPicco(card, port + 1)
     const other = yield* iPhone(true)
     yield* Effect.promise(async () => {
-      await other.addInitScript(seesCodes, [encodeQR("WIFI:T:WPA;S:Picco;;", "raw"), encodeQR(fresh, "raw")])
+      const codes = [encodeQR("WIFI:T:WPA;S:Picco;;", "raw"), encodeQR(fresh, "raw")]
+      // WebKit on Linux does not play what a canvas gives.
+      await other.addInitScript(seesCodes, { codes, hasVideo: process.platform === "darwin" })
       const bare = fresh.split("#")[0]!
       await other.goto(bare)
       // Nobody has to look for it.
@@ -157,7 +172,8 @@ export const testConnection = Effect.gen(function* () {
       await syncs(page, "Not connected")
     }
     await askForIt(page)
-    await until("the way back is shown", () => isOpen(page))
+    // It tries for ten seconds first.
+    await until("the way back is shown", () => isOpen(page), 20)
   })
   yield* Effect.log("Connection: one code, and the app says whether Picco is there and takes it back by itself")
 }).pipe(Effect.scoped)
