@@ -1,10 +1,14 @@
-/** The app as an iPhone sees it: the server of the reader on this computer, and a browser. */
+/** The app as an iPhone sees it: a Picco on this computer, and a browser. */
 /// <reference lib="dom" />
 import assert from "node:assert/strict"
-import { Effect, Schedule } from "effect"
+import { createServer } from "node:http"
+import { NodeHttpServer } from "@effect/platform-node"
+import { Effect, Layer, Option, Stream } from "effect"
+import { HttpRouter, HttpStaticServer } from "effect/http"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { strToU8, zipSync } from "fflate"
 import { webkit, type Page } from "playwright-core"
-import { cache, run } from "./project.ts"
+import { cache, run, www } from "./project.ts"
 
 /** The engine of the iPhone. The flake brings it, for a Mac and for Linux. */
 export const browser = Effect.acquireRelease(
@@ -15,12 +19,29 @@ export const browser = Effect.acquireRelease(
 const example = ["-p", "paperside-webserver", "--example", "app"]
 export const buildServer = run("cargo", ["build", "--quiet", ...example])
 
-/** Runs until its scope ends, and takes a folder for the card. */
-export const runServer = Effect.fn("runServer")(function* (card: string, port: number) {
-  yield* run(`${cache}/cargo/debug/examples/app`, [card, `${port}`]).pipe(Effect.forkScoped)
-  yield* Effect.tryPromise(() => fetch(`http://localhost:${port}/api/status`)).pipe(
-    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 })
+/** The files of paperside.app, at this port of the computer. */
+export const serveSite = Effect.fn("serveSite")((port: number, folder = www) =>
+  HttpRouter.serve(HttpStaticServer.layer({ root: folder }), { disableLogger: true, disableListenLog: true }).pipe(
+    Layer.provide(NodeHttpServer.layer(() => createServer(), { port, host: "127.0.0.1" })),
+    Layer.build
   )
+)
+/** Where the tests look at the same answers without the app. */
+export const apiOf = (port: number) => `http://127.0.0.1:${port + 100}/api`
+
+/**
+ * Picco, with a folder for its card. It runs until its scope ends, and has the same port for its link as the app for its
+ * page. Returns what the code on its screen says, for a page at this computer.
+ */
+export const runPicco = Effect.fn("runPicco")(function* (card: string, port: number) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  // It knows its phones after a restart, as the real one does.
+  const given = [card, `${cache}/keys/${port}`, `${port}`, `${port + 100}`]
+  const picco = yield* spawner.spawn(
+    ChildProcess.make(`${cache}/cargo/debug/examples/app`, given, { stderr: "inherit" })
+  )
+  const address = yield* picco.stdout.pipe(Stream.decodeText, Stream.splitLines, Stream.runHead)
+  return Option.getOrThrow(address).replace("https://paperside.app/", `http://localhost:${port}/app/`)
 })
 
 /** The app forbids to run text, which `waitForFunction` does. */

@@ -1,6 +1,6 @@
 {
   "name": "paperside",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "type": "module",
   "imports": {
@@ -10,6 +10,7 @@
     "app": "node tools/main.ts app",
     "build": "node tools/main.ts build",
     "ui": "pnpm --filter @paperside/ui dev",
+    "site": "node tools/main.ts site",
     "emulator": "node tools/main.ts emulator",
     "check": "node tools/main.ts check",
     "release": "node tools/main.ts release",

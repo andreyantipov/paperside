@@ -1,5 +1,6 @@
 /** Which Picco this app belongs to. The code that the iPhone has read on it is in the address, after `#`. */
 import { recall } from "@pwa/recall.ts"
+import { isInSafari } from "@pwa/safari.ts"
 
 /** The fingerprint of its certificate, and the word that lets one phone in. */
 const ADDRESS = /^#([\w-]{43})([\w-]{12})$/
@@ -22,6 +23,7 @@ const makeKey = () =>
 
 /** An icon has the same address each time, so its key stays. Only another code can be that of another Picco. */
 const take = (): Pairing | undefined => {
+  if (isInSafari) return undefined
   const kept = recall(KEPT, (text) => text.split(" ") as [address: string, key: string])
   const isNew = ADDRESS.test(location.hash) && location.hash !== kept?.[0]
   const [address, key] = isNew ? [location.hash, kept?.[1] ?? makeKey()] : (kept ?? [])

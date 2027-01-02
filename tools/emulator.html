@@ -26,7 +26,10 @@
       touch-action: none;
       user-select: none;
     }
-    button {
+    button,
+    a {
+      display: inline-block;
+      box-sizing: border-box;
       height: 44px;
       padding: 0 20px;
       border: 0;
@@ -34,6 +37,8 @@
       color: #fff;
       background: #3a3a3c;
       font: inherit;
+      line-height: 44px;
+      text-decoration: none;
     }
     button:active {
       background: #545456;
@@ -45,6 +50,7 @@
     <button data-step="press:down">Down</button>
     <button data-step="press:power">Power</button>
     <button data-step="reset">Restart</button>
+    <a href="/app" target="_blank">Open the App</a>
   </div>
   <script type="module">
     const screen = document.querySelector("#screen")

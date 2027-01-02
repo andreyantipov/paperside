@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "books-app"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
 ]
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "launcher"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
 ]
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "paperside-link"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64",
  "dimpl",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "paperside-os"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "books-app",
  "launcher",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "paperside-runtime"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "books-app",
  "paperside-sdk",
@@ -713,14 +713,14 @@ dependencies = [
 
 [[package]]
 name = "paperside-sdk"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
 ]
 
 [[package]]
 name = "paperside-ui"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
  "serde_json",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "paperside-webserver"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "dimpl",
  "paperside-link",
@@ -1028,7 +1028,7 @@ dependencies = [
 
 [[package]]
 name = "settings-app"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
 ]
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "sync-app"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "paperside-ui",
 ]

@@ -3,11 +3,11 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { webkit, type Page } from "playwright-core"
-import { press, runServer, shows, syncs, until } from "./browser.ts"
+import { press, runPicco, serveSite, shows, syncs, until } from "./browser.ts"
 import { cache } from "./project.ts"
 
 const port = 8154
-const app = `http://localhost:${port}/#`
+const app = `http://localhost:${port}/app/#`
 export const GITHUB = "https://raw.githubusercontent.com/**"
 
 /** What the registry says. The server of the tests takes a file like this one for an app. */
@@ -59,10 +59,14 @@ export const testApps = Effect.gen(function* () {
   }
   const visit = Effect.flatMap(Effect.scope, (scope) => Scope.fork(scope))
   const first = yield* visit
-  yield* runServer(card, port).pipe(Scope.provide(first))
+  yield* serveSite(port)
+  const address = yield* runPicco(card, port).pipe(Scope.provide(first))
   const profile = yield* files.makeTempDirectoryScoped()
   const phone = yield* Effect.acquireRelease(
-    Effect.tryPromise(() => webkit.launchPersistentContext(profile, { viewport: { width: 402, height: 874 } })),
+    Effect.tryPromise(() => 
+      // What a page with a worker gets from the internet cannot be replaced here.
+      webkit.launchPersistentContext(profile, { viewport: { width: 402, height: 874 }, serviceWorkers: "block" })
+    ),
     (context) => Effect.promise(() => context.close())
   )
   const page = yield* Effect.promise(() => phone.newPage())
@@ -80,6 +84,7 @@ export const testApps = Effect.gen(function* () {
       if (url.endsWith("/registry.json")) return route.fulfill({ headers, body: registry.list })
       return url.endsWith(".wasm") ? route.fulfill({ headers, body: served }) : route.abort()
     })
+    await page.goto(address)
     await page.goto(`${app}/apps`)
     await shows(page, "Notes")
     await syncs(page, "Connected, synced")
@@ -101,7 +106,7 @@ export const testApps = Effect.gen(function* () {
     await page.route(GITHUB, (route) => route.abort())
   })
   const second = yield* visit
-  yield* runServer(card, port).pipe(Scope.provide(second))
+  yield* runPicco(card, port).pipe(Scope.provide(second))
   yield* Effect.promise(async () => {
     await until("Picco has the app", () => run(files.exists(`${folder}.wasm`)), 45)
     await until("the app says so", async () => (await page.locator('a[href$="/apps/notes"]').count()) === 1)

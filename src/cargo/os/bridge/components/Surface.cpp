@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#include <Logging.h>
 
 #include <atomic>
 #include <iterator>
@@ -129,7 +130,10 @@ bool ps_draw_cover(void* host, const size_t slot, const uint8_t* path, const siz
 }
 
 void ps_draw_code(void* host, const PsRect* area, const uint8_t* value, const size_t length) {
-  QrUtils::drawQrCode(surfaceOf(host).target(), Rect{area->x, area->y, area->width, area->height}, text(value, length));
+  const std::string shown = text(value, length);
+  // For who runs it in an emulator, where no camera is. A release does not write it.
+  LOG_DBG("CODE", "%s", shown.c_str());
+  QrUtils::drawQrCode(surfaceOf(host).target(), Rect{area->x, area->y, area->width, area->height}, shown);
 }
 
 void ps_touchable(void* host, const PsRect* area, const size_t value) {
