@@ -98,7 +98,7 @@ export const testConnection = Effect.gen(function* () {
       await other.addInitScript(seesCodes, [encodeQR("WIFI:T:WPA;S:Picco;;", "raw"), encodeQR(fresh, "raw")])
       const bare = fresh.split("#")[0]!
       await other.goto(bare)
-      await askForIt(other)
+      // Nobody has to look for it.
       await shows(other, "scan the code that it shows")
       // The icon may still have the code of an older one.
       const old = `${bare}#${"A".repeat(55)}`

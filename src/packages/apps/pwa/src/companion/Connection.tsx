@@ -1,8 +1,8 @@
 /** Whether the app and Picco are connected, and what to do if they are not. */
 import { Button, CodeScanner, createSheet, PromptSheet, SyncIcon } from "@paperside/ui"
-import { createEffect, createSignal } from "solid-js"
+import { createEffect, createSignal, onSettled } from "solid-js"
 import { isStranger } from "@pwa/picco/link.ts"
-import { pairWith } from "@pwa/picco/pairing.ts"
+import { pairing, pairWith } from "@pwa/picco/pairing.ts"
 import { away, near } from "@pwa/picco/presence.ts"
 import { apps } from "./apps.ts"
 import { sync } from "./companion.ts"
@@ -61,8 +61,9 @@ export const Connection = () => (
 /** Long enough to see that it has worked. */
 const SEEN = 1600
 
-/** It looks for Picco all the time, and closes by itself as soon as they are connected. */
+/** It opens by itself until there is a Picco. It looks for it all the time, and closes by itself as soon as they are connected. */
 export function ConnectSheet() {
+  onSettled(() => void (pairing || askToConnect()))
   createEffect(near, (isNear) => {
     if (!isNear) return
     const closing = setTimeout(() => sheet.close(), SEEN)
