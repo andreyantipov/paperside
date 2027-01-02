@@ -22,9 +22,9 @@ const test = Command.make(
 Command.make("paperside").pipe(
   Command.withDescription("Build, run and test Paperside. Flashing a real Picco is deliberately not here."),
   Command.withSubcommands([
-    command("app", "Run the iPhone app with an emulated Picco", runApp),
+    command("app", "Run the web app with an emulated Picco", runApp),
     command("build", "Build the BOOX Picco firmware", buildFirmware),
-    command("site", "Build paperside.app with the iPhone app", buildSite),
+    command("site", "Build paperside.app with the web app", buildSite),
     command("emulator", "Run the built firmware in the emulator", runEmulator),
     command("companion", "Take Picco away from the app and bring it back", Effect.andThen(buildSite, testCompanion)),
     command("grid", "Find what is wrong with the grid of the app", Effect.andThen(buildSite, testGrid)),

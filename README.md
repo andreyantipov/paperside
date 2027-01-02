@@ -1,13 +1,13 @@
 # Paperside
 
-Open firmware for the BOOX Picco e-reader with its own iPhone app: add books, read them and change settings from your
-phone. There is no App Store, no account and no cloud: the two talk to each other directly. Built on
+Open source firmware for the BOOX Picco e-reader, with a web app for your phone: add books, read them and change
+settings. The phone and Picco connect directly, without an account. So far the app has only been tried on an iPhone. Built on
 [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader).
 
 ```sh
 nix develop
 pnpm install
-pnpm run app        # an emulated Picco and the iPhone app, updated as you edit it
+pnpm run app        # an emulated Picco and the web app, updated as you edit it
 pnpm run ui         # every component of the app on one page
 pnpm run grid       # find what is wrong with the layout of the app
 pnpm run optics     # measure what is drawn on the screens of Picco, after pnpm run build
@@ -40,7 +40,7 @@ What is sent to the card stays there. Delete `.cache/card.img` for a new one.
 | `src/cargo/link`           | The way between a phone and the reader: WebRTC, and who may use it                    |
 | `src/cargo/webserver`      | What the reader answers to the app                                                    |
 | `src/cargo/os`             | Connects all this to the firmware: a C++ bridge, and patches to CrossPoint            |
-| `src/packages/apps/pwa`    | The iPhone app                                                                        |
+| `src/packages/apps/pwa`    | The web app                                                                           |
 | `src/packages/apps/site`   | The page of the project at paperside.app, which also installs the app                 |
 | `src/packages/libs/tokens` | Spacing, sizes, radii and text styles, for the app and the reader                     |
 | `src/packages/libs/ui`     | Its components: `.style.ts` (Panda CSS), `.primitive.ts` (ui-sdk) and `.tsx` for each |
@@ -66,10 +66,11 @@ the book that is being read, and below it the library, with covers or as a dense
 All of this is Paperside's own, in Rust. CrossPoint still reads the EPUB, breaks it into pages, and draws
 the keyboard.
 
-## On the iPhone
+## On the phone
 
-Sync on Picco shows a code. The Camera opens it at [paperside.app](https://paperside.app), which says how to add the app
-to the Home Screen. This takes the internet once. From then on the iPhone opens the app from its own copy, and gets a
+[paperside.app](https://paperside.app) has a button that shows how to add the app to the Home Screen. The app then reads
+the code that Sync on Picco shows. Or start with the Camera: the code leads to the same steps, and the app that is added
+there knows its Picco already. This takes the internet once. From then on the phone opens the app from its own copy, and gets a
 newer one when there is internet.
 
 After that there is nothing to press. Whenever Picco is awake and the app is open, they find each other: in a Wi-Fi
@@ -89,11 +90,11 @@ its certificate, and lets one phone in. Both parts come after `#` in the address
 
 Apps in the app lists what there is for Picco, from
 [paperside-apps](https://github.com/andreyantipov/paperside-apps) and from every registry that you add, such as
-`name/repository` on GitHub. They are released apart from the firmware. The iPhone gets one and brings it to Picco when it
+`name/repository` on GitHub. They are released apart from the firmware. The phone gets one and brings it to Picco when it
 is near, so the two do not have to be there at once.
 
-- Notes: notes and lists, written on Picco. The iPhone keeps a copy to read, and brings it back to a new card.
-- Calendar: a month, and what is planned for each day. Its icon shows today. Picco learns the time from the iPhone.
+- Notes: notes and lists, written on Picco. The phone keeps a copy to read, and brings it back to a new card.
+- Calendar: a month, and what is planned for each day. Its icon shows today. Picco learns the time from the phone.
 
 An app is one WebAssembly file. It can draw, and read and write its own folder. It has no network, and sees no books and
 no settings. If it stops or takes too long, Picco closes it and goes on.
@@ -101,7 +102,7 @@ no settings. If it stops or takes too long, Picco closes it and goes on.
 ## Releases
 
 A tag such as `0.2.0` builds the firmware and publishes a release with it. It goes into the branch `firmware`, and the app
-into the branch `pages`, which is paperside.app. The app finds the firmware there and shows it in Settings, Software Update. One press brings it from GitHub to the iPhone and from
+into the branch `pages`, which is paperside.app. The app finds the firmware there and shows it in Settings, Software Update. One press brings it from GitHub to the phone and from
 there to Picco, which needs no internet itself. Picco checks it before it starts it. The first installation is by USB,
 because it also changes the layout of the flash.
 

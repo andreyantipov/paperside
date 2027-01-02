@@ -1,6 +1,7 @@
 /** What a person sees from the first code on: without Picco, when it answers, and when it is gone again. */
 /// <reference lib="dom" />
 import assert from "node:assert/strict"
+import { encodeQR } from "qr"
 import { Effect, Exit, FileSystem, Scope } from "effect"
 import { devices, webkit, type Page } from "playwright-core"
 import { browser, epub, press, runPicco, serveSite, shows, syncs, until } from "./browser.ts"
@@ -17,6 +18,23 @@ const askForIt = (page: Page) =>
     .getByLabel("Sync", { exact: true })
     .first()
     .evaluate((at: HTMLElement) => at.click())
+
+/** In the page: a camera that looks at the first of these codes, and at another one once `shown` says so. */
+const seesCodes = (codes: ReadonlyArray<ReadonlyArray<ReadonlyArray<boolean>>>) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 640 })
+  const paint = canvas.getContext("2d")!
+  setInterval(() => {
+    const rows = codes[(globalThis as { shown?: number }).shown ?? 0]!
+    const side = Math.floor(560 / rows.length)
+    paint.fillStyle = "#fff"
+    paint.fillRect(0, 0, 640, 640)
+    paint.fillStyle = "#000"
+    for (const [y, row] of rows.entries())
+      for (const [x, isDark] of row.entries()) if (isDark) paint.fillRect(40 + x * side, 40 + y * side, side, side)
+  }, 50)
+  const getUserMedia = async () => canvas.captureStream(20)
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia } })
+}
 
 export const testConnection = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem
@@ -47,12 +65,17 @@ export const testConnection = Effect.gen(function* () {
   const safari = yield* iPhone(false)
   yield* Effect.promise(async () => {
     await safari.goto(`${site}${code}`)
-    await shows(safari, "Tap Add to Home Screen")
+    await shows(safari, "Add to Home Screen")
     assert.equal(safari.url(), `${app}${code}`)
     // Without a code it is the page of the project.
     await safari.goto("about:blank")
     await safari.goto(app)
-    await shows(safari, "Get Paperside")
+    await shows(safari, "Firmware for BOOX Picco")
+    assert.ok(!(await isOpen(safari)))
+    await press(safari, "Install Companion App")
+    await shows(safari, "Add to Home Screen")
+    assert.ok(await isOpen(safari))
+    assert.equal(safari.url(), site, "What goes on the Home Screen from here has the address of its manifest")
   })
 
   // The icon. Its address is the same each time.
@@ -66,13 +89,40 @@ export const testConnection = Effect.gen(function* () {
     await syncs(page, "Connected, synced")
   })
 
+  // Added from the page of the project it knows no Picco, and later it may get another one. It reads the code itself.
+  yield* Effect.gen(function* () {
+    yield* serveSite(port + 1)
+    const fresh = yield* runPicco(card, port + 1)
+    const other = yield* iPhone(true)
+    yield* Effect.promise(async () => {
+      await other.addInitScript(seesCodes, [encodeQR("WIFI:T:WPA;S:Picco;;", "raw"), encodeQR(fresh, "raw")])
+      const bare = fresh.split("#")[0]!
+      await other.goto(bare)
+      await askForIt(other)
+      await shows(other, "scan the code that it shows")
+      // The icon may still have the code of an older one.
+      const old = `${bare}#${"A".repeat(55)}`
+      await other.goto("about:blank")
+      await other.goto(old)
+      await syncs(other, "Not connected", 30)
+      await askForIt(other)
+      await press(other, "Scan Code")
+      await shows(other, "That is another code")
+      await other.evaluate(() => void Object.assign(globalThis, { shown: 1 }))
+      await syncs(other, "Connected, synced", 30)
+      await other.goto("about:blank")
+      await other.goto(old)
+      await syncs(other, "Connected, synced", 30)
+    })
+  }).pipe(Effect.scoped)
+
   // The code was for one phone only.
   const stranger = yield* Effect.promise(() => opened.newPage())
   yield* Effect.promise(async () => {
     await stranger.goto(address)
     await syncs(stranger, "Not connected")
     await askForIt(stranger)
-    await shows(stranger, "Scan the code on Picco")
+    await shows(stranger, "scan the code that it shows")
     await stranger.close()
   })
   yield* Scope.close(first, Exit.void)

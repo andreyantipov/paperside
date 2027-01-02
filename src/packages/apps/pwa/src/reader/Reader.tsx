@@ -52,7 +52,7 @@ type Opened = {
 const load = async (path: string) => {
   const kept = await iphone.book(path).catch(() => undefined)
   if (kept) return kept.file
-  if (away()) throw new Error("It is still on its way to this iPhone, and comes as soon as Picco is near.")
+  if (away()) throw new Error("It is still on its way to this phone, and comes as soon as Picco is near.")
   const size = library.sizeOf(path)
   if (size === undefined) throw new Error("It is no longer on Picco.")
   const file = await download(path, size)
@@ -165,7 +165,7 @@ export function Reader(props: { path: string; back: string }) {
 const Arriving = (props: { path: string }) => (
   <Show when={partOf(props.path)} fallback={<Spinner />}>
     {(part) => (
-      <Notice title="On Its Way" text="Keep Picco near. What has come stays on this iPhone.">
+      <Notice title="On Its Way" text="Keep Picco near. What has come stays on this phone.">
         <Progress label="On its way" value={part()} />
       </Notice>
     )}

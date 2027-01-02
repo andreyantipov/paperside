@@ -44,7 +44,7 @@ export const install = async ({ version, ...release }: Release) => {
   try {
     if (kept?.version !== version) {
       const file = await download({ version, ...release }, (progress) =>
-        setStep({ title: "Downloading to iPhone", progress })
+        setStep({ title: "Downloading to Phone", progress })
       )
       kept = { version, file }
     }

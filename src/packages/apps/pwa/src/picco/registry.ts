@@ -108,7 +108,7 @@ export const addRegistry = async (address: string) => {
   )?.[1]
   if (!source) throw new Error("Write it as on GitHub, such as owner/name.")
   await load(source).catch((error: unknown) => {
-    throw error instanceof TypeError ? new Error("Your iPhone needs the internet for this.") : error
+    throw error instanceof TypeError ? new Error("Your phone needs the internet for this.") : error
   })
   keep({
     added: [...kept.added.filter((other) => other !== source), source],

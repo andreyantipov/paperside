@@ -168,7 +168,7 @@ function Gallery() {
         controller={prompt}
         state="working"
         title="Connect to Picco"
-        text="Open Sync on Picco and keep it near. Your iPhone joins it by itself."
+        text="Open Sync on Picco and keep it near. Your phone joins it by itself."
         action={{ title: "Try Now", onPress: nothing }}
         other={{ title: "Scan the Code", onPress: nothing }}
       />

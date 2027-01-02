@@ -1,5 +1,5 @@
 {
-  description = "Paperside: iPhone companion firmware for BOOX Picco, as an overlay on CrossPoint Reader";
+  description = "Paperside: firmware for BOOX Picco with a web app for the phone, as an overlay on CrossPoint Reader";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

@@ -20,7 +20,7 @@ export const registryOf = (version: string, file = `notes Notes ${version}`, nam
         id: "notes",
         name: "Notes",
         version,
-        summary: "Notes and lists, written on Picco. Your iPhone keeps a copy.",
+        summary: "Notes and lists, written on Picco. Your phone keeps a copy.",
         icon: Array.from({ length: 32 }, (_, at) => (at % 4 === 0 ? "#" : ".").repeat(32)),
         file: `notes-${version}.wasm`,
         size: file.length,
@@ -207,7 +207,7 @@ export const testApps = Effect.gen(function* () {
     }
     await click(page, "Add Registry")
     await add("nobody/nothing")
-    await shows(page, "Your iPhone needs the internet")
+    await shows(page, "Your phone needs the internet")
     await add("https://github.com/somebody/apps")
     await shows(page, "Somebody else")
     await page.goto(`${app}/apps`)

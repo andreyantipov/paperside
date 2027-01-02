@@ -1,6 +1,6 @@
 # Paperside
 
-Firmware for BOOX Picco with an iPhone app, as an overlay on CrossPoint Reader. `README.md` has the commands and the folders.
+Firmware for BOOX Picco with a web app for the phone, as an overlay on CrossPoint Reader. `README.md` has the commands and the folders.
 Everything in the repository is in English.
 
 ## Read before you write

@@ -3,11 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev": "vite"
+    "build": "pnpm --filter @paperside/ui codegen && vite build",
+    "check": "tsc --noEmit",
+    "dev": "pnpm --filter @paperside/ui codegen && vite"
+  },
+  "dependencies": {
+    "@fontsource/ubuntu": "5.2.8",
+    "@paperside/ui": "workspace:*",
+    "@solidjs/web": "2.0.6",
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
-    "@fontsource/ubuntu": "5.2.8",
+    "@pandacss/dev": "2.8.0",
+    "@solidjs/vite-plugin": "3.0.1",
+    "typescript": "7.1.2",
     "vite": "8.4.6"
   }
 }

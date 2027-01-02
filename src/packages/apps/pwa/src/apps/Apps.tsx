@@ -56,7 +56,7 @@ export function Apps() {
       <Show
         when={apps.more()}
         fallback={
-          <Notice icon={<AppsIcon />} title="No Internet" text="The list of apps comes once your iPhone is online." />
+          <Notice icon={<AppsIcon />} title="No Internet" text="The list of apps comes once your phone is online." />
         }
       >
         {(more) => (

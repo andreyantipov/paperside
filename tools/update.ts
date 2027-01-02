@@ -36,7 +36,7 @@ export const testUpdate = Effect.gen(function* () {
     await page.goto(`http://localhost:${port}/app/#/settings/update`)
     await shows(page, "0.1.0")
     await press(page, "Check for Updates")
-    await shows(page, "The iPhone needs the internet")
+    await shows(page, "The phone needs the internet")
 
     // The app learns of it by itself, and shows it on the tab.
     online = true

@@ -109,7 +109,7 @@ const change = async (work: (store: (name: keyof Stores) => IDBObjectStore) => P
   const done = new Promise<void>((resolve, reject) => {
     transaction.addEventListener("complete", () => resolve())
     transaction.addEventListener("abort", () =>
-      reject(new Error("There is no room for it on this iPhone.", { cause: transaction.error }))
+      reject(new Error("There is no room for it on this phone.", { cause: transaction.error }))
     )
   })
   await Promise.all([work((name) => transaction.objectStore(name)), done])

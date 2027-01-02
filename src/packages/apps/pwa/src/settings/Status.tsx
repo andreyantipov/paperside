@@ -13,7 +13,7 @@ export const Status = () => (
       <Row title="Picco" {...(near() ? {} : { onPress: askToConnect })}>
         <Detail text={near() ? "Connected" : "Not Connected"} />
       </Row>
-      <Row title="Books on This iPhone">
+      <Row title="Books on This Phone">
         <Detail text={booksHere()} />
       </Row>
       <Row title="Last Sync">

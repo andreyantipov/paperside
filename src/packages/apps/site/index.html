@@ -10,10 +10,12 @@
     <title>Paperside</title>
     <meta
       name="description"
-      content="Open firmware for the BOOX Picco e-reader, with an iPhone app. The same books on both, without an account or a cloud."
+      content="Open source firmware for the BOOX Picco e-reader, with a companion app for your phone."
     />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <!-- What is added to the Home Screen from here is the app. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="stylesheet" href="./site.css" />
@@ -28,13 +30,13 @@
     <main>
       <section class="first">
         <div class="words">
-          <h1>The same books on Picco and iPhone</h1>
+          <h1>Firmware for BOOX Picco</h1>
           <p>
-            Paperside is open firmware for the BOOX Picco e-reader, with an iPhone app. Add a book on your phone and
-            read it on paper. Both remember where you stopped.
+            Open source, with a companion app for your phone. Add books in the app and read them on Picco or on the
+            phone. The two connect directly over Wi-Fi, without an account.
           </p>
           <nav>
-            <a class="button" href="#get">Get Paperside</a>
+            <a class="button" id="install" href="/app/">Install Companion App</a>
           </nav>
         </div>
         <div class="together">
@@ -50,7 +52,7 @@
             src="./pictures/iphone-books.webp"
             width="804"
             height="1748"
-            alt="The same library on an iPhone, with the covers in colour"
+            alt="The same library in the app on a phone"
           />
         </div>
       </section>
@@ -65,57 +67,31 @@
           alt="The desktop of Picco with its apps"
         />
         <div>
-          <h2>A small computer made of paper</h2>
-          <p>
-            Picco gets a desktop, a dock and apps, drawn in black and white for e-ink. Swipe up and you are home.
-            Calendar and Notes are there already, and anyone can write another app.
-          </p>
-        </div>
-      </section>
-
-      <section class="pair turned">
-        <img
-          class="picco"
-          src="./pictures/picco-cover.png"
-          width="480"
-          height="800"
-          loading="lazy"
-          alt="The cover of Frankenstein on Picco"
-        />
-        <div>
-          <h2>Only the two of them</h2>
-          <p>
-            Your phone and Picco talk to each other directly. There is no account, no cloud and no server with your
-            books. It works on a plane, in a forest, and anywhere else without internet.
-          </p>
+          <h2>Apps on Picco</h2>
+          <p>Books, Sync and Settings are built in. Notes and Calendar can be added from the phone.</p>
         </div>
       </section>
 
       <section class="get" id="get">
-        <h2>Get Paperside</h2>
+        <h2>Install</h2>
         <ol>
           <li>
-            <h3>On Picco</h3>
+            <h3>Picco</h3>
             <p>
-              The first installation goes over a USB cable. After that Picco is updated from the phone.
-              <a href="https://github.com/andreyantipov/paperside/releases/latest">Download the firmware</a>
+              Install the firmware over USB. Later updates come from the app.
+              <a href="https://github.com/andreyantipov/paperside/releases/latest">Download</a>
             </p>
           </li>
           <li>
-            <h3>On the iPhone</h3>
+            <h3>Companion app</h3>
             <p>
-              Open Sync on Picco and scan its code. The app goes on your Home Screen without the App Store, and opens
-              with all your books when Picco is not there.
+              Add it to the Home Screen of your phone with the button above. Then open Sync on Picco and scan the code
+              in the app.
             </p>
           </li>
         </ol>
       </section>
     </main>
-
-    <footer>
-      <a href="https://github.com/andreyantipov/paperside">Source</a>
-      <a href="https://github.com/andreyantipov/paperside-apps">Apps</a>
-      <a href="https://github.com/andreyantipov/paperside/issues">Questions and problems</a>
-    </footer>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>
