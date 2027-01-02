@@ -6,11 +6,7 @@ export const Status = Schema.Struct({
   battery: Schema.Number,
   network: Schema.String,
   /** The one that is read on it, or was last. */
-  book: Schema.String,
-  /** Its address with HTTPS. */
-  secure: Schema.NullOr(Schema.String),
-  /** Whether this iPhone is in the network that Picco has opened. */
-  direct: Schema.optional(Schema.Boolean)
+  book: Schema.String
 })
 
 export const Entry = Schema.Struct({ name: Schema.String, size: Schema.Number, folder: Schema.Boolean })

@@ -9,10 +9,11 @@ publish.workspace = true
 # The firmware links the static library.
 crate-type = ["lib", "staticlib"]
 
-# There is nothing in it for a computer, where the web server is a program of its own.
+# There is nothing in it for a computer, where `pnpm run dev` has a program of its own.
 [target.'cfg(target_os = "espidf")'.dependencies]
 books-app.workspace = true
 launcher.workspace = true
+paperside-link.workspace = true
 paperside-runtime.workspace = true
 paperside-sdk.workspace = true
 paperside-ui.workspace = true

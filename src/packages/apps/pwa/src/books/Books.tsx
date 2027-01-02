@@ -33,9 +33,9 @@ import { canRead, folderOf, formats, nameOf } from "@pwa/companion/paths.ts"
 import { arrivedPlaces, placeIn } from "@pwa/companion/places.ts"
 import { Connection } from "@pwa/companion/Connection.tsx"
 import { transfer } from "@pwa/companion/uploads.ts"
-import { fileUrl } from "@pwa/picco/picco.ts"
 import { partOf } from "@pwa/companion/downloads.ts"
 import { near } from "@pwa/picco/presence.ts"
+import { iphone } from "@pwa/iphone/store.ts"
 import { Reader } from "@pwa/reader/Reader.tsx"
 import { createLater } from "@pwa/later.ts"
 import { movingBook } from "@pwa/turn.ts"
@@ -53,6 +53,15 @@ const VIEWS = [
 const changeView = (view: string) => {
   localStorage.setItem("view", view)
   setAsRows(view === "rows")
+}
+
+/** The iPhone offers other apps for it, and its files. */
+const share = async ({ path, name }: Item) => {
+  const book = await iphone.book(path)
+  if (!book) return
+  const file = new File([await book.file.arrayBuffer()], name, { type: book.file.type || "application/epub+zip" })
+  // Who changes their mind has not done anything wrong.
+  await navigator.share({ files: [file] }).catch(() => {})
 }
 
 /** The library or a collection, and over it a book from it with `?read` after its address. */
@@ -213,9 +222,7 @@ function Books(props: { collection: string | undefined; covered: boolean }) {
         controller={actions}
         title={(item) => item.name}
         actions={(item) => [
-          ...(near() && !item.waiting
-            ? [{ title: "Save to Files", icon: SaveIcon, href: fileUrl(item.path), download: item.name }]
-            : []),
+          ...(item.here ? [{ title: "Share", icon: SaveIcon, onPress: () => void share(item) }] : []),
           { title: "Rename", icon: RenameIcon, onPress: () => void renaming.open({ payload: item }) }
         ]}
         destructive={(item) => ({ title: "Delete", icon: DeleteIcon, onPress: () => askToDelete(item) })}

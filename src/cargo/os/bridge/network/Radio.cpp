@@ -27,6 +27,9 @@ DNSServer names;
 
 }  // namespace
 
+// Of ../../src/device/link.rs.
+extern "C" bool ps_link_name(PsOut out, void* context);
+
 // The other half of ../../src/device/networks.rs.
 extern "C" {
 
@@ -122,7 +125,7 @@ void ps_set_meeting_place(const uint8_t* name, const size_t length) {
 
 namespace paperside::radio {
 
-bool start(const char* name) {
+bool start() {
   // The radio does not start well at the low speed of an idle reader.
   HalPowerManager::Lock fullSpeed;
   WiFi.persistent(false);
@@ -131,11 +134,10 @@ bool start(const char* name) {
     LOG_ERR("LINK", "The radio did not start");
     return false;
   }
-  if (MDNS.begin(name)) {
-    MDNS.addService("http", "tcp", 80);
-  } else {
-    LOG_ERR("LINK", "The name was not announced");
-  }
+  const auto announce = [](void*, const uint8_t* name, const size_t length) {
+    return MDNS.begin(text(name, length).c_str());
+  };
+  if (!ps_link_name(announce, nullptr)) LOG_ERR("LINK", "The name was not announced");
   return true;
 }
 

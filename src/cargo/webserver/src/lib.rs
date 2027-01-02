@@ -1,34 +1,25 @@
-//! The web server of Paperside: it serves the iPhone app in `src/packages/apps/pwa` and the API behind it.
+//! What Picco answers to the iPhone app in `src/packages/apps/pwa`. How the two reach each other is in `paperside-link`.
 //!
 //! The same code runs on the Picco and on a computer. Everything that differs, such as the SD
 //! card and the settings, is behind [`Host`].
 
 mod api;
 mod apps;
-mod assets;
 mod documents;
 mod files;
 mod http;
 mod library;
 mod path;
 mod place;
-mod profile;
-mod session;
 
-use std::io;
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::time::{Duration, Instant};
+use std::io::{Read, Write};
 
-pub use api::{delete_book, start_over};
+pub use api::{answer, delete_book, start_over};
 pub use apps::{FOLDER as APPS, GONE, Installed, gone};
-pub use profile::OwnNetwork;
-pub use session::{Session, State};
 
-/// Browsers open spare connections and leave them silent, so requests wait here until they talk.
-const MAX_WAITING: usize = 6;
-const SILENCE: Duration = Duration::from_secs(10);
-/// After this, one that is silent makes room for another. Before, its request may still be on its way.
-const GRACE: Duration = Duration::from_millis(500);
+/// The way to a phone for one question. After a timeout the same `read` or `write` can be tried again.
+pub trait Stream: Read + Write {}
+impl<T: Read + Write> Stream for T {}
 
 /// A setting of the reader, in the words of its own screens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,20 +95,9 @@ pub enum Hold {
 pub trait Host: BookFiles {
     /// Called often during long work. `false` stops the current transfer.
     fn tick(&mut self) -> bool;
-    /// The app has asked something, so somebody has it open.
-    fn question(&mut self, from: Ipv4Addr);
     /// Keeps the reader from its books and settings until `release`, for a change to `path` or to none of them.
     fn hold(&mut self, path: Option<&str>) -> Hold;
     fn release(&mut self);
-    /// Where the server is reached with HTTPS, such as `https://paperside.local`.
-    fn secure_address(&mut self) -> Option<String>;
-    /// The certificate that a phone has to trust before that, in DER.
-    fn certificate(&mut self) -> Option<Vec<u8>>;
-    /// The network that the reader has opened itself, if this phone is in it. Then it knows the password already, and
-    /// nobody else may ever get it.
-    fn own_network(&mut self, phone: Ipv4Addr) -> Option<OwnNetwork>;
-    /// Starts to encrypt a connection, which does not block.
-    fn encrypt(&mut self, stream: TcpStream) -> Option<Box<dyn Session>>;
 
     fn version(&mut self) -> String;
     /// New firmware is on its way, which takes a while. With `false` it has stopped, and nothing will come of it.
@@ -199,105 +179,4 @@ pub trait BookFiles {
     /// Puts `part` in the place of `file`, which says where the reading stopped, and drops the pages that were laid
     /// out for it. An open book first has to be closed, and is opened again there.
     fn replace_place(&mut self, pages: &str, part: &str, file: &str) -> bool;
-}
-
-pub struct Server {
-    listener: TcpListener,
-    secure_listener: Option<TcpListener>,
-    waiting: Vec<Client>,
-}
-
-struct Client {
-    session: Box<dyn Session>,
-    state: State,
-    /// When it came into this state.
-    since: Instant,
-}
-
-impl Client {
-    /// One that still agrees on the encryption has a request to make, so it keeps its place. It may also have come
-    /// while the server was busy with another.
-    fn can_leave(&mut self) -> bool {
-        self.state == State::Silent
-            && self.since.elapsed() > GRACE
-            && !matches!(self.session.state(), Ok(State::Talking))
-    }
-}
-
-fn listen(address: &str) -> io::Result<TcpListener> {
-    let listener = TcpListener::bind(address)?;
-    listener.set_nonblocking(true)?;
-    Ok(listener)
-}
-
-impl Server {
-    pub fn bind(address: &str) -> io::Result<Self> {
-        Ok(Self { listener: listen(address)?, secure_listener: None, waiting: Vec::new() })
-    }
-
-    /// Also answers with HTTPS, at another address.
-    pub fn bind_secure(&mut self, address: &str) -> io::Result<()> {
-        self.secure_listener = Some(listen(address)?);
-        Ok(())
-    }
-
-    pub fn port(&self) -> io::Result<u16> {
-        Ok(self.listener.local_addr()?.port())
-    }
-
-    pub fn secure_port(&self) -> io::Result<u16> {
-        let listener = self.secure_listener.as_ref().ok_or(io::ErrorKind::NotConnected)?;
-        Ok(listener.local_addr()?.port())
-    }
-
-    /// Answers at most one request and returns whether there was one. Never waits for a client.
-    pub fn poll(&mut self, host: &mut dyn Host) -> bool {
-        self.accept(host);
-        let mut at = 0;
-        while at < self.waiting.len() {
-            let client = &mut self.waiting[at];
-            match client.session.state() {
-                Ok(State::Talking) => {
-                    let client = self.waiting.remove(at);
-                    // A broken connection ends only its own request.
-                    if let Ok(Some(session)) = api::serve(client.session, host) {
-                        self.waiting.push(Client { session, state: State::Silent, since: Instant::now() });
-                    }
-                    return true;
-                }
-                Ok(state) if client.since.elapsed() < SILENCE => {
-                    if client.state != state {
-                        (client.state, client.since) = (state, Instant::now());
-                    }
-                    at += 1;
-                }
-                _ => drop(self.waiting.remove(at)),
-            }
-        }
-        false
-    }
-
-    fn accept(&mut self, host: &mut dyn Host) {
-        loop {
-            let leaves = self.waiting.iter_mut().position(Client::can_leave);
-            if self.waiting.len() == MAX_WAITING && leaves.is_none() {
-                return;
-            }
-            let session = if let Ok((stream, _)) = self.listener.accept() {
-                stream.set_nonblocking(true).is_ok().then(|| Box::new(stream) as Box<dyn Session>)
-            } else if let Some(Ok((stream, _))) = self.secure_listener.as_ref().map(TcpListener::accept) {
-                stream.set_nonblocking(true).is_ok().then(|| host.encrypt(stream)).flatten()
-            } else {
-                return;
-            };
-            let Some(session) = session else { continue };
-            if self.waiting.len() == MAX_WAITING
-                && let Some(leaves) = leaves
-            {
-                self.waiting.remove(leaves);
-            }
-            let state = if session.is_encrypted() { State::Greeting } else { State::Silent };
-            self.waiting.push(Client { session, state, since: Instant::now() });
-        }
-    }
 }

@@ -27,7 +27,7 @@ using paperside::bytes;
 using paperside::text;
 using paperside::view;
 
-// The other half of ../../src/device/webserver.rs.
+// The other half of ../../src/device/webserver.rs, and of link.rs next to it.
 extern "C" {
 // Of ../../src/device/turn.rs.
 void ps_turn_end();
@@ -54,7 +54,7 @@ struct PsCatalog {
 using PsEachCatalog = void (*)(void* context, const PsCatalog* catalog);
 
 void* ps_server_start();
-bool ps_server_poll(void* server);
+void ps_server_poll(void* server);
 void ps_server_stop(void* server);
 }
 
@@ -161,8 +161,6 @@ uint8_t ps_hold(const uint8_t* path, const size_t length) {
 
 // The address has its first number in the lowest byte, as in IPAddress.
 void ps_question(const uint32_t address) { paperside::link.noteQuestion(address); }
-
-bool ps_is_in_own_network(const uint32_t address) { return paperside::link.isInOwnNetwork(address); }
 
 void ps_release() { paperside::link.release(); }
 
@@ -337,11 +335,11 @@ WebServer::~WebServer() {
 
 bool WebServer::begin() {
   server = ps_server_start();
-  if (!server) LOG_ERR("WEB", "Port 80 or 443 is not free");
-  if (server) LOG_INF("WEB", "Server started");
+  if (!server) LOG_ERR("WEB", "A port is not free");
+  if (server) LOG_INF("WEB", "Ready for a phone");
   return server != nullptr;
 }
 
-bool WebServer::handleClient() { return ps_server_poll(server); }
+void WebServer::handleClient() { ps_server_poll(server); }
 
 }  // namespace paperside

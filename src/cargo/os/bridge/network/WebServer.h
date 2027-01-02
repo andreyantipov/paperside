@@ -2,7 +2,7 @@
 
 namespace paperside {
 
-// Runs the Rust server from src/cargo/webserver, always in the same task.
+// Runs the link with phones from src/cargo/link and the server behind it, always in the same task.
 class WebServer {
  public:
   WebServer() = default;
@@ -12,8 +12,8 @@ class WebServer {
 
   // Call once a network is there.
   bool begin();
-  // Answers at most one request, and tells whether there was one.
-  bool handleClient();
+  // Waits a little for a question of a phone, and answers it.
+  void handleClient();
 
  private:
   void* server = nullptr;

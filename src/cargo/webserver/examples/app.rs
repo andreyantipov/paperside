@@ -1,23 +1,44 @@
-//! Serves the iPhone app from a folder in place of the reader's card, for `pnpm run grid`.
+//! Picco on this computer, for the tests of the app: the same link and the same answers, with a folder for its card.
 
+#[path = "../../link/tests/support/mod.rs"]
+mod computer;
 #[path = "../tests/support/mod.rs"]
 mod support;
 
-use std::{env, fs, thread, time::Duration};
+use std::path::Path;
+use std::time::Duration;
+use std::{env, fs};
 
+use paperside_link::{Link, keys};
+use paperside_webserver::answer;
+use support::socket::Listener;
+
+const USAGE: &str = "usage: app <folder for the card> <folder for its keys> <port of the link> <port of the tests>";
+
+/// Prints the address in its code, and another one after each phone.
 fn main() {
-    let folder = env::args().nth(1).expect("usage: app <folder> <port>");
-    let port = env::args().nth(2).expect("usage: app <folder> <port>");
-    fs::create_dir_all(&folder).expect("the folder cannot be created");
-    let mut host = support::Folder::new(folder.clone().into());
-    let mut server = paperside_webserver::Server::bind(&format!("127.0.0.1:{port}")).expect("the port is taken");
-    let secure_port = server.port().unwrap() + 1000;
-    server.bind_secure(&format!("127.0.0.1:{secure_port}")).expect("the port for HTTPS is taken");
-    host.secure_address = Some(format!("https://localhost:{secure_port}"));
-    println!("App: http://localhost:{port}  Card: {folder}");
+    let mut arguments = env::args().skip(1);
+    let mut next = || arguments.next().expect(USAGE);
+    let (card, keys, port, own) = (next(), next(), next(), next());
+    fs::create_dir_all(&card).expect("the folder cannot be created");
+    let mut host = support::Folder::new(card.into());
+    let mut computer = computer::Computer::new(Path::new(&keys)).expect("the keys cannot be made");
+    let mut link = Link::bind(format!("127.0.0.1:{port}")).expect("the port is taken");
+    let listener = Listener::bind(&format!("127.0.0.1:{own}")).expect("the port is taken");
+    let mut shown = String::new();
     loop {
-        if !server.poll(&mut host) {
-            thread::sleep(Duration::from_millis(5));
+        let address = keys::address(&mut computer).expect("there is a certificate");
+        if address != shown {
+            println!("{address}");
+            shown = address;
+        }
+        if let Some(mut talk) = link.listen(Duration::from_millis(20), &mut computer)
+            && answer(&mut talk, &mut host).is_ok()
+        {
+            talk.end();
+        }
+        if let Some(mut socket) = listener.accept() {
+            let _ = answer(&mut socket, &mut host);
         }
     }
 }

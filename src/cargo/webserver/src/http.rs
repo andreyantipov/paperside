@@ -1,28 +1,18 @@
-//! The small part of HTTP/1.1 that a browser needs: one request after another on a connection.
+//! The small part of HTTP/1.1 that the app needs: one request, one reply.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use crate::{Host, Session};
+use crate::{Host, Stream};
 
 const MAX_HEAD: usize = 8 * 1024;
 const STALL: Duration = Duration::from_secs(10);
-const STEP: Duration = Duration::from_millis(250);
-/// A little less than the server waits, so that it does not leave when the next request is on its way.
-const KEEP: &str = "Connection: keep-alive\r\nKeep-Alive: timeout=8";
 
 pub struct Request {
     pub method: String,
     pub path: String,
     query: Vec<(String, String)>,
-    pub host: String,
-    pub origin: Option<String>,
-    pub if_none_match: Option<String>,
     pub length: Option<u64>,
-    pub chunked: bool,
-    /// The client wants to ask more on this connection.
-    keep: bool,
 }
 
 impl Request {
@@ -38,17 +28,7 @@ impl Request {
             return None;
         }
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        let mut request = Self {
-            method: method.into(),
-            path: path.into(),
-            query: Vec::new(),
-            host: String::new(),
-            origin: None,
-            if_none_match: None,
-            length: None,
-            chunked: false,
-            keep: version == "HTTP/1.1",
-        };
+        let mut request = Self { method: method.into(), path: path.into(), query: Vec::new(), length: None };
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             request.query.push((decode(key)?, decode(value)?));
@@ -57,9 +37,6 @@ impl Request {
             let (name, value) = line.split_once(':')?;
             let value = value.trim();
             match name.to_ascii_lowercase().as_str() {
-                "host" => request.host = value.to_ascii_lowercase(),
-                "origin" => request.origin = Some(value.to_ascii_lowercase()),
-                "if-none-match" => request.if_none_match = Some(value.into()),
                 "content-length" => {
                     let length = value.parse().ok()?;
                     if request.length.is_some_and(|old| old != length) {
@@ -67,8 +44,6 @@ impl Request {
                     }
                     request.length = Some(length);
                 }
-                "transfer-encoding" => request.chunked = true,
-                "connection" if value.eq_ignore_ascii_case("close") => request.keep = false,
                 _ => {}
             }
         }
@@ -94,13 +69,11 @@ fn decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-pub struct Connection {
-    session: Box<dyn Session>,
+pub struct Connection<'a> {
+    stream: &'a mut dyn Stream,
     /// Body bytes that arrived together with the head.
     early: Vec<u8>,
     body_left: u64,
-    /// It stays open after the reply, because it takes long to agree on the encryption again.
-    keep: bool,
 }
 
 fn stopped() -> io::Error {
@@ -111,27 +84,9 @@ fn is_pause(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted)
 }
 
-impl Connection {
-    pub fn new(session: Box<dyn Session>) -> io::Result<Self> {
-        let socket = session.socket();
-        socket.set_nonblocking(false)?;
-        socket.set_read_timeout(Some(STEP))?;
-        socket.set_write_timeout(Some(STEP))?;
-        let _ = socket.set_nodelay(true);
-        Ok(Self { session, early: Vec::new(), body_left: 0, keep: false })
-    }
-
-    /// Who asks.
-    pub fn peer(&self) -> Ipv4Addr {
-        match self.session.socket().peer_addr() {
-            Ok(SocketAddr::V4(address)) => *address.ip(),
-            _ => Ipv4Addr::UNSPECIFIED,
-        }
-    }
-
-    /// As the address in the browser begins.
-    pub fn scheme(&self) -> &'static str {
-        if self.session.is_encrypted() { "https" } else { "http" }
+impl<'a> Connection<'a> {
+    pub fn new(stream: &'a mut dyn Stream) -> Self {
+        Self { stream, early: Vec::new(), body_left: 0 }
     }
 
     /// `Ok(None)` means that this is not a request the server understands.
@@ -156,7 +111,6 @@ impl Connection {
         head.truncate(end);
         let request = std::str::from_utf8(&head).ok().and_then(Request::parse);
         self.body_left = request.as_ref().and_then(|r| r.length).unwrap_or(0);
-        self.keep = request.as_ref().is_some_and(|r| r.keep && !r.chunked);
         Ok(request)
     }
 
@@ -166,7 +120,7 @@ impl Connection {
             if !host.tick() {
                 return Err(stopped());
             }
-            match self.session.read(buffer) {
+            match self.stream.read(buffer) {
                 Err(error) if is_pause(&error) && since.elapsed() < STALL => {}
                 result => return result,
             }
@@ -195,7 +149,7 @@ impl Connection {
             if !host.tick() {
                 return Err(stopped());
             }
-            match self.session.write(bytes) {
+            match self.stream.write(bytes) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(count) => {
                     bytes = &bytes[count..];
@@ -208,92 +162,46 @@ impl Connection {
         Ok(())
     }
 
-    /// The pages of a book are made in the browser, with styles, pictures and fonts of their own. Scripts are not
-    /// among them: only those of the app run. New firmware is on GitHub. The app asks the address with HTTPS whether the phone trusts it.
     pub fn head(&mut self, status: &str, headers: &str, host: &mut dyn Host) -> io::Result<()> {
-        let secure = host.secure_address().unwrap_or_default();
-        // What is left of a body would be taken for the next request.
-        self.keep &= self.body_left == 0 && self.early.is_empty();
-        let connection = if self.keep { KEEP } else { "Connection: close" };
-        let head = format!(
-            "HTTP/1.1 {status}\r\n{connection}\r\nX-Content-Type-Options: nosniff\r\n\
-             Content-Security-Policy: default-src 'self'; connect-src 'self' https://raw.githubusercontent.com {secure}; style-src 'self' 'unsafe-inline' blob:; \
-             img-src 'self' blob: data:; font-src blob: data:; media-src blob:; frame-src blob:; object-src 'none'; \
-             frame-ancestors 'self'\r\n{headers}\r\n"
-        );
-        self.send(head.as_bytes(), host)
+        self.send(format!("HTTP/1.1 {status}\r\n{headers}\r\n").as_bytes(), host)
     }
 
     pub fn reply(&mut self, status: &str, kind: &str, body: &[u8], host: &mut dyn Host) -> io::Result<()> {
         let length = body.len();
-        let headers = format!("Content-Type: {kind}\r\nContent-Length: {length}\r\nCache-Control: no-store\r\n");
+        let headers = format!("Content-Type: {kind}\r\nContent-Length: {length}\r\n");
         self.head(status, &headers, host)?;
         self.send(body, host)
     }
-
-    /// Returns the connection if it stays open. If not, the client can still read an answer that was sent before it
-    /// finished its own part.
-    pub fn finish(mut self, host: &mut dyn Host) -> io::Result<Option<Box<dyn Session>>> {
-        if self.keep {
-            self.session.flush()?;
-            self.session.socket().set_nonblocking(true)?;
-            return Ok(Some(self.session));
-        }
-        self.session.end();
-        let since = Instant::now();
-        let mut rest = [0; 1024];
-        while self.body_left > self.early.len() as u64 && since.elapsed() < Duration::from_secs(2) {
-            match self.receive(&mut rest, host) {
-                Ok(count @ 1..) => self.body_left = self.body_left.saturating_sub(count as u64),
-                _ => break,
-            }
-        }
-        Ok(None)
-    }
 }
 
-/// A reply whose length is not known before it ends.
-pub struct Chunks {
+/// A reply whose length is not known before it ends, sent in larger parts than it is written in.
+pub struct Parts {
     buffer: Vec<u8>,
     result: io::Result<()>,
 }
 
-impl Chunks {
-    const SIZE: usize = 1400;
+impl Parts {
+    const SIZE: usize = 4096;
 
     pub fn new() -> Self {
         Self { buffer: Vec::with_capacity(Self::SIZE), result: Ok(()) }
     }
 
-    /// `false` once the client is gone.
-    pub fn write(&mut self, mut bytes: &[u8], connection: &mut Connection, host: &mut dyn Host) -> bool {
-        while !bytes.is_empty() && self.result.is_ok() {
-            let count = bytes.len().min(Self::SIZE - self.buffer.len());
-            self.buffer.extend_from_slice(&bytes[..count]);
-            bytes = &bytes[count..];
-            if self.buffer.len() == Self::SIZE {
-                self.flush(connection, host);
-            }
+    /// `false` once the phone is gone.
+    pub fn write(&mut self, bytes: &[u8], connection: &mut Connection, host: &mut dyn Host) -> bool {
+        self.buffer.extend_from_slice(bytes);
+        if self.buffer.len() >= Self::SIZE && self.result.is_ok() {
+            self.result = connection.send(&self.buffer, host);
+            self.buffer.clear();
         }
         self.result.is_ok()
     }
 
-    fn flush(&mut self, connection: &mut Connection, host: &mut dyn Host) {
-        if self.buffer.is_empty() || self.result.is_err() {
-            return;
-        }
-        let mut chunk = format!("{:x}\r\n", self.buffer.len()).into_bytes();
-        chunk.append(&mut self.buffer);
-        chunk.extend_from_slice(b"\r\n");
-        self.result = connection.send(&chunk, host);
-        self.buffer.reserve(Self::SIZE);
-    }
-
-    /// Without `complete` the reply stays unterminated, so the app sees an error, not half a list.
-    pub fn end(mut self, complete: bool, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
-        self.flush(connection, host);
+    /// Without `complete` it is an error, so the app never takes half a list for all of it.
+    pub fn end(self, complete: bool, connection: &mut Connection, host: &mut dyn Host) -> io::Result<()> {
         self.result?;
-        if complete { connection.send(b"0\r\n\r\n", host) } else { Err(stopped()) }
+        connection.send(&self.buffer, host)?;
+        if complete { Ok(()) } else { Err(stopped()) }
     }
 }
 
@@ -316,7 +224,6 @@ mod tests {
         assert_eq!((request.method.as_str(), request.path.as_str()), ("PUT", "/api/file"));
         assert_eq!(request.query("path"), Some("/a"));
         assert_eq!(request.query("x"), Some(""));
-        assert_eq!(request.host, "picco.local");
         assert_eq!(request.length, Some(5));
         for bad in ["", "GET /", "GET http://x/ HTTP/1.1", "GET / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2"] {
             assert!(Request::parse(bad).is_none(), "{bad}");

@@ -39,7 +39,7 @@ constexpr char NAME[] = "paperside";
 constexpr char KNOWN[] = "phoneKnown";
 constexpr char OFF[] = "syncOff";
 // Encrypted connections need most of it. In internal memory: writing to the flash turns the other one off.
-constexpr uint32_t STACK = 16 * 1024;
+constexpr uint32_t STACK = 24 * 1024;
 // Longer than any page takes, and shorter than the app waits for an answer.
 constexpr uint32_t TURN_TIME = 5'000;
 
@@ -236,7 +236,7 @@ void Link::stop() {
 
 void Link::run() {
   std::unique_ptr<WebServer> server;
-  if (radio::start(NAME)) {
+  if (radio::start()) {
     server = std::make_unique<WebServer>();
     if (server->begin()) {
       WIFI_STORE.loadFromFile();
@@ -249,7 +249,7 @@ void Link::run() {
           lastLook = millis();
           ownNetwork = ps_networks_update(networks, inviting, isBusy());
         }
-        if (!server->handleClient()) delay(10);
+        server->handleClient();
         if (!known && lastQuestion != 0) {
           known = true;
           Preferences store;

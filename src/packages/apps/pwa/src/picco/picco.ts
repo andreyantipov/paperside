@@ -1,6 +1,7 @@
 /** Everything that the app can ask the reader. */
-import { Duration, Effect, ManagedRuntime, Schedule, Schema, Stream } from "effect"
+import { Duration, Effect, Layer, ManagedRuntime, Schedule, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { ask, fetchFromPicco, isStranger } from "./link.ts"
 import { meet } from "./presence.ts"
 import { Catalog, Entry, Installed, Library, Network, Part, Place, Setting, Status, Texts } from "./schema.ts"
 
@@ -15,7 +16,13 @@ export class PiccoError extends Schema.TaggedError<PiccoError>()("PiccoError", {
   }
 }
 
-const unreachable = () => new PiccoError({ message: "Picco is not connected. Turn on Sync there.", status: 0 })
+const unreachable = () =>
+  new PiccoError({
+    message: isStranger()
+      ? "Picco does not know this app. Scan its code again."
+      : "Picco is not connected. Turn on Sync there.",
+    status: 0
+  })
 const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 
 const refusal = (status: number, text: string) =>
@@ -61,7 +68,7 @@ const change = (method: "POST" | "DELETE", url: string, body?: unknown, wait = i
 }
 
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString()
-export const fileUrl = (path: string) => `/api/file?${query({ path })}`
+const fileUrl = (path: string) => `/api/file?${query({ path })}`
 
 const status = get(Status, "/api/status")
 /** Whether it is near, without the patience that a real question deserves. */
@@ -127,31 +134,35 @@ type Upload = {
   readonly onProgress?: (part: number) => void
 }
 
-/** `fetch` cannot tell how much it has sent, so this one uses XMLHttpRequest. */
 const sendFrom = (from: number, { file, path, isApp, replace, id, onProgress }: Upload) =>
-  Effect.callback<void, PiccoError>((resume) => {
-    const request = new XMLHttpRequest()
-    const part = query({ id, from: `${from}`, size: `${file.size}`, ...(replace ? { replace: "1" } : {}) })
-    request.open("PUT", path === undefined ? `/api/${isApp ? "apps" : "part"}?${part}` : `${fileUrl(path)}&${part}`)
+  Effect.callback<Response, PiccoError>((resume, signal) => {
+    const stopping = new AbortController()
     let silence: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
       clearTimeout(silence)
-      silence = setTimeout(() => request.abort(), Duration.toMillis(SILENCE))
+      silence = setTimeout(() => stopping.abort(), Duration.toMillis(SILENCE))
     }
-    request.upload.addEventListener("progress", (event) => {
+    signal.addEventListener("abort", () => stopping.abort())
+    const part = query({ id, from: `${from}`, size: `${file.size}`, ...(replace ? { replace: "1" } : {}) })
+    const url = path === undefined ? `/api/${isApp ? "apps" : "part"}?${part}` : `${fileUrl(path)}&${part}`
+    const onSent = (bytes: number) => {
       wait()
-      onProgress?.((from + event.loaded) / file.size)
-    })
-    request.addEventListener("error", () => resume(Effect.fail(unreachable())))
-    request.addEventListener("abort", () => resume(Effect.fail(unreachable())))
-    request.addEventListener("load", () =>
-      resume(request.status < 300 ? Effect.void : refusal(request.status, request.responseText))
-    )
-    request.addEventListener("loadend", () => clearTimeout(silence))
-    request.send(file.slice(from))
+      onProgress?.((from + bytes) / file.size)
+    }
     wait()
-    return Effect.sync(() => request.abort())
-  })
+    ask({ method: "PUT", url, body: file.slice(from), signal: stopping.signal, onSent })
+      .then(
+        (response) => resume(Effect.succeed(response)),
+        () => resume(Effect.fail(unreachable()))
+      )
+      .finally(() => clearTimeout(silence))
+  }).pipe(
+    Effect.flatMap((response) =>
+      Effect.tryPromise({ try: () => response.text(), catch: unreachable }).pipe(
+        Effect.flatMap((text) => (response.ok ? Effect.void : refusal(response.status, text)))
+      )
+    )
+  )
 
 /** Goes on where the last try was cut. */
 const upload = Effect.fn("upload")(function* (upload: Upload) {
@@ -226,7 +237,9 @@ export const picco = {
   removeCatalog
 }
 
-const runtime = ManagedRuntime.make(FetchHttpClient.layer)
+const runtime = ManagedRuntime.make(
+  FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchFromPicco)))
+)
 /** The bridge from Effect to Solid, which waits for promises by itself. */
 export const run = async <A>(effect: Effect.Effect<A, PiccoError, HttpClient.HttpClient>) => {
   try {

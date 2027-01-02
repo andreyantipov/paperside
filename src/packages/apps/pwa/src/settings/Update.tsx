@@ -23,7 +23,7 @@ export function Update() {
         <Row title="On Picco">
           <Detail text={installed() ?? "Not Known Yet"} />
         </Row>
-        <Row title="On This iPhone" note="The app comes with the system of Picco.">
+        <Row title="On This iPhone" note="The app updates itself.">
           <Detail text={APP_VERSION} />
         </Row>
         <Show when={!update()}>

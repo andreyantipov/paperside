@@ -1,7 +1,7 @@
 /** Whether the app and Picco are connected, and what to do if they are not. */
 import { Button, createSheet, PromptSheet, SyncIcon } from "@paperside/ui"
-import { createEffect, createSignal } from "solid-js"
-import { openSettings } from "@pwa/install/safari.ts"
+import { createEffect } from "solid-js"
+import { isStranger } from "@pwa/picco/link.ts"
 import { away, near } from "@pwa/picco/presence.ts"
 import { apps } from "./apps.ts"
 import { sync } from "./companion.ts"
@@ -56,16 +56,11 @@ const SEEN = 1600
 
 /** It looks for Picco all the time, and closes by itself as soon as they are connected. */
 export function ConnectSheet() {
-  const [byCode, setByCode] = createSignal(false)
   createEffect(near, (isNear) => {
     if (!isNear) return
-    const closing = setTimeout(() => {
-      sheet.close()
-      setByCode(false)
-    }, SEEN)
+    const closing = setTimeout(() => sheet.close(), SEEN)
     return () => clearTimeout(closing)
   })
-  const network = () => reader.status()?.network ?? "its network"
   const look = () => {
     if (near())
       return {
@@ -73,20 +68,19 @@ export function ConnectSheet() {
         text: "Your books go back and forth by themselves.",
         action: { title: "Done", onPress: () => sheet.close() }
       }
-    if (byCode())
+    const tryNow = sync.asked()
+      ? { title: "Connecting…", disabled: true }
+      : { title: "Try Now", onPress: () => void sync.start() }
+    if (isStranger())
       return {
         title: "Scan the code on Picco",
-        text: `Point the Camera at it and tap Join. Or choose ${network()} in Settings, Wi-Fi.`,
-        action: { title: "Open Settings", onPress: openSettings },
-        other: { title: "Back", onPress: () => void setByCode(false) }
+        text: "Open Sync there and point the Camera at the code. Then add Paperside to the Home Screen again.",
+        action: tryNow
       }
     return {
       title: "Connect to Picco",
-      text: "Open Sync on Picco and keep it near. Your iPhone joins it by itself.",
-      action: sync.asked()
-        ? { title: "Connecting…", disabled: true }
-        : { title: "Try Now", onPress: () => void sync.start() },
-      other: { title: "Scan the Code", onPress: () => void setByCode(true) }
+      text: `Open Sync on Picco and keep it near. Away from home, join ${reader.status()?.network ?? "its Wi-Fi"}: the code is there, too.`,
+      action: tryNow
     }
   }
   return (
@@ -96,7 +90,6 @@ export function ConnectSheet() {
       title={look().title}
       text={look().text}
       action={look().action}
-      other={look().other}
     />
   )
 }
