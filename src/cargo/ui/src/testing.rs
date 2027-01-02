@@ -1,6 +1,6 @@
 //! A screen that remembers what was drawn and finds what is wrong with its grid.
 
-use crate::canvas::{Align, Canvas, FACE, Face, Icon, Picture, Rect, Style};
+use crate::canvas::{Align, Canvas, FACE, Face, Font, Icon, Picture, Rect, Style};
 use crate::navigation::{page::page, window::Window};
 use crate::presentation::menu::Item;
 use crate::tokens::{sizes, spacing};
@@ -31,6 +31,8 @@ pub struct Page {
     lines: Vec<Rect>,
     /// Smaller than a finger, as an icon is: their edges say nothing about the grid.
     signs: Vec<Rect>,
+    /// Short words that have no room. A long title may end with dots, but never the name of a setting.
+    cut: Vec<String>,
     /// What was wrong with what something else lies over by now, and how much of it could be touched.
     below: Vec<String>,
     touch_below: usize,
@@ -42,6 +44,10 @@ impl Canvas for Page {
     fn text(&mut self, area: Rect, text: &str, style: Style) {
         self.texts.push(text.into());
         self.places.push(area);
+        let count = text.chars().count() as i16;
+        if (3..=12).contains(&count) && style.lines <= 1 && count * letter(style.font) > area.width {
+            self.cut.push(format!("there is no room for {text}: {area:?}"));
+        }
         if style.align == Align::Right {
             self.ends.push(area);
         }
@@ -51,8 +57,8 @@ impl Canvas for Page {
         let lines = (text.chars().count() * 12).div_ceil(width as usize);
         24 * lines.clamp(1, style.lines.into()) as i16
     }
-    fn text_width(&mut self, text: &str, _: Style) -> i16 {
-        (text.chars().count() * 10).try_into().unwrap_or(i16::MAX)
+    fn text_width(&mut self, text: &str, style: Style) -> i16 {
+        i16::try_from(text.chars().count()).map_or(i16::MAX, |count| count.saturating_mul(letter(style.font)))
     }
     fn pattern(&mut self, area: Rect) {
         self.sheets.push(area);
@@ -141,7 +147,7 @@ impl Page {
     }
 
     pub fn problems(&self) -> Vec<String> {
-        let mut problems = self.below.clone();
+        let mut problems = [&self.below[..], &self.cut].concat();
         if self.touch.len() > MOST {
             problems.push(format!("{} places to touch, and there is room for {MOST}", self.touch.len()));
         }
@@ -227,6 +233,15 @@ impl Page {
             }
         }
         problems
+    }
+}
+
+/// How wide a letter of this is on Picco, more or less.
+const fn letter(font: Font) -> i16 {
+    match font {
+        Font::Footnote => 11,
+        Font::Body => 14,
+        Font::Title | Font::Large => 15,
     }
 }
 

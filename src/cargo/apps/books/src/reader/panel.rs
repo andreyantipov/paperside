@@ -121,7 +121,7 @@ pub fn draw(reader: &mut Reader, canvas: &mut dyn Canvas, screen: Rect, book: &m
 
 fn draw_text(canvas: &mut dyn Canvas, screen: Rect, book: &mut dyn Book) {
     let count = SETTINGS.len() as i16;
-    let width = (page(screen).width - Hanging::NAME).min(6 * sizes::TOUCH);
+    let width = (page(screen).right() - Hanging::NAME).min(6 * sizes::TOUCH);
     let plate =
         Hanging { x: Hanging::NAME, close: CLOSE }.draw(canvas, screen, width, count * sizes::ROW + 2 * spacing::XS);
     for (at, (setting, title)) in SETTINGS.into_iter().enumerate() {

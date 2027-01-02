@@ -103,7 +103,7 @@ test("an app that comes with the reader says what it is, as any other app does",
 
 test("no more screens of CrossPoint are opened than those that are left", () => {
   // Each one that gets its own screen is taken off this list. None is added.
-  const left = ["KeyboardEntry", "WifiSelection", "BleSettings", "ClockSettings", "OtaUpdate", "TextSettings"]
+  const left = ["KeyboardEntry"]
   const opened = under("src/cargo/os/bridge").flatMap((file) =>
     [...text(file).matchAll(/"activities\/(?:network|settings|util|home)\/(\w+)Activity\.h"/g)].map(([, name]) => name!)
   )

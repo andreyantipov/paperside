@@ -40,6 +40,9 @@ Every size comes from `src/packages/libs/tokens/tokens.json`, in iPhone points. 
 - Ink: `pnpm run optics` goes through the built firmware and measures what is drawn, not the boxes of the code: the middle of
   the bar, both margins, and how a menu hangs. A new screen goes into `TOURS` in `tools/optics.ts`. `pnpm run grid` does the
   same for the icons of the buttons in the app. What it finds is wrong until a picture of it, enlarged, shows otherwise.
+- Then look at every picture of the changed screens in `.cache/optics`, enlarged. A screen that can be reached and is not in
+  `TOURS` counts as broken. A few pixels off are a mistake, and never the edge of the glass. No legends, counts or signs that
+  need an explanation: what is not needed to choose is noise.
 - Look at the result as well, light and dark, on 320 and 402 points. The checks do not see a weak hierarchy or a crowded screen.
 
 Fix the layout, not the check. Change a rule of the check only if it is wrong about a correct screen, and say why.

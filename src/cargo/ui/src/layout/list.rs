@@ -15,6 +15,8 @@ pub enum End<'a> {
     Tick,
     /// It is only read.
     Text(&'a str),
+    /// A touch does something here, and this is how it is now.
+    Word(&'a str),
     /// It leads on, and says in a word what is there.
     Forward(&'a str),
     Switch(bool),
@@ -32,6 +34,8 @@ pub struct Row<'a> {
     pub focus: bool,
     /// Of a touch on it.
     pub value: usize,
+    /// A long touch means something else.
+    pub holds: bool,
 }
 
 impl Row<'_> {
@@ -50,7 +54,7 @@ impl Row<'_> {
             return Switch { title: self.title, on, value: self.value }.draw(canvas, area);
         }
         if !matches!(self.end, End::Text(_)) {
-            canvas.touchable(area, self.value);
+            if self.holds { canvas.holdable(area, self.value) } else { canvas.touchable(area, self.value) }
         }
         let mut end = area.right();
         let word = match self.end {
@@ -59,7 +63,7 @@ impl Row<'_> {
                 end -= Icon::SIZE;
                 word
             }
-            End::Text(word) => word,
+            End::Text(word) | End::Word(word) => word,
             _ => {
                 end -= Tick::WIDTH;
                 if self.end == End::Tick {
@@ -70,7 +74,9 @@ impl Row<'_> {
         };
         let quiet = Style::new(Font::Footnote).at_end();
         if !word.is_empty() {
-            let width = canvas.text_width(word, quiet);
+            // A long one ends with dots before it takes the room of the title.
+            let title = canvas.text_width(self.title, Style::new(Font::Body)).min((end - x) / 2);
+            let width = canvas.text_width(word, quiet).min(end - x - title - spacing::M);
             let height = canvas.text_height(word, quiet, width);
             end -= width;
             canvas.text(Rect::new(end, middle(height), width, height), word, quiet);

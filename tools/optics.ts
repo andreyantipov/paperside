@@ -33,6 +33,8 @@ type Screen = {
 }
 
 const home = "swipe:240,795,240,400"
+const settings = [home, "wait-quiet:2", "touch:36,24", "wait-quiet:2", "touch:100,160", "wait-quiet:2"]
+const back = "touch:40,72"
 /** What to touch on Picco, one after the other. Each list is for a Picco of its own, so they run at the same time. */
 const TOURS: ReadonlyArray<ReadonlyArray<Screen>> = [
   [
@@ -50,6 +52,23 @@ const TOURS: ReadonlyArray<ReadonlyArray<Screen>> = [
     { name: "book", steps: ["touch:400,700", "wait-quiet:2", "touch:150,150"] },
     { name: "menu of the book", steps: ["touch:240,400"], hangs: true },
     { name: "text of the book", steps: ["touch:140,147"], hangs: true }
+  ],
+  // Every page of Settings, those with the radio as well: what nobody looks at is where it goes wrong.
+  [
+    { name: "reading", steps: [...settings, "touch:200,213"], page: 798 },
+    { name: "font", steps: ["touch:200,135"], page: 798 },
+    { name: "keys", steps: [back, back, "touch:200,291"], page: 798 },
+    { name: "clock", steps: [back, "touch:200,525"], page: 798 },
+    { name: "time zone", steps: ["touch:200,135"], page: 798 },
+    { name: "about", steps: [back, back, "touch:200,681"], page: 798 },
+    { name: "keyboard", steps: [back, "touch:200,369", "wait:10", "touch:200,135"], page: 400 }
+  ],
+  [
+    { name: "looking for networks", steps: [...settings, "touch:200,369"] },
+    { name: "networks", steps: ["wait:10"], page: 798 },
+    { name: "remote", steps: [back, "touch:200,447"], page: 174 },
+    { name: "update", steps: [back, "touch:200,603"] },
+    { name: "update without a network", steps: ["wait:20"] }
   ]
 ]
 

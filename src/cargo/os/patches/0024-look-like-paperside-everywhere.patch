@@ -9,6 +9,16 @@
    // Set once an NTP sync succeeds. Used to skip re-syncing on every WiFi connect.
    // Resetting to 0 (e.g. via the web UI) forces a re-sync on next WiFi connect.
    uint8_t clockHasBeenSynced = 0;
+@@ -325,7 +325,8 @@
+   static constexpr uint8_t SCREEN_MARGIN_MIN = 5;
+   static constexpr uint8_t SCREEN_MARGIN_MAX = 40;
+   static constexpr uint8_t SCREEN_MARGIN_STEP = 5;
+-  uint8_t screenMargin = SCREEN_MARGIN_MIN;
++  // With what a screen hides at its edge, the margin of every other page.
++  uint8_t screenMargin = 20;
+   // OPDS download destination folder ("" = SD root). Global; edited from the
+   // OPDS server list. Persisted via a category-less row in
+   // SettingsList.cpp, so it stays out of the on-device Settings screen.
 --- a/src/components/CatalogScreens.cpp
 +++ b/src/components/CatalogScreens.cpp
 @@ -32,7 +32,7 @@

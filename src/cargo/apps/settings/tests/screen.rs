@@ -2,7 +2,7 @@ use paperside_ui::app::Input;
 use paperside_ui::canvas::Rect;
 use paperside_ui::navigation::window::show;
 use paperside_ui::testing::{Page, SCREEN};
-use settings_app::choices::{PAGES, Place, Setting};
+use settings_app::choices::{Long, PAGES, Place, Setting};
 use settings_app::screen::{Device, Screen};
 
 #[derive(Default)]
@@ -12,6 +12,7 @@ struct Fake {
     /// It has no radio and no clock.
     is_plain: bool,
     opened: Vec<Place>,
+    chosen: Vec<(Long, usize)>,
     closed: bool,
 }
 
@@ -23,8 +24,21 @@ impl Device for Fake {
     fn set(&mut self, setting: Setting, choice: usize) {
         self.set.push((setting, choice));
     }
+    fn list(&mut self, long: Long) -> Vec<String> {
+        match long {
+            Long::Zone if self.is_plain => Vec::new(),
+            Long::Zone => (0..50).map(|at| format!("Singapore / Manila / Kuala Lumpur {at}")).collect(),
+            Long::Font => vec!["Noto Sans".into(), "Literata".into()],
+        }
+    }
+    fn chosen(&mut self, long: Long) -> usize {
+        self.chosen.iter().rev().find(|(other, _)| *other == long).map_or(0, |(_, at)| *at)
+    }
+    fn choose(&mut self, long: Long, at: usize) {
+        self.chosen.push((long, at));
+    }
     fn has(&mut self, place: Place) -> bool {
-        !self.is_plain || !matches!(place, Place::Remote | Place::Clock)
+        !self.is_plain || !matches!(place, Place::Remote)
     }
     fn open(&mut self, place: Place) {
         self.opened.push(place);
@@ -63,7 +77,7 @@ fn every_page_fits_and_leads_back() {
         assert!(screen.input(Input::Back, &mut device));
         assert!(draw(&screen).texts.contains(&title.into()));
     }
-    assert_eq!(device.opened, [Place::Wifi, Place::Remote, Place::Clock, Place::Update]);
+    assert_eq!(device.opened, [Place::Wifi, Place::Remote, Place::Update]);
     assert!(!screen.input(Input::Back, &mut device));
     assert!(device.closed);
 }
@@ -97,15 +111,37 @@ fn a_switch_turns_at_once() {
     assert!(touch(&screen, "Hyphens", &mut device));
     assert!(touch(&screen, "Hyphens", &mut device));
     assert_eq!(device.set, [(Setting::Hyphens, 1), (Setting::Hyphens, 0)]);
-    assert!(!touch(&screen, "Font", &mut device));
-    assert_eq!(device.opened, [Place::Fonts]);
+}
+
+#[test]
+fn a_font_is_chosen_from_those_on_the_card() {
+    let mut device = Fake::default();
+    let screen = Screen::new(&mut device);
+    touch(&screen, "Reading", &mut device);
+    assert!(draw(&screen).texts.contains(&"Noto Sans".into()));
+    assert!(touch(&screen, "Font", &mut device));
+    assert!(touch(&screen, "Literata", &mut device));
+    assert_eq!(device.chosen, [(Long::Font, 1)]);
+    let texts = draw(&screen).texts;
+    assert!(texts.contains(&"Reading".into()) && texts.contains(&"Literata".into()), "{texts:?}");
+}
+
+#[test]
+fn a_long_list_opens_where_the_chosen_one_is() {
+    let mut device = Fake { chosen: vec![(Long::Zone, 20)], ..Fake::default() };
+    let screen = Screen::new(&mut device);
+    touch(&screen, "Clock", &mut device);
+    assert!(touch(&screen, "Time Zone", &mut device));
+    let texts = draw(&screen).texts;
+    assert!(texts.iter().any(|text| text.ends_with(" 20")) && texts.contains(&"3 of 7".into()), "{texts:?}");
 }
 
 #[test]
 fn what_picco_does_without_is_not_there() {
     let mut device = Fake { without: Some(Setting::LightOnWake), is_plain: true, ..Fake::default() };
     let screen = Screen::new(&mut device);
-    assert!(!draw(&screen).texts.contains(&"Remote".into()));
+    let texts = draw(&screen).texts;
+    assert!(!texts.contains(&"Remote".into()) && !texts.contains(&"Clock".into()), "{texts:?}");
     touch(&screen, "Display", &mut device);
     assert!(!draw(&screen).texts.contains(&"Light on Wake".into()));
 }

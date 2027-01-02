@@ -20,8 +20,6 @@ class AppActivity final : public Screen {
  private:
   void draw(const PsRect& area) override;
   void send(Press press, size_t value = 0);
-  // Opens the keyboard.
-  void write();
 
   const std::string id;
   const int action;

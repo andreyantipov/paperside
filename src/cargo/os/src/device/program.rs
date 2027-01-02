@@ -16,13 +16,13 @@ use super::{Device, apps, clock, files, input, string};
 unsafe extern "C" {
     fn ps_create_folder(path: *const u8, length: usize) -> bool;
     fn ps_go_home();
-    fn ps_ask_text(title: *const u8, length: usize, text: *const u8, count: usize);
+    pub(super) fn ps_ask_text(title: *const u8, length: usize, text: *const u8, count: usize);
 }
 
 /// What was written on the keyboard. Only one app is there at a time.
 static TYPED: Mutex<Option<String>> = Mutex::new(None);
 
-fn written() -> MutexGuard<'static, Option<String>> {
+pub(super) fn written() -> MutexGuard<'static, Option<String>> {
     TYPED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

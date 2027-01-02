@@ -4,19 +4,15 @@
 #include <HalClock.h>
 #include <HalFrontlight.h>
 #include <Memory.h>
-#include <WiFi.h>
 
 #include <utility>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
-#include "SilentRestart.h"
-#include "activities/network/WifiSelectionActivity.h"
-#include "activities/settings/BleSettingsActivity.h"
-#include "activities/settings/ClockSettingsActivity.h"
-#include "activities/settings/OtaUpdateActivity.h"
-#include "activities/settings/TextSettingsActivity.h"
+#include "PlaceActivity.h"
+#include "paperside/util/RustText.h"
+#include "util/Timezones.h"
 
 // The other half of ../../src/device/settings.rs.
 extern "C" {
@@ -25,6 +21,8 @@ void ps_settings_free(void* screen);
 bool ps_settings_input(const void* screen, void* host, uint8_t kind, size_t value);
 void ps_settings_draw(const void* screen, void* host, const PsRect* area);
 }
+
+using paperside::send;
 
 namespace {
 
@@ -43,20 +41,13 @@ constexpr Kept SETTINGS_KEPT[] = {
     &CrossPointSettings::sideButtonLayout,
     &CrossPointSettings::slideSwitchAction,
     &CrossPointSettings::shortPwrBtn,
+    &CrossPointSettings::clockDst,
+    &CrossPointSettings::clockFormat,
+    &CrossPointSettings::clockShowInHeader,
 };
 
-// These are still screens of CrossPoint.
-enum Place : uint8_t { FONTS, WIFI, REMOTE, CLOCK, UPDATE };
-
-// Whoever brought the radio up for the list of networks leaves it on, and only a restart gives its memory back.
-void leaveWifi() {
-  SETTINGS.saveToFile();
-  if (WiFi.getMode() == WIFI_MODE_NULL) return;
-  WiFi.disconnect(false);
-  delay(30);
-  RenderLock lock;
-  silentRestartToSettings();
-}
+// As `Long` there.
+enum List : uint8_t { FONTS, ZONES };
 
 }  // namespace
 
@@ -71,11 +62,45 @@ int32_t ps_setting(const uint8_t setting) {
 void ps_keep_setting(const uint8_t setting, const uint8_t value) {
   SETTINGS.*SETTINGS_KEPT[setting] = value;
   SETTINGS.saveToFile();
+  if (SETTINGS_KEPT[setting] == &CrossPointSettings::clockDst) timezones::applyToClock();
+}
+
+void ps_long_list(const uint8_t list, const PsOut out, void* context) {
+  if (list == ZONES) {
+    if (!halClock.isAvailable()) return;
+    for (size_t zone = 0; zone < timezones::count(); ++zone) send(out, context, timezones::table()[zone].name);
+    return;
+  }
+  // The one that is built in, and then those on the card.
+  send(out, context, "Noto Sans");
+  for (const auto& family : sdFontSystem.registry().getFamilies()) send(out, context, family.name);
+}
+
+size_t ps_chosen(const uint8_t list) {
+  if (list == ZONES) return timezones::activeIndex();
+  const auto& families = sdFontSystem.registry().getFamilies();
+  for (size_t at = 0; at < families.size(); ++at) {
+    if (families[at].name == SETTINGS.sdFontFamilyName) return at + 1;
+  }
+  return 0;
+}
+
+void ps_choose(const uint8_t list, const size_t at) {
+  if (list == ZONES) {
+    SETTINGS.clockTimezone = static_cast<uint8_t>(at);
+    timezones::applyToClock();
+  } else {
+    // It is loaded when a book opens.
+    const auto& families = sdFontSystem.registry().getFamilies();
+    const char* name = at == 0 || at > families.size() ? "" : families[at - 1].name.c_str();
+    SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
+    snprintf(SETTINGS.sdFontFamilyName, sizeof(SETTINGS.sdFontFamilyName), "%s", name);
+  }
+  SETTINGS.saveToFile();
 }
 
 bool ps_has_place(const uint8_t place) {
-  if (place == REMOTE) return bleturner::status().compiledIn;
-  return place != CLOCK || halClock.isAvailable();
+  return static_cast<paperside::Own>(place) != paperside::Own::Remote || bleturner::status().compiledIn;
 }
 
 void ps_open_place(void* host, const uint8_t place) {
@@ -99,25 +124,10 @@ void SettingsActivity::onExit() {
 }
 
 void SettingsActivity::openPlace(const uint8_t place) {
-  std::unique_ptr<Activity> next;
-  if (place == FONTS) {
-    next = makeUniqueNoThrow<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
-                                                   TextSettingsActivity::Tab::Family);
-  } else if (place == WIFI) {
-    next = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);
-  } else if (place == REMOTE) {
-    next = makeUniqueNoThrow<BleSettingsActivity>(renderer, mappedInput);
-  } else if (place == CLOCK) {
-    next = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput);
-  } else {
-    next = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInput);
-  }
+  auto next = makeUniqueNoThrow<PlaceActivity>(renderer, mappedInput, static_cast<Own>(place));
   if (!next) return;
   closeRouting();
-  startActivityForResult(std::move(next), [this, place](const ActivityResult&) {
-    if (place == WIFI) leaveWifi();
-    send(Press::Changed);
-  });
+  startActivityForResult(std::move(next), [this](const ActivityResult&) { send(Press::Changed); });
 }
 
 void SettingsActivity::send(const Press press, const size_t value) {

@@ -76,6 +76,8 @@ pub enum Icon {
 
 impl Icon {
     pub const SIZE: i16 = 32;
+    /// Around what is drawn in it, so that the drawing ends at an edge and not its place.
+    pub const ROOM: i16 = 4;
 }
 
 /// As large as an icon: 32 rows of 32 from the top left, and black where a bit is set.

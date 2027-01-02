@@ -1,17 +1,22 @@
+use std::borrow::Cow;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use paperside_ui::app::Input;
-use paperside_ui::canvas::{Canvas, Icon, Rect};
+use paperside_ui::canvas::{Canvas, Rect};
 use paperside_ui::collection::rows::{Moved, Rows};
-use paperside_ui::layout::list::{End, Row};
 use paperside_ui::navigation::window::{Content, Window};
 
-use crate::choices::{Leads, PAGES, Place, Setting};
+use crate::choices::{Leads, Long, PAGES, Place, Setting};
+use crate::lines::{self, Ending, Line, MOST};
 
 pub trait Device {
     /// Which of its choices it is, or nothing if Picco does without it.
     fn value(&mut self, setting: Setting) -> Option<usize>;
     fn set(&mut self, setting: Setting, choice: usize);
+    /// Empty if Picco does without it.
+    fn list(&mut self, long: Long) -> Vec<String>;
+    fn chosen(&mut self, long: Long) -> usize;
+    fn choose(&mut self, long: Long, at: usize);
     fn has(&mut self, place: Place) -> bool;
     /// It comes back to the page that is open now.
     fn open(&mut self, place: Place);
@@ -28,6 +33,7 @@ enum Page {
     Of(usize),
     /// The choices of a setting, and the page that led there.
     Choices(Setting, usize),
+    List(Long, usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,29 +43,13 @@ enum Deed {
     Open(Place),
     /// And back to the page that led here, if there is one.
     Set(Setting, usize, Option<usize>),
-}
-
-#[derive(Clone, Debug)]
-enum Ending {
-    Nothing,
-    Tick,
-    Text(String),
-    Forward(&'static str),
-    Switch(bool),
-}
-
-#[derive(Clone, Debug)]
-struct Line {
-    title: &'static str,
-    icon: Option<Icon>,
-    ending: Ending,
-    deed: Deed,
+    Choose(Long, usize, usize),
 }
 
 #[derive(Default)]
 struct State {
     page: Page,
-    lines: Vec<Line>,
+    lines: Vec<(Line, Deed)>,
     rows: Rows,
 }
 
@@ -68,64 +58,71 @@ pub struct Screen {
     state: Mutex<State>,
 }
 
-/// As many as fit below a title, on a screen that stands.
-const MOST: usize = 8;
-
-fn leading(title: &'static str, icon: Option<Icon>, word: &'static str, deed: Deed) -> Line {
-    Line { title, icon, ending: Ending::Forward(word), deed }
+fn leading(title: &'static str, word: impl Into<Cow<'static, str>>, deed: Deed) -> (Line, Deed) {
+    (Line::new(title, Ending::Forward(word.into())), deed)
 }
 
-fn line_of(setting: Setting, page: usize, device: &mut dyn Device) -> Option<Line> {
+const fn tick(is_chosen: bool) -> Ending {
+    if is_chosen { Ending::Tick } else { Ending::Nothing }
+}
+
+fn line_of(setting: Setting, page: usize, device: &mut dyn Device) -> Option<(Line, Deed)> {
     let value = device.value(setting)?;
     let title = setting.title();
     Some(if setting.is_switch() {
         let on = value != 0;
-        let deed = Deed::Set(setting, usize::from(!on), None);
-        Line { title, icon: None, ending: Ending::Switch(on), deed }
+        (Line::new(title, Ending::Switch(on)), Deed::Set(setting, usize::from(!on), None))
     } else {
         let word = setting.choices().get(value).copied().unwrap_or_default();
-        leading(title, None, word, Deed::Show(Page::Choices(setting, page)))
+        leading(title, word, Deed::Show(Page::Choices(setting, page)))
     })
 }
 
-fn lines(page: Page, device: &mut dyn Device) -> Vec<Line> {
+fn lines(page: Page, device: &mut dyn Device) -> Vec<(Line, Deed)> {
     match page {
         Page::First => {
             let mut lines = Vec::new();
             for (at, (title, icon, leads)) in PAGES.into_iter().enumerate() {
                 let deed = match leads {
                     Leads::Place(place) if !device.has(place) => continue,
+                    Leads::Under(long, _) if device.list(long).is_empty() => continue,
                     Leads::Place(place) => Deed::Open(place),
                     _ => Deed::Show(Page::Of(at)),
                 };
-                lines.push(leading(title, Some(icon), "", deed));
+                let (line, deed) = leading(title, "", deed);
+                lines.push((Line { icon: Some(icon), ..line }, deed));
             }
             lines
         }
         Page::Of(at) => {
-            let (place, settings) = match PAGES[at].2 {
+            let (long, settings) = match PAGES[at].2 {
                 Leads::Group(settings) => (None, settings),
-                Leads::Reading(place, settings) => (Some(place), settings),
+                Leads::Under(long, settings) => (Some(long), settings),
                 Leads::Place(_) => return Vec::new(),
                 Leads::About => {
-                    let line =
-                        |(title, text)| Line { title, icon: None, ending: Ending::Text(text), deed: Deed::Nothing };
+                    let line = |(title, text)| (Line::new(title, Ending::Text(text)), Deed::Nothing);
                     return device.about().into_iter().map(line).collect();
                 }
             };
-            let place = place.map(|place| leading("Font", None, "", Deed::Open(place)));
+            let long = long.map(|long| {
+                let now = device.chosen(long);
+                let word = device.list(long).into_iter().nth(now).unwrap_or_default();
+                leading(long.title(), word, Deed::Show(Page::List(long, at)))
+            });
             let settings = settings.iter().filter_map(|setting| line_of(*setting, at, device));
-            place.into_iter().chain(settings).collect()
+            long.into_iter().chain(settings).collect()
         }
         Page::Choices(setting, back) => {
             let now = device.value(setting);
-            let line = |(at, title): (usize, &&'static str)| Line {
-                title,
-                icon: None,
-                ending: if now == Some(at) { Ending::Tick } else { Ending::Nothing },
-                deed: Deed::Set(setting, at, Some(back)),
+            let line = |(at, title): (usize, &&'static str)| {
+                (Line::new(*title, tick(now == Some(at))), Deed::Set(setting, at, Some(back)))
             };
             setting.choices().iter().enumerate().map(line).collect()
+        }
+        Page::List(long, back) => {
+            let now = device.chosen(long);
+            let line = |(at, title)| (Line::new(title, tick(now == at)), Deed::Choose(long, at, back));
+            device.list(long).into_iter().enumerate().map(line).collect()
         }
     }
 }
@@ -135,14 +132,17 @@ impl State {
     fn show(&mut self, page: Page, device: &mut dyn Device) {
         self.lines = lines(page, device);
         if page != self.page || self.rows.count() != self.lines.len() {
-            self.rows = Rows::new(self.lines.len(), MOST, MOST);
+            let rows = Rows::new(self.lines.len(), MOST, MOST);
+            // A long list opens where the chosen one is.
+            let now = self.lines.iter().position(|(line, _)| line.ending == Ending::Tick);
+            self.rows = rows.at(now.unwrap_or(0) / MOST);
         }
         self.page = page;
     }
 
     /// Returns whether the screen must be drawn again.
     fn act(&mut self, line: usize, device: &mut dyn Device) -> bool {
-        let Some(deed) = self.lines.get(line).map(|line| line.deed) else { return false };
+        let Some(deed) = self.lines.get(line).map(|(_, deed)| *deed) else { return false };
         match deed {
             Deed::Nothing => return false,
             Deed::Show(page) => self.show(page, device),
@@ -154,6 +154,10 @@ impl State {
                 device.set(setting, choice);
                 self.show(back.map_or(self.page, Page::Of), device);
             }
+            Deed::Choose(long, at, back) => {
+                device.choose(long, at);
+                self.show(Page::Of(back), device);
+            }
         }
         true
     }
@@ -163,6 +167,7 @@ impl State {
             Page::First => None,
             Page::Of(at) => Some(PAGES[at].0),
             Page::Choices(setting, _) => Some(setting.title()),
+            Page::List(long, _) => Some(long.title()),
         }
     }
 }
@@ -191,7 +196,7 @@ impl Screen {
             (Input::Tap(line), _) => return state.act(line, device),
             // Something else may have changed it, such as a screen that was open.
             (Input::Changed, page) => page,
-            (Input::Back, Page::Choices(_, back)) => Page::Of(back),
+            (Input::Back, Page::Choices(_, back) | Page::List(_, back)) => Page::Of(back),
             (Input::Back, Page::Of(_)) => Page::First,
             (Input::Back, Page::First) => {
                 device.close();
@@ -213,19 +218,6 @@ impl Content for Screen {
 
     fn draw(&self, canvas: &mut dyn Canvas, area: Rect) {
         let state = self.state();
-        // A screen that is turned has room for fewer of them.
-        for (at, line) in state.rows.shown().enumerate() {
-            let place = Rect { y: area.y + at as i16 * Row::HEIGHT, height: Row::HEIGHT, ..area };
-            let Line { title, icon, ending, .. } = &state.lines[line];
-            let end = match ending {
-                Ending::Nothing => End::Nothing,
-                Ending::Tick => End::Tick,
-                Ending::Text(text) => End::Text(text),
-                Ending::Forward(word) => End::Forward(word),
-                Ending::Switch(on) => End::Switch(*on),
-            };
-            let focus = state.rows.cursor() == Some(line);
-            Row { title, icon: *icon, level: 0, end, focus, value: line }.draw(canvas, place);
-        }
+        lines::draw(state.lines.iter().map(|(line, _)| line), &state.rows, canvas, area);
     }
 }

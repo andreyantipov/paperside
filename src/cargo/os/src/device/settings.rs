@@ -2,15 +2,18 @@ use std::ffi::c_void;
 
 use paperside_ui::canvas::Rect;
 use paperside_ui::navigation::window::show;
-use settings_app::choices::{Place, Setting};
+use settings_app::choices::{Long, Place, Setting};
 use settings_app::screen::{self, Screen};
 
-use super::{Device, apps, input};
+use super::{Device, Out, add, apps, input};
 
 unsafe extern "C" {
     /// As CrossPoint keeps it. Negative if Picco does without it.
     fn ps_setting(setting: u8) -> i32;
     fn ps_keep_setting(setting: u8, kept: u8);
+    fn ps_long_list(list: u8, out: Out, context: *mut c_void);
+    fn ps_chosen(list: u8) -> usize;
+    fn ps_choose(list: u8, at: usize);
     fn ps_has_place(place: u8) -> bool;
     fn ps_open_place(host: *mut c_void, place: u8);
     fn ps_battery() -> u8;
@@ -25,11 +28,12 @@ const fn kept(setting: Setting) -> &'static [u8] {
         Setting::AutoSleep => &[5, 10, 15, 30, 31],
         Setting::Refresh => &[0, 1, 2, 3, 4, 5],
         Setting::Alignment => &[0, 1, 4],
-        Setting::PageKeys | Setting::SlideSwitch => &[0, 1, 2],
+        Setting::PageKeys | Setting::SlideSwitch | Setting::Summer => &[0, 1, 2],
         Setting::PowerKey => &[0, 1, 2, 3],
+        Setting::Hours => &[1, 0],
         // Hidden is 2.
         Setting::Pictures => &[2, 0],
-        Setting::LightOnWake | Setting::Hyphens | Setting::BookStyle => &[0, 1],
+        Setting::LightOnWake | Setting::Hyphens | Setting::BookStyle | Setting::InBar => &[0, 1],
     }
 }
 
@@ -45,6 +49,17 @@ impl screen::Device for Device {
         if let Some(kept) = kept(setting).get(choice) {
             unsafe { ps_keep_setting(setting as u8, *kept) }
         }
+    }
+    fn list(&mut self, long: Long) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        unsafe { ps_long_list(long as u8, add, (&raw mut names).cast()) }
+        names
+    }
+    fn chosen(&mut self, long: Long) -> usize {
+        unsafe { ps_chosen(long as u8) }
+    }
+    fn choose(&mut self, long: Long, at: usize) {
+        unsafe { ps_choose(long as u8, at) }
     }
     fn has(&mut self, place: Place) -> bool {
         unsafe { ps_has_place(place as u8) }

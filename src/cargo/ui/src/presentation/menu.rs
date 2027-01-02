@@ -90,8 +90,9 @@ impl Menu<'_> {
     pub fn draw(&self, canvas: &mut dyn Canvas, screen: Rect, tile: Rect) {
         let inside = page(screen);
         let (width, height) = self.size(canvas, inside.width, spacing::L);
-        let below = tile.bottom() + spacing::S;
-        let y = if below + height <= inside.bottom() { below } else { tile.y - spacing::S - height };
+        // So that its other edge is not that of the next row of a list.
+        let below = tile.bottom() + spacing::L;
+        let y = if below + height <= inside.bottom() { below } else { tile.y - spacing::L - height };
         // In line with what it belongs to, on the side that has room.
         let x = if tile.x + width <= inside.right() { tile.x } else { tile.right() - width };
         let plate = Rect::new(x.max(inside.x), y, width, height);

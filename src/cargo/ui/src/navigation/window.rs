@@ -46,7 +46,8 @@ impl Label {
     /// Which page this is, counted from 0. Nothing if it is the only one. Before it is drawn the last page can be one
     /// that is not there, as how many there are is not known yet.
     pub fn page(at: usize, count: usize) -> Option<Self> {
-        (count > 1).then(|| Self { text: format!("{} of {count}", at.saturating_add(1).min(count)).into(), value: NEXT })
+        (count > 1)
+            .then(|| Self { text: format!("{} of {count}", at.saturating_add(1).min(count)).into(), value: NEXT })
     }
 }
 
@@ -113,7 +114,7 @@ impl Window {
         if let Some((icon, value)) = self.action {
             let button = Self::action_place(screen);
             touch(canvas, button, value);
-            canvas.icon(icon, button.right() - Icon::SIZE, middle(Icon::SIZE), false);
+            canvas.icon(icon, button.right() - Icon::SIZE + Icon::ROOM, middle(Icon::SIZE), false);
             end = button.x - spacing::S;
         }
         if let Some(Label { text, value }) = &self.label {
