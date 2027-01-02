@@ -64,7 +64,7 @@ pub fn name(store: &mut dyn Store) -> Option<String> {
 /// Whether the phone with this key was let in before.
 pub fn is_known(key: &str, store: &mut dyn Store) -> bool {
     let mut phones = store.read(PHONES);
-    let Some(at) = phones.chunks_exact(SIZE).position(|phone| phone == mark(key)) else { return false };
+    let Some(at) = phones.as_chunks::<SIZE>().0.iter().position(|phone| *phone == mark(key)) else { return false };
     if at > 0 {
         phones[..(at + 1) * SIZE].rotate_right(SIZE);
         store.write(PHONES, &phones);

@@ -165,6 +165,7 @@ const exchange = (way: Way, { method, url, body, signal, onSent }: Question, ove
     let farewell: ReturnType<typeof setTimeout> | undefined
     let start = new Uint8Array()
     let rest: ReadableStreamDefaultController<Uint8Array> | undefined
+    const isWanted = () => !isOver && farewell === undefined
     const finish = (error?: Error) => {
       if (isOver) return
       isOver = true
@@ -179,7 +180,7 @@ const exchange = (way: Way, { method, url, body, signal, onSent }: Question, ove
       over()
     }
     const stop = () => {
-      if (isOver || farewell !== undefined) return
+      if (!isWanted()) return
       farewell = setTimeout(way.leave, FAREWELL)
       if (channel.readyState === "open") channel.send("stop")
       const error = new DOMException("It was stopped.", "AbortError")
@@ -214,12 +215,12 @@ const exchange = (way: Way, { method, url, body, signal, onSent }: Question, ove
     const send = async () => {
       channel.send("ask")
       channel.send(head)
+      if (!body) return
       // It may answer before it has all of it.
-      for (let at = 0; body && at < size && !isOver && farewell === undefined; at += PART) {
+      for (let at = 0; at < size && isWanted(); at += PART) {
         const part = await body.slice(at, at + PART).arrayBuffer()
-        while (head.length + at - taken > AHEAD && !isOver && farewell === undefined)
-          await new Promise<void>((resolve) => void (goOn = resolve))
-        if (!isOver && farewell === undefined) channel.send(part)
+        while (head.length + at - taken > AHEAD && isWanted()) await new Promise<void>((resolve) => (goOn = resolve))
+        if (isWanted()) channel.send(part)
       }
     }
     signal?.addEventListener("abort", stop)

@@ -26,6 +26,13 @@ jobs:
           name: release
           path: build/release
           if-no-files-found: error
+      - run: nix develop -c pnpm run site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: .cache/www
+          include-hidden-files: true
+          if-no-files-found: error
 
   publish:
     needs: build
@@ -37,20 +44,27 @@ jobs:
         with:
           name: release
           path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
       - run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "Paperside $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       # A page may not load the files of a release, but it may load those of a branch. So the newest firmware is also
-      # there, as the only commit.
+      # there, as the only commit. The branch `pages` is paperside.app, and comes last: a newer app finds its firmware.
       - run: |
           mkdir firmware && cp release/latest.json release/paperside-*-picco.bin firmware
-          cd firmware
-          git init --quiet --initial-branch firmware
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet --message "Paperside $GITHUB_REF_NAME"
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO" firmware
+          mv site pages
+          for branch in firmware pages; do
+            cd "$GITHUB_WORKSPACE/$branch"
+            git init --quiet --initial-branch "$branch"
+            git add .
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet --message "Paperside $GITHUB_REF_NAME"
+            git push --force "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO" "$branch"
+          done
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

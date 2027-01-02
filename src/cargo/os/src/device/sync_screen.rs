@@ -8,7 +8,7 @@ use sync_app::screen::{self, Invitation, Link, Screen};
 use super::{Device, Out, apps, input, webserver, words};
 
 unsafe extern "C" {
-    /// 0 while it is off, 1 while it starts, 2 while its own network is there, 3 with a phone in it, 4 with the app.
+    /// 0 while it is off, 1 while it starts, 2 while it waits, 3 with a phone in its own network, 4 with the app.
     fn ps_link() -> u8;
     fn ps_network(out: Out, context: *mut c_void);
     fn ps_network_password(out: Out, context: *mut c_void);

@@ -23,7 +23,7 @@ part that you need before using an API, and do not build what a library already 
 - Logic is in Rust. `src/cargo/os/bridge` is C++ only where the firmware can be reached no other way: thin services, with
   the folders and names of CrossPoint. `unsafe` is only in `src/cargo/os/src/device`.
 - The reader has four layers, and each one knows only those below it: CrossPoint, hidden behind `src/cargo/os` and `Canvas`; the system,
-  which is `launcher`, `runtime` and `webserver`; the SDK, which is `ui` and `sdk`; and the apps. No new screen is made with
+  which is `launcher`, `runtime`, `link` and `webserver`; the SDK, which is `ui` and `sdk`; and the apps. No new screen is made with
   CrossPoint's activities.
 - An app of the reader is a crate in `src/cargo/apps`, made of `src/cargo/ui`, with `app.json` and `icon.txt` as any app of
   a registry has. It asks for its menu with `Window.menu`, and the system draws that.
@@ -40,5 +40,5 @@ part that you need before using an API, and do not build what a library already 
 
 `pnpm run fix` formats, `pnpm run lint` checks, `pnpm run check` does everything and boots the firmware. The architecture is
 in `.linter`: one rule per file with its reason, and its cases in `tests` under the same name. When a review finds a
-mistake that a rule could have caught, add the rule. Test the app at the address that the firmware serves, on the Home
-Screen of an iPhone simulator.
+mistake that a rule could have caught, add the rule. Test the app on the Home Screen of an iPhone
+simulator, with the firmware in the emulator.

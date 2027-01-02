@@ -2,9 +2,9 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect } from "effect"
 import { Command, Flag } from "effect/cli"
-import { buildSite, fix, lint, runApp, testOurs } from "./app.ts"
+import { buildSite, fix, lint, testOurs } from "./app.ts"
 import { testCompanion } from "./companion.ts"
-import { runEmulator } from "./emulator.ts"
+import { runApp, runEmulator } from "./emulator.ts"
 import { testGrid } from "./grid.ts"
 import { testOptics } from "./optics.ts"
 import project from "#package" with { type: "json" }
@@ -22,7 +22,7 @@ const test = Command.make(
 Command.make("paperside").pipe(
   Command.withDescription("Build, run and test Paperside. Flashing a real Picco is deliberately not here."),
   Command.withSubcommands([
-    command("app", "Run the iPhone app with an emulated Picco", Effect.all([runEmulator, runApp], { concurrency: 2 })),
+    command("app", "Run the iPhone app with an emulated Picco", runApp),
     command("build", "Build the BOOX Picco firmware", buildFirmware),
     command("site", "Build paperside.app with the iPhone app", buildSite),
     command("emulator", "Run the built firmware in the emulator", runEmulator),

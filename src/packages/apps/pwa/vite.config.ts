@@ -52,8 +52,8 @@ export default defineConfig({
   define: { APP_VERSION: JSON.stringify(version) },
   resolve: { tsconfigPaths: true },
   css: { postcss: { plugins: [panda({ cwd: fileURLToPath(new URL("../../libs/ui", import.meta.url)) })] } },
-  // `pnpm run app` starts an emulated Picco, which has its link at the same port.
-  server: { port: 8139, strictPort: true },
+  // The link of the emulated Picco has the same one, so no other will do.
+  server: { strictPort: true },
   build: {
     target: "safari17",
     // For the license file of a release.

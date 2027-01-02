@@ -2,9 +2,8 @@
 import { Effect } from "effect"
 import { testCompanion } from "./companion.ts"
 import { testGrid } from "./grid.ts"
-import { root, run, www } from "./project.ts"
+import { pwa, root, run, www } from "./project.ts"
 
-const pwa = `${root}/src/packages/apps/pwa`
 const site = `${root}/src/packages/apps/site`
 const ui = `${root}/src/packages/libs/ui`
 
@@ -14,9 +13,6 @@ export const buildSite = Effect.gen(function* () {
   yield* run("pnpm", into(www), { cwd: site })
   yield* run("pnpm", into(`${www}/app`), { cwd: pwa })
 })
-
-/** The app on this computer, updated as it is edited. */
-export const runApp = run("pnpm", ["run", "dev"], { cwd: pwa })
 
 /** The rules of TypeScript and Rust, and those of this project in .linter. */
 export const lint = Effect.gen(function* () {

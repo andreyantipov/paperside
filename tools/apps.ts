@@ -63,7 +63,7 @@ export const testApps = Effect.gen(function* () {
   const address = yield* runPicco(card, port).pipe(Scope.provide(first))
   const profile = yield* files.makeTempDirectoryScoped()
   const phone = yield* Effect.acquireRelease(
-    Effect.tryPromise(() => 
+    Effect.tryPromise(() =>
       // What a page with a worker gets from the internet cannot be replaced here.
       webkit.launchPersistentContext(profile, { viewport: { width: 402, height: 874 }, serviceWorkers: "block" })
     ),

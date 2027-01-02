@@ -103,8 +103,9 @@ impl Networks {
         }
         // The radio is on one channel only: to look for another network is to leave the phone.
         let phone_stays = self.last_phone.is_some_and(|last| now.wrapping_sub(last) < PHONE_RETURNS);
-        // To open its own network while it looks around would spoil both.
-        let keeps = moment.inviting || (self.own && phone_stays);
+        // To open its own network while it looks around would spoil both. So whoever reads the codes at home finds Picco
+        // in the network of the house, and only after that in its own, which then stays as long as the codes do.
+        let keeps = self.own && (moment.inviting || phone_stays);
         if radio.known() != self.known {
             self.known = radio.known();
             if self.state == State::Resting {
@@ -117,7 +118,7 @@ impl Networks {
         let meets = radio.joined().is_some_and(|name| name == self.meeting_place);
         let alone = self.state == State::Resting;
         let joined = self.state == State::Joined;
-        if !self.own && (moment.inviting || alone || (joined && !meets)) {
+        if !self.own && (alone || (joined && (moment.inviting || !meets))) {
             self.own = radio.open();
         } else if self.own && joined && meets && !keeps {
             radio.close();

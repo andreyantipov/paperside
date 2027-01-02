@@ -36,15 +36,12 @@ impl Request {
         for line in lines.filter(|line| !line.is_empty()) {
             let (name, value) = line.split_once(':')?;
             let value = value.trim();
-            match name.to_ascii_lowercase().as_str() {
-                "content-length" => {
-                    let length = value.parse().ok()?;
-                    if request.length.is_some_and(|old| old != length) {
-                        return None;
-                    }
-                    request.length = Some(length);
+            if name.eq_ignore_ascii_case("content-length") {
+                let length = value.parse().ok()?;
+                if request.length.is_some_and(|old| old != length) {
+                    return None;
                 }
-                _ => {}
+                request.length = Some(length);
             }
         }
         Some(request)

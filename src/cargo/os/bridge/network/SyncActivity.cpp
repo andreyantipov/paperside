@@ -19,7 +19,7 @@ void ps_sync_draw(const void* screen, void* host, const PsRect* area);
 uint8_t ps_link() {
   if (!paperside::link.isOn()) return 0;
   if (paperside::link.isConnected()) return 4;
-  if (!paperside::link.isOpen() || !paperside::link.hasOwnNetwork()) return 1;
+  if (!paperside::link.isOpen()) return 1;
   return ps_radio_phones() > 0 ? 3 : 2;
 }
 

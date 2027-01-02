@@ -18,7 +18,9 @@ export const testUpdate = Effect.gen(function* () {
 
   const firmware = Buffer.concat([Buffer.from([0xe9]), Buffer.from(" 9.0.0")])
   const release = { version: "9.0.0", file: "paperside-9.0.0-picco.bin", size: firmware.length }
-  const page = yield* Effect.flatMap(browser, (opened) => Effect.promise(() => opened.newPage({ serviceWorkers: "block" })))
+  const page = yield* Effect.flatMap(browser, (opened) =>
+    Effect.promise(() => opened.newPage({ serviceWorkers: "block" }))
+  )
   yield* Effect.promise(async () => {
     await breakLink(page)
     const headers = { "access-control-allow-origin": "*" }

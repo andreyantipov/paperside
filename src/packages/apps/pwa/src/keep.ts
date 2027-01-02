@@ -16,6 +16,7 @@ export const keepItself = () => {
       // A book would close.
       if (!registration.waiting || location.hash.includes("?read")) return
       isWanted = true
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- this is a worker, not a window
       registration.waiting.postMessage("take over")
     }
     registration.addEventListener("updatefound", () => {

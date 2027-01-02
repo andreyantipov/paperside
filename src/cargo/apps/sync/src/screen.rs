@@ -12,7 +12,7 @@ use paperside_ui::navigation::window::{Content, Window};
 use paperside_ui::tokens::{sizes, spacing};
 
 /// A code of this length has 33 squares on each side. With a whole number of pixels for each, it fills its place.
-const CODE: i16 = 33 * spacing::S / 2;
+const CODE: i16 = 33 * 8;
 
 /// What lets a phone in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,9 +28,9 @@ pub struct Invitation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
     Off,
-    /// It takes a moment to open the network.
+    /// It takes a moment.
     Starting,
-    /// No phone is in the network.
+    /// No phone is in the network that it opens.
     Alone(Invitation),
     /// One is, but without the app.
     Joined(Invitation),
@@ -159,10 +159,10 @@ fn draw_step(canvas: &mut dyn Canvas, area: Rect, step: Step, invitation: &Invit
     let join = format!("WIFI:T:WPA;S:{};P:{};;", escape(network), escape(password));
     let (title, text, code, other) = match step {
         Step::Install if is_ready => {
-            ("Open Paperside", "Tap it on your phone, or get it with this code", address, ("Wi-Fi Code", JOIN))
+            ("Open Paperside", "Tap it on your phone, or scan this to get it", address, ("Wi-Fi Code", JOIN))
         }
-        Step::Install => ("1. Get the app", "Point your phone's camera at this code", address, ("Next", JOIN)),
-        Step::Join => ("2. Connect", "Scan this one, too, if you are not at home", &join, ("Back", INSTALL)),
+        Step::Install => ("1. Get the app", "Scan this with your camera", address, ("Next", JOIN)),
+        Step::Join => ("2. Connect", "Away from home, scan this one, too", &join, ("Back", INSTALL)),
     };
     let button = Rect { y: area.bottom() - sizes::TOUCH, height: sizes::TOUCH, ..area };
     Button { title: other.0, value: other.1 }.draw(canvas, button);
